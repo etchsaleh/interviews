@@ -12,12 +12,14 @@
     <a class="brand" href="{{ url_for('index') }}">py<span>practice</span></a>
     <nav>
       <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint in ('index', 'problem_page') }}">Problems</a>
+      <a href="{{ url_for('drills_page') }}" class="{{ 'active' if request.endpoint == 'drills_page' }}">Drills</a>
+      <a href="{{ url_for('quiz_page') }}" class="{{ 'active' if request.endpoint == 'quiz_page' }}">Quiz</a>
+      <a href="{{ url_for('progress_page') }}" class="{{ 'active' if request.endpoint == 'progress_page' }}">Progress</a>
       <a href="{{ url_for('plan') }}" class="{{ 'active' if request.endpoint == 'plan' }}">Study Plan</a>
       <a href="{{ url_for('system_design') }}" class="{{ 'active' if request.endpoint == 'system_design' }}">System Design</a>
       <a href="{{ url_for('fde_page') }}" class="{{ 'active' if request.endpoint == 'fde_page' }}">Role Prep</a>
-      <a href="{{ url_for('playground') }}" class="{{ 'active' if request.endpoint == 'playground' }}">Playground</a>
       <a href="{{ url_for('reference') }}" class="{{ 'active' if request.endpoint == 'reference' }}">Python Reference</a>
-      <a href="{{ url_for('guide') }}" class="{{ 'active' if request.endpoint == 'guide' }}">Java → Python</a>
+      <a href="{{ url_for('playground') }}" class="{{ 'active' if request.endpoint == 'playground' }}">Playground</a>
     </nav>
   </header>
   <main class="{% block main_class %}page{% endblock %}">

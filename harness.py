@@ -56,7 +56,8 @@ def to_jsonable(value):
 
 def short_traceback(exc):
     """Hide harness frames so the user only sees lines from their own code."""
-    frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename in ("solution.py", "<test>")]
+    frames = [f for f in traceback.extract_tb(exc.__traceback__)
+              if f.filename in ("solution.py", "<test>", "<your tests>")]
     lines = ["Traceback (most recent call last):\n"]
     lines += traceback.format_list(frames)
     lines += traceback.format_exception_only(type(exc), exc)
@@ -161,7 +162,34 @@ def main():
         if expected is not _MISSING:
             results[-1]["expected"] = to_jsonable(expected)
 
-    print(MARKER + json.dumps({"results": results, "stdout": load_out.getvalue()}))
+    report = {"results": results, "stdout": load_out.getvalue()}
+    if spec.get("user_tests"):
+        report["user_tests"] = run_user_tests(namespace, spec["user_tests"], spec.get("base_url"), can_alarm)
+    print(MARKER + json.dumps(report))
+
+
+def run_user_tests(namespace, code, base_url, can_alarm):
+    """Interview mode: the candidate's own asserts, run against their solution."""
+    scope = dict(namespace)
+    scope["tmpdir"] = tempfile.mkdtemp(prefix="u", dir=os.getcwd())
+    if base_url:
+        scope["base_url"] = base_url
+    out = io.StringIO()
+    error = None
+    try:
+        if can_alarm:
+            signal.setitimer(signal.ITIMER_REAL, DEFAULT_TEST_LIMIT_MS / 1000)
+        with contextlib.redirect_stdout(out):
+            exec(compile(code, "<your tests>", "exec"), scope)
+    except TestTimeout:
+        error = f"Your tests took longer than {DEFAULT_TEST_LIMIT_MS} ms."
+    except BaseException as exc:  # noqa: BLE001 - an AssertionError is the expected failure
+        error = short_traceback(exc) if not isinstance(exc, SyntaxError) else "".join(
+            traceback.format_exception_only(type(exc), exc))
+    finally:
+        if can_alarm:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    return {"error": error, "stdout": out.getvalue()}
 
 
 if __name__ == "__main__":

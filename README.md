@@ -4,7 +4,7 @@ A small local web app for interview prep in Python, built for a Java engineer ma
 switch. It leads with **real-world coding rounds** (messy data, business rules, scale),
 product engineering and applied-AI problems, with classic DSA (graphs, queues, caching) as
 warm-ups, plus **system design** practice. It also has a 3-week [study plan](STUDY_PLAN.md),
-a [Python Reference](PYTHON_REFERENCE.md) for the standard library and a [Java → Python guide](GUIDE.md).
+and a [Python Reference](PYTHON_REFERENCE.md) covering the standard library and Python for Java developers.
 
 ## Run it
 
@@ -24,18 +24,22 @@ Open http://127.0.0.1:5000.
 
 | Page | What it does |
 |---|---|
-| **Problems** (`/`) | 50 problems: Real-world (4), Product Engineering (1), Applied AI (4), Multi-part (6), Graphs (5), Queues (4), Caching (4), Python OOP (2), Fundamentals (12), APIs (8). Shows solved ticks and best times |
-| **Real-world** | Grounded multi-part rounds with no puzzle tricks: *Log Triage* (parse access logs, per-endpoint p95, incident windows), *Payment Reconciliation* (bank CSV vs ledger, tolerant matching), *Clinic Scheduling* (free slots, bookings, earliest across doctors) and *Inventory Reorder* (stock from events, reorder points, packs and minimums). Each has scale tests that an O(n²) approach fails |
+| **Problems** (`/`) | 57 problems: Real-world (7), Multi-level (4), Product Engineering (1), Applied AI (4), Multi-part (6), Graphs (5), Queues (4), Caching (4), Python OOP (2), Fundamentals (12), APIs (8). Shows solved ticks and best times |
+| **Real-world** | Grounded multi-part rounds with no puzzle tricks: *Log Triage*, *Payment Reconciliation*, *Clinic Scheduling*, *Inventory Reorder*, *Normalize Nested Records* (flatten/unflatten JSON, CSV export), *Config Diff and Merge* (diff, deep merge, layered provenance) and *Monthly Sales Report* (Decimal parsing, pivot, fixed-width report). Each has scale tests that an O(n²) approach fails |
+| **Multi-level** | 90-minute progressive rounds, one class extended over 4 levels: *In-Memory DB* (scans, TTL, backup/restore), *Bank System* (top spenders, scheduled payments, merges, historical balances), *Cloud Storage* (largest files, user quotas, backups) and *Job Queue* (priorities, retries and dead letters, tenant limits, timeouts) |
 | **Product Engineering** | *Build a Permit Tracker*: a Flask + SQLite backend built in 5 parts (create/validate, review workflow + audit history, search + pagination, persistence, an AI summary feature with caching), graded through Flask's test client |
 | **Applied AI** | Multi-part problems for FDE / applied-AI roles: an LLM API client (retries, structured extraction, bounded concurrency), an agent tool-use loop, RAG chunking/ranking/evals, and a sensor-data pipeline. LLM problems run against a built-in mock of the Messages API, so no API key or network is needed |
 | **Multi-part** | Question-bank style rounds (durable cache, IPv4/CIDR iterator, monster battle, file dedup, cluster messaging, GPU credits). Parts unlock one at a time as your tests pass; earlier parts' tests keep running; discussion follow-ups appear at the end |
-| **Problem** (`/problem/<id>`) | Description, *Twists to try*, Java tips, test list, an **Editorial** for every problem (multi-part ones get one per part, revealed as each part unlocks), editor, *Run tests* (Ctrl/⌘+Enter), *Show solution*, and a **timer** with target times (Easy 10 min, Medium 20 min) |
+| **Problem** (`/problem/<id>`) | Description, *Twists to try*, Java tips, test list, an **Editorial** for every problem (multi-part ones get one per part, revealed as each part unlocks), editor, *Run tests* (Ctrl/⌘+Enter), *Show solution*, a **timer** with target times (Easy 10 min, Medium 20 min), and a **Pythonic review** under every run: an AST check (`pythonic.py`) that flags Java habits (`range(len())`, `== None`, manual counting dicts, `+=` string building, camelCase, getters/setters…) with the idiomatic fix |
+| **Interview mode** (toggle on any problem) | Only a few example tests are visible; the rest run hidden when you **Submit**. Solution, editorial and Java tips are hidden. You write your own `assert`s in a second editor. Parts unlock only on Submit. Finishing shows a **scorecard** (time per part, submissions, own asserts, style notes, an honest self-check) that you save to Progress |
 | **Study Plan** (`/plan`) | 3-week schedule in priority order, coding-round playbook, behavioural/mindset prep, progress per category |
 | **System Design** (`/system-design`) | End-to-end interview framework, clarifying-question checklist, building blocks (LB, API gateway, queues, caches…), trade-offs, and 13 deliberately vague prompts (4 applied-AI ones: government permits, hospital, LLM gateway, eval & monitoring) with a 45-min mock timer, notes, and reveal-after sections |
 | **Role Prep** (`/fde`) | Prep for AI product engineer / deployed roles: what Brain Co.'s AI Product Engineer postings ask for, React + TypeScript drills that build a UI on your Permit Tracker API, a TypeScript-for-Java cheat sheet, and 9 customer role-plays (discovery, writing the spec, prioritising, pilot scoping, a hallucination in front of the client, air-gapped constraints, scope creep, explaining accuracy, proving ROI) |
 | **Playground** (`/playground`) | Run any snippet and see its `print` output |
-| **Python Reference** (`/reference`) | The standard library in depth: how to choose a data structure, and the methods of str/list/dict/set, `collections`, `heapq`, `bisect`, `itertools`, `functools`, dataclasses, pathlib, csv/json, datetime, `re`, Decimal, generators, concurrency, logging. Every example is checked by `tools/check_reference.py` |
-| **Guide** (`/guide`) | Java → Python cheat sheet: syntax, collections, comprehensions, classes, sorting, exceptions, `requests`, interview patterns, gotchas |
+| **Python Reference** (`/reference`) | One reference, with Java → Python syntax, HTTP, interview patterns and LLM apps in §24–28. The standard library in depth: how to choose a data structure, and the methods of str/list/dict/set, `collections`, `heapq`, `bisect`, `itertools`, `functools`, dataclasses, pathlib, csv/json, datetime, `re`, Decimal, generators, concurrency, logging. Every example is checked by `tools/check_reference.py` |
+| **Drills** (`/drills`) | 138 fluency drills of 1–3 minutes across 17 sections (built-ins, strings, dicts, `collections`, sorting, heapq/bisect, itertools, dataclasses, generators, datetime, regex, CSV/JSON, Decimal, errors, and 21 *fix the bug* drills). A daily spaced-repetition queue: solve on target and a drill comes back in 1, 2, 4, 8… days; miss it and it comes back tomorrow. The idiomatic answer is shown after each pass |
+| **Quiz** (`/quiz`) | 61 *what does this print?* questions on the Python behaviour Java engineers get wrong (closures, copying, identity, scope, slicing, numbers, classes). Multiple choice with explanations, spaced repetition, phone-friendly |
+| **Progress** (`/progress`) | Dashboard from your browser history: streak and activity, a redo queue (over target, solution used, many failed runs), results by category, weakest topics, drill and quiz mastery, saved interview scorecards, and export/import of your progress |
 | **Mock API** (`/mock/...`) | In-memory REST API the API problems call: users, paginated orders, todos (POST), login + bearer token, a flaky 503 endpoint, `/echo`, and a mock LLM at `/mock/llm/v1/messages` (`mock_llm.py`). Open `/mock` for the list |
 
 Your code is saved in the browser (localStorage) as you type.
@@ -48,13 +52,18 @@ Your code is saved in the browser (localStorage) as you type.
 - API problems receive `base_url` (pointing at `/mock` on this same server) as their
   first argument, so they make real HTTP calls.
 - The editor is CodeMirror loaded from a CDN; offline it falls back to a plain textarea.
+- Drills (`drills/`) are tiny function-mode problems graded by the same runner; quiz answers are
+  checked by actually running each snippet. `python tools/check_content.py` validates both (the
+  test suite runs it too), including that every reference solution passes the Pythonic review.
+- Progress (activity log, spaced-repetition boxes, scorecards) lives in localStorage; the
+  Progress page can export and import it.
 
 > ⚠️ The app executes whatever code you type, so it binds to `127.0.0.1` only. Don't
 > expose it on a network.
 
 ## Adding a problem
 
-Append a dict to `problems/focus.py`, `problems/algorithms.py` or `problems/api.py` (multi-part rounds go in `problems/multipart.py`, `problems/realworld.py` or `problems/applied_ai.py`):
+Append a dict to `problems/focus.py`, `problems/algorithms.py` or `problems/api.py` (multi-part rounds go in `problems/multipart.py`, `problems/realworld*.py`, `problems/levels_*.py` or `problems/applied_ai.py`; drills and quiz items go in a module under `drills/`, see `drills/__init__.py` for the format):
 
 ```python
 {

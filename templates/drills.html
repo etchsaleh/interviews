@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Drills · PyPractice{% endblock %}
+{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
+{% block main_class %}page page-wide{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Fluency drills</h1>
+  <p>One idiom or stdlib tool per drill, 1–3 minutes each, from a blank starter every time. Solve within the
+     target time without help and a drill comes back later (1, 2, 4, 8… days); miss it or go over and it
+     comes back sooner. After each pass, compare with the idiomatic answer. Aim for 15 a day.</p>
+  <p class="muted" id="drill-stats"></p>
+  <div class="segmented" role="tablist">
+    <button class="chip active" data-view="today">Today</button>
+    <button class="chip" data-view="browse">Browse all</button>
+  </div>
+</section>
+
+<section id="view-today">
+  <div id="drill-done" class="pane prose" hidden></div>
+  <div id="drill-card" class="drill-grid" hidden>
+    <div class="pane prose drill-prompt">
+      <div class="drill-meta">
+        <span class="muted small" id="drill-count"></span>
+        <span class="tag" id="drill-section"></span>
+        <span class="tag fix-tag" id="drill-kind" hidden>Fix the bug</span>
+        <a class="small" id="drill-ref" target="_blank">Reference →</a>
+      </div>
+      <h2 id="drill-title"></h2>
+      <div id="drill-prompt"></div>
+      <div id="drill-answer" hidden>
+        <h3>Idiomatic answer</h3>
+        <pre><code id="drill-solution"></code></pre>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="toolbar">
+        <div class="timer">
+          <span class="clock" id="timer-clock">00:00</span>
+          <span class="muted small">/ <span id="drill-target"></span></span>
+        </div>
+        <div class="buttons">
+          <button id="btn-answer" class="ghost">Show answer</button>
+          <button id="btn-skip" class="ghost">Skip</button>
+          <button id="btn-run" class="primary">Run</button>
+          <button id="btn-next" class="primary" hidden>Next →</button>
+        </div>
+      </div>
+      <textarea id="code" spellcheck="false"></textarea>
+      <p class="muted small">Ctrl/⌘+Enter runs; once it passes, Ctrl/⌘+Enter moves to the next drill.</p>
+      <div id="results" class="results"></div>
+    </div>
+  </div>
+</section>
+
+<section id="view-browse" hidden>
+  {% for section, ref in sections.items() %}
+  <section class="category" data-section="{{ section }}">
+    <h2>{{ section }} <a class="small" href="/reference#{{ ref }}" target="_blank">Reference →</a>
+      <button class="chip small-btn practise-section" data-section="{{ section }}">Practise this section</button></h2>
+    <table class="problem-list">
+      <tbody>
+      {% for d in drills if d.section == section %}
+        <tr data-drill="{{ d.id }}">
+          <td><a href="#" class="open-drill" data-id="{{ d.id }}">{{ d.title }}</a>{% if d.kind == "fix" %} <span class="tag fix-tag">fix</span>{% endif %}</td>
+          <td class="box-cell small muted"></td>
+          <td class="due-cell small muted"></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endfor %}
+</section>
+<script type="application/json" id="drill-data">{{ drills|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='drills.js') }}"></script>
+{% endblock %}

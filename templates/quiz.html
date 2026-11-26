@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Quiz · PyPractice{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
+{% block content %}
+<div class="quiz-page">
+<section class="hero">
+  <h1>What does this print?</h1>
+  <p>Python behaviour a Java engineer gets wrong: closures, copying, identity, scope, slicing, numbers.
+     Read the code, pick the output. Missed ones come back sooner. Works on a phone.</p>
+  <p class="muted" id="quiz-stats"></p>
+  <div class="segmented">
+    <button class="chip active" data-topic="">Today</button>
+    {% for t in topics %}<button class="chip" data-topic="{{ t }}">{{ t }}</button>{% endfor %}
+  </div>
+</section>
+
+<section class="pane quiz-card" id="quiz-card" hidden>
+  <div class="drill-meta"><span class="muted small" id="quiz-count"></span> <span class="tag" id="quiz-topic"></span></div>
+  <pre class="quiz-code"><code id="quiz-code"></code></pre>
+  <div class="quiz-choices" id="quiz-choices"></div>
+  <div class="quiz-explain prose" id="quiz-explain" hidden></div>
+  <button class="primary" id="quiz-next" hidden>Next →</button>
+</section>
+<section class="pane prose" id="quiz-done" hidden></section>
+</div>
+<script type="application/json" id="quiz-data">{{ quiz|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  "use strict";
+  var P = PracticeProgress, NS = "quiz", DAILY = 12, MAX_NEW = 8;
+  var ITEMS = JSON.parse(document.getElementById("quiz-data").textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  var queue = [], pos = 0, right = 0, label = "";
+
+  function stats() {
+    var s = P.stats(NS, ITEMS);
+    var log = P.entries("quiz").slice(-100);
+    var acc = log.length ? Math.round(100 * log.filter(function (e) { return e.ok; }).length / log.length) : null;
+    $("quiz-stats").textContent = s.mastered + " mastered · " + s.seen + " seen · " + s.total + " questions" +
+      (acc === null ? "" : " · " + acc + "% right over your last " + log.length);
+  }
+
+  function shuffle(a) {
+    a = a.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1)), t = a[i];
+      a[i] = a[j];
+      a[j] = t;
+    }
+    return a;
+  }
+
+  function start(topic) {
+    document.querySelectorAll(".segmented .chip").forEach(function (c) { c.classList.toggle("active", c.dataset.topic === topic); });
+    var pool = topic ? ITEMS.filter(function (q) { return q.topic === topic; }) : ITEMS;
+    queue = topic ? P.queue(NS, pool, function () { return "x"; }, pool.length, pool.length)
+                  : P.queue(NS, pool, function (q) { return q.topic; }, DAILY, MAX_NEW);
+    if (!queue.length && topic) queue = shuffle(pool);
+    pos = 0;
+    right = 0;
+    label = topic || "Today";
+    show();
+  }
+
+  function show() {
+    if (pos >= queue.length) return done();
+    var q = queue[pos];
+    $("quiz-done").hidden = true;
+    $("quiz-card").hidden = false;
+    $("quiz-count").textContent = label + " · " + (pos + 1) + " / " + queue.length;
+    $("quiz-topic").textContent = q.topic;
+    $("quiz-code").textContent = q.code;
+    $("quiz-explain").hidden = true;
+    $("quiz-next").hidden = true;
+    var box = $("quiz-choices");
+    box.innerHTML = "";
+    shuffle([q.output].concat(q.distractors)).forEach(function (choice) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "quiz-choice";
+      var pre = document.createElement("pre");
+      pre.textContent = choice;
+      b.appendChild(pre);
+      b.addEventListener("click", function () { answer(q, choice, b); });
+      box.appendChild(b);
+    });
+  }
+
+  function answer(q, choice, button) {
+    var ok = choice === q.output;
+    if (ok) right++;
+    P.grade(NS, q.id, ok, ok);
+    P.log({ kind: "quiz", id: q.id, topic: q.topic, ok: ok });
+    document.querySelectorAll(".quiz-choice").forEach(function (b) {
+      b.disabled = true;
+      if (b.textContent === q.output) b.classList.add("right");
+    });
+    if (!ok) button.classList.add("wrong");
+    var ex = $("quiz-explain");
+    ex.innerHTML = (ok ? "<strong>Right.</strong> " : "<strong>Not quite.</strong> ") + q.explain;
+    ex.hidden = false;
+    $("quiz-next").hidden = false;
+    $("quiz-next").focus();
+    stats();
+  }
+
+  function done() {
+    $("quiz-card").hidden = true;
+    var d = $("quiz-done");
+    d.hidden = false;
+    d.innerHTML = queue.length
+      ? "<h2>Done: " + right + " / " + queue.length + "</h2><p>Missed questions come back tomorrow. Pick a topic above to keep going.</p>"
+      : "<h2>Nothing due right now</h2><p>Come back tomorrow, or pick a topic above to practise it now.</p>";
+  }
+
+  $("quiz-next").addEventListener("click", function () { pos++; show(); });
+  document.querySelectorAll(".segmented .chip").forEach(function (c) {
+    c.addEventListener("click", function () { start(c.dataset.topic); });
+  });
+  stats();
+  start("");
+})();
+</script>
+{% endblock %}

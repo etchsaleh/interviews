@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ problem.title }} · PyPractice{% endblock %}
-{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script>{% endblock %}
+{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
 {% block main_class %}workspace{% endblock %}
 {% block content %}
 <section class="pane left">
@@ -14,9 +14,9 @@
 
   <div class="tabs" role="tablist">
     <button class="tab active" data-tab="desc">Description</button>
-    <button class="tab" data-tab="tip">Coming from Java</button>
+    <button class="tab practice-only" data-tab="tip">Coming from Java</button>
     <button class="tab" data-tab="tests">Tests{% if not problem.parts %} ({{ problem.tests|length }}){% endif %}</button>
-    {% if problem.editorial %}<button class="tab" data-tab="editorial">Editorial</button>{% endif %}
+    {% if problem.editorial %}<button class="tab practice-only" data-tab="editorial">Editorial</button>{% endif %}
   </div>
 
   <div class="tab-panel prose" id="tab-desc">
@@ -52,7 +52,7 @@
   </div>
   <div class="tab-panel prose" id="tab-tip" hidden>
     {{ problem.java_tip|md }}
-    <p><a href="{{ url_for('guide') }}">Open the full Java → Python guide →</a></p>
+    <p><a href="{{ url_for('reference') }}">Open the Python Reference →</a></p>
   </div>
   {% if problem.editorial %}
   <div class="tab-panel prose" id="tab-editorial" hidden>
@@ -92,12 +92,19 @@
       <span class="muted small" id="timer-best"></span>
     </div>
     <div class="buttons">
-      <button id="btn-solution" class="ghost">Show solution</button>
+      <label class="toggle" title="Hidden tests, no solution or editorial, your own asserts, a scorecard at the end">
+        <input type="checkbox" id="interview-toggle"> Interview mode</label>
+      <button id="btn-solution" class="ghost practice-only">Show solution</button>
       <button id="btn-reset" class="ghost">Reset</button>
       <button id="btn-run" class="primary">Run tests</button>
+      <button id="btn-submit" class="primary interview-only">Submit</button>
     </div>
   </div>
   <textarea id="code" spellcheck="false"></textarea>
+  <div class="user-tests interview-only">
+    <div class="muted small">Your tests: <code>assert</code>s that run against your code on every run and submit</div>
+    <textarea id="user-tests" spellcheck="false"></textarea>
+  </div>
   <div id="results" class="results"><p class="muted">Run your code to see test results.</p></div>
 </section>
 <script type="application/json" id="problem-data">{{ problem|tojson }}</script>

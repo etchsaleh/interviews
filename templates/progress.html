@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Progress · PyPractice{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Progress</h1>
+  <p>Built from what you've done in this browser. Use it to pick what to practise next: the redo queue first,
+     then your weakest topics. Back it up now and then (it lives only in this browser).</p>
+</section>
+
+<section class="tiles" id="tiles"></section>
+
+<section class="dash">
+  <h2>Activity <span class="muted small">· last 12 weeks</span></h2>
+  <div class="heatmap" id="heatmap"></div>
+</section>
+
+<section class="dash">
+  <h2>Redo queue <span class="muted small">· solve these again from a blank editor</span></h2>
+  <table class="problem-list" id="redo"><tbody></tbody></table>
+</section>
+
+<section class="dash two-col">
+  <div>
+    <h2>By category</h2>
+    <table class="problem-list" id="by-category">
+      <thead><tr><th>Category</th><th>Solved</th><th>On target</th><th>Fail rate</th></tr></thead><tbody></tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Weakest topics <span class="muted small">· by failed runs</span></h2>
+    <table class="problem-list" id="weak-tags">
+      <thead><tr><th>Topic</th><th>Runs</th><th>Failed</th><th>Over target</th></tr></thead><tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="dash two-col">
+  <div>
+    <h2>Drills <a class="small" href="{{ url_for('drills_page') }}">practise →</a></h2>
+    <table class="problem-list" id="drill-sections">
+      <thead><tr><th>Section</th><th>Mastered</th><th>Due</th><th></th></tr></thead><tbody></tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Quiz <a class="small" href="{{ url_for('quiz_page') }}">practise →</a></h2>
+    <table class="problem-list" id="quiz-topics">
+      <thead><tr><th>Topic</th><th>Seen</th><th>Right</th></tr></thead><tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="dash">
+  <h2>Interview rounds <span class="muted small">· saved scorecards</span></h2>
+  <table class="problem-list" id="rounds">
+    <thead><tr><th>Date</th><th>Problem</th><th>Time</th><th>Submits</th><th>Own asserts</th><th>Style notes</th><th>Self-check</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<section class="dash">
+  <h2>Backup</h2>
+  <p class="muted small">Your progress is stored in this browser only. Export it to a file to move it to another browser or keep it safe.</p>
+  <div class="buttons">
+    <button class="ghost" id="btn-export" type="button">Export progress</button>
+    <label class="ghost file-btn">Import progress <input type="file" id="import-file" accept="application/json" hidden></label>
+    <span class="muted small" id="backup-status"></span>
+  </div>
+</section>
+
+<script type="application/json" id="dash-data">{{ {"problems": problems, "categories": categories, "drills": drills, "sections": sections, "quiz": quiz, "topics": topics}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+{% endblock %}

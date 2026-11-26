@@ -1,4 +1,5 @@
 """Executes a user's solution in a separate Python process and grades the results."""
+import ast
 import json
 import shutil
 import subprocess
@@ -8,6 +9,7 @@ import uuid
 from pathlib import Path
 
 from harness import MARKER
+from pythonic import review
 
 HARNESS = Path(__file__).with_name("harness.py")
 HELPERS = Path(__file__).with_name("practice_helpers.py")
@@ -39,12 +41,38 @@ def is_correct(problem, args, actual, call_args=None):
     return _normalize(actual, compare) == _normalize(expected, compare)
 
 
-def run_solution(problem, code, base_url=None, upto=None):
+EXAMPLES_PER_PART = 2
+
+
+def example_indices(problem):
+    """The tests shown in interview mode: the first few small, hand-written tests of each part."""
+    picked, per_part = set(), {}
+    for i, t in enumerate(problem["tests"]):
+        part = t.get("part", 1)
+        if "gen" in t or t.get("time_limit_ms") or per_part.get(part, 0) >= EXAMPLES_PER_PART:
+            continue
+        per_part[part] = per_part.get(part, 0) + 1
+        picked.add(i)
+    return picked
+
+
+def count_asserts(code):
+    try:
+        return sum(isinstance(n, ast.Assert) for n in ast.walk(ast.parse(code)))
+    except SyntaxError:
+        return 0
+
+
+def run_solution(problem, code, base_url=None, upto=None, examples_only=False, user_tests=None):
     """Run `code` against the test cases of `problem` and return a JSON-able report.
 
     For multi-part problems, `upto` limits the run to parts 1..upto (tests are cumulative).
+    `examples_only` runs just the interview-mode examples; `user_tests` is the candidate's own
+    assert code, run after the tests.
     """
-    tests = [t for t in problem["tests"] if upto is None or t.get("part", 1) <= upto]
+    examples = example_indices(problem) if examples_only else None
+    tests = [t for i, t in enumerate(problem["tests"])
+             if (upto is None or t.get("part", 1) <= upto) and (examples is None or i in examples)]
     timeout = problem.get("timeout", TIMEOUT_SECONDS)
     call_args = []
     for t in tests:
@@ -62,6 +90,8 @@ def run_solution(problem, code, base_url=None, upto=None):
         "tests": call_args,
         "limits": [t.get("time_limit_ms") for t in tests],
         "budget_s": timeout - 3,
+        "user_tests": user_tests or None,
+        "base_url": base_url,
     }
     workdir = Path(tempfile.mkdtemp(prefix="practice_"))
     try:
@@ -117,11 +147,16 @@ def run_solution(problem, code, base_url=None, upto=None):
             "ms": res["ms"],
             "passed": passed,
         })
-    return {
+    report = {
         "ok": True,
         "passed": sum(c["passed"] for c in cases),
         "total": len(cases),
         "cases": cases,
         "stdout": payload["stdout"],
         "stderr": proc.stderr.strip(),
+        "hints": review(code, problem.get("starter", "")) if problem.get("entry") else [],
     }
+    if user_tests:
+        report["user_tests"] = {**payload.get("user_tests", {"error": "Your tests did not run.", "stdout": ""}),
+                                "asserts": count_asserts(user_tests)}
+    return report

@@ -136,15 +136,55 @@ var PracticeEditor = (function () {
     if (report.stdout) results.appendChild(block("stdout", report.stdout));
   }
 
+  // Pythonic review hints (advice from pythonic.py, never a test failure).
+  function renderHints(container, hints) {
+    if (!hints || !hints.length) return;
+    var box = el("div", "hints");
+    box.appendChild(el("div", "hints-title", "Pythonic review · " + hints.length + (hints.length === 1 ? " note" : " notes")));
+    var ul = el("ul");
+    hints.forEach(function (h) {
+      var li = el("li");
+      li.appendChild(el("span", "muted small", "line " + h.line + " · "));
+      li.appendChild(el("span", "", h.message + " "));
+      li.appendChild(el("span", "hint-fix", h.suggestion));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    container.appendChild(box);
+  }
+
+  var SELF_CHECKS = [
+    "Asked clarifying questions before coding",
+    "Stated the approach and its complexity before coding",
+    "Talked through the code while writing it",
+    "Tested edge cases myself before submitting",
+    "Handled the follow-up parts without restarting"
+  ];
+
   function initProblemPage(problem) {
     var results = document.getElementById("results");
     var runBtn = document.getElementById("btn-run");
+    var submitBtn = document.getElementById("btn-submit");
     var key = "code:" + problem.id;
     var entry = (problem.starter.match(/^(?:def|class)\s+(\w+)/m) || [])[1] || "solve";
     var isClass = problem.mode === "class";
     var isScript = problem.mode === "script";
     var nParts = problem.parts.length;
     var unlockKey = "unlocked:" + problem.id;
+    var peekKey = "peeked:" + problem.id;
+    var roundKey = "round:" + problem.id;
+    var interview = store("interview-mode") === "1";
+    var runLabel = interview ? "Run examples" : "Run tests";
+
+    document.body.classList.toggle("interview", interview);
+    runBtn.textContent = runLabel;
+    if (interview) runBtn.className = "ghost";  // Submit is the main action in interview mode
+    var toggle = document.getElementById("interview-toggle");
+    toggle.checked = interview;
+    toggle.addEventListener("change", function () {
+      store("interview-mode", toggle.checked ? "1" : null);
+      location.reload();
+    });
 
     function unlocked() {
       return nParts ? Math.min(Math.max(+store(unlockKey) || 1, 1), nParts + 1) : 0;
@@ -164,18 +204,24 @@ var PracticeEditor = (function () {
       return parts.join(" · ");
     }
 
-    // Tests tab (multi-part problems only list the parts unlocked so far)
+    // Tests tab (multi-part problems only list the parts unlocked so far; interview mode only the examples)
     function renderTestList() {
       var preview = document.getElementById("test-preview");
       preview.innerHTML = "";
+      var hidden = 0;
       problem.tests.forEach(function (t, i) {
         if (nParts && t.part > currentPart()) return;
+        if (interview && !t.example) { hidden++; return; }
         var li = el("li");
         if (nParts || t.label) li.appendChild(el("div", "muted small", caseTitle(t, i)));
         li.appendChild(el("pre", "test-code", inputText(t.input)));
         li.appendChild(el("div", "muted small", "expected → " + (t.expected_label || (t.expected === null && t.input && t.input.generated ? "computed with the generated input" : shortRepr(t.expected)))));
         preview.appendChild(li);
       });
+      if (hidden) {
+        preview.appendChild(el("li", "muted small hidden-note",
+          "+ " + hidden + " hidden test" + (hidden === 1 ? "" : "s") + " (edge cases, scale) run when you Submit. Think about what they check."));
+      }
     }
 
     // Multi-part: show the parts unlocked so far (plus discussion once everything passes)
@@ -203,8 +249,17 @@ var PracticeEditor = (function () {
 
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || problem.starter);
+    var testsKey = key + ":tests";
+    var testsStarter = "# Your own tests. They run against your code every time you run or submit.\n" +
+      "# e.g. assert " + entry + "(...) == ...\n";
+    var userTests = null;
+    if (interview) {
+      userTests = createEditor(document.getElementById("user-tests"), run);
+      userTests.set(store(testsKey) || testsStarter);
+      userTests.onChange(function () { store(testsKey, userTests.get()); });
+    }
+
     // Timer: starts on the first edit, stops when every test (of the last part) passes.
-    var usedSolution = false;
     var bestKey = "best:" + problem.id;
     var bestEl = document.getElementById("timer-best");
     var timer = PracticeTimer.create({
@@ -224,6 +279,8 @@ var PracticeEditor = (function () {
       timer.start();
     });
 
+    function round() { return PracticeProgress.read(roundKey, null) || { submits: 0, failed: 0 }; }
+
     function resetParts() {
       for (var n = 1; n <= nParts + 1; n++) store("split:" + problem.id + ":" + n, null);
       store(unlockKey, null);
@@ -234,14 +291,16 @@ var PracticeEditor = (function () {
     confirmClick(document.getElementById("btn-reset"), "Reset code? Click again", function () {
       editor.set(problem.starter);
       store(key, null);
+      if (userTests) { userTests.set(testsStarter); store(testsKey, null); }
+      store(peekKey, null);
+      store(roundKey, null);
       timer.reset();
-      usedSolution = false;
       resetParts();
       results.innerHTML = "<p class='muted'>Reset to the starter code. Run your code to see test results.</p>";
     });
     confirmClick(document.getElementById("btn-solution"), "Replace your code? Click again", function () {
       fetch("/api/solution/" + problem.id).then(function (r) { return r.json(); }).then(function (data) {
-        usedSolution = true;
+        store(peekKey, "1");
         editor.set(data.solution);
         if (nParts) {
           store(unlockKey, String(nParts));
@@ -256,51 +315,139 @@ var PracticeEditor = (function () {
       if (tab) tab.click();
     }
 
-    function finishProblem(summary) {
+    function finishProblem(summary, report) {
       store("solved:" + problem.id, "1");
       timer.stop();
       var secs = Math.round(timer.elapsed());
-      if (!usedSolution && secs > 0) {
+      var peeked = store(peekKey) === "1";
+      var target = problem.target_minutes * 60;
+      if (!peeked && secs > 0) {
         var best = store(bestKey);
         if (!best || secs < +best) store(bestKey, String(secs));
         showBest();
       }
-      summary.textContent += usedSolution ? " (solution shown — time not recorded)"
-        : " in " + PracticeTimer.format(secs) + (secs <= problem.target_minutes * 60 ? " — under target" : " — over target, redo it later");
+      PracticeProgress.log({ kind: "solve", id: problem.id, secs: secs, target: target, peeked: peeked,
+                             interview: interview, hints: (report.hints || []).length });
+      summary.textContent += peeked ? " (solution shown — time not recorded)"
+        : " in " + PracticeTimer.format(secs) + (secs <= target ? " — under target" : " — over target, redo it later");
+      if (interview) showScorecard(secs, target, report);
     }
 
-    function run() {
-      runBtn.disabled = true;
-      runBtn.textContent = "Running…";
+    function showScorecard(secs, target, report) {
+      var r = round();
+      var card = el("div", "scorecard");
+      card.appendChild(el("h3", "", "Round complete"));
+      var dl = el("dl");
+      function row(k, v) { dl.appendChild(el("dt", "", k)); dl.appendChild(el("dd", "", v)); }
+      row("Time", PracticeTimer.format(secs) + " / target " + PracticeTimer.format(target) + (secs <= target ? " ✓" : " (over)"));
+      if (nParts) {
+        var splits = [];
+        for (var n = 1; n <= nParts; n++) {
+          var s = +store("split:" + problem.id + ":" + n) || 0;
+          splits.push("P" + n + " " + PracticeTimer.format(s));
+        }
+        row("Cumulative time per part", splits.join(" · "));
+      }
+      row("Submissions", r.submits + (r.failed ? " (" + r.failed + " failed)" : " (none failed)"));
+      var asserts = report.user_tests ? report.user_tests.asserts : 0;
+      row("Your own asserts", asserts ? String(asserts) : "none: interviewers notice when you don't test");
+      row("Pythonic review notes", String((report.hints || []).length));
+      card.appendChild(dl);
+      var fs = el("fieldset");
+      fs.appendChild(el("legend", "", "Be honest: did you…"));
+      SELF_CHECKS.forEach(function (text) {
+        var label = el("label");
+        var box = el("input");
+        box.type = "checkbox";
+        label.appendChild(box);
+        label.appendChild(document.createTextNode(" " + text));
+        fs.appendChild(label);
+      });
+      card.appendChild(fs);
+      var save = el("button", "primary", "Save round");
+      save.type = "button";
+      save.addEventListener("click", function () {
+        var checks = fs.querySelectorAll("input:checked").length;
+        PracticeProgress.log({ kind: "round", id: problem.id, secs: secs, target: target, submits: r.submits,
+                               failed: r.failed, asserts: asserts, hints: (report.hints || []).length,
+                               checks: checks, of: SELF_CHECKS.length, peeked: store(peekKey) === "1" });
+        store(roundKey, null);
+        save.disabled = true;
+        save.textContent = "Saved to your progress";
+      });
+      card.appendChild(save);
+      results.insertBefore(card, results.firstChild.nextSibling);
+    }
+
+    function renderUserTests(ut) {
+      if (!ut) return;
+      var ok = !ut.error;
+      var d = el("details", "case " + (ok ? "pass" : "fail"));
+      d.open = !ok;
+      d.appendChild(el("summary", "", (ok ? "✓ " : "✗ ") + "Your tests · " + ut.asserts + " assert" + (ut.asserts === 1 ? "" : "s")));
+      if (ut.error) d.appendChild(block("error", ut.error, "error"));
+      else if (!ut.asserts) d.appendChild(el("p", "muted small", "No asserts yet. Add a few for the edge cases you can think of."));
+      if (ut.stdout) d.appendChild(block("stdout", ut.stdout));
+      results.appendChild(d);
+    }
+
+    function setBusy(busy) {
+      runBtn.disabled = busy;
+      if (submitBtn) submitBtn.disabled = busy;
+      runBtn.textContent = busy ? "Running…" : runLabel;
+    }
+
+    function run(submit) {
+      submit = submit === true;
+      setBusy(true);
       results.innerHTML = "<p class='muted'>Running…</p>";
       var part = currentPart();
-      post("/api/run", { id: problem.id, code: editor.get(), upto: part }).then(function (report) {
-        if (!report.ok) return renderError(results, report);
+      post("/api/run", {
+        id: problem.id, code: editor.get(), upto: part,
+        examples_only: interview && !submit,
+        user_tests: userTests ? userTests.get() : null
+      }).then(function (report) {
+        if (!report.ok) {
+          PracticeProgress.log({ kind: "run", id: problem.id, passed: 0, total: 0, part: part, interview: interview, submit: submit, error: true });
+          return renderError(results, report);
+        }
         results.innerHTML = "";
         var allPassed = report.passed === report.total;
+        PracticeProgress.log({ kind: "run", id: problem.id, passed: report.passed, total: report.total, part: part,
+                               interview: interview, submit: submit });
+        if (interview && submit) {
+          var r = round();
+          r.submits += 1;
+          if (!allPassed) r.failed += 1;
+          PracticeProgress.write(roundKey, r);
+        }
         var label = nParts ? "Part " + part + " — " : "";
+        var what = interview && !submit ? "examples " : "";
         var summary = el("div", "summary " + (allPassed ? "pass" : "fail"),
-          label + (allPassed ? "all tests passed " : "passed ") + report.passed + " / " + report.total);
+          label + what + (allPassed ? "all passed " : "passed ") + report.passed + " / " + report.total);
         results.appendChild(summary);
+        if (interview && !submit && allPassed) summary.textContent += ". Submit to run the hidden tests.";
 
-        if (allPassed && nParts && unlocked() <= nParts) {
+        var counts = !interview || submit;
+        if (counts && allPassed && nParts && unlocked() <= nParts) {
           store("split:" + problem.id + ":" + part, String(Math.round(timer.elapsed())));
           store(unlockKey, String(part + 1));
           if (part < nParts) {
             summary.textContent += " — Part " + (part + 1) + " unlocked. Read it in the Description tab.";
           } else {
-            finishProblem(summary);
+            finishProblem(summary, report);
             summary.textContent += ". Discussion follow-ups unlocked.";
           }
           renderParts();
           renderTestList();
           showTab("desc");
           var next = document.querySelector('.part[data-part="' + (part + 1) + '"]');
-          if (next) next.scrollIntoView({ behavior: "smooth", block: "start" });
-        } else if (allPassed) {
-          finishProblem(summary);
+          if (next && part < nParts) next.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else if (counts && allPassed) {
+          finishProblem(summary, report);
         }
         if (report.stdout) results.appendChild(block("stdout (module level)", report.stdout));
+        renderUserTests(report.user_tests);
 
         report.cases.forEach(function (c, i) {
           var d = el("details", "case " + (c.passed ? "pass" : "fail"));
@@ -313,16 +460,17 @@ var PracticeEditor = (function () {
           if (c.stdout) d.appendChild(block("stdout", c.stdout));
           results.appendChild(d);
         });
+        renderHints(results, report.hints);
         if (report.stderr) results.appendChild(block("stderr", report.stderr, "error"));
       }).catch(function (err) {
         results.innerHTML = "";
         results.appendChild(el("pre", "error", String(err)));
       }).finally(function () {
-        runBtn.disabled = false;
-        runBtn.textContent = "Run tests";
+        setBusy(false);
       });
     }
-    runBtn.addEventListener("click", run);
+    runBtn.addEventListener("click", function () { run(false); });
+    if (submitBtn) submitBtn.addEventListener("click", function () { run(true); });
   }
 
   function initPlayground(baseUrl) {
@@ -368,5 +516,10 @@ var PracticeEditor = (function () {
     runBtn.addEventListener("click", run);
   }
 
-  return { initProblemPage: initProblemPage, initPlayground: initPlayground };
+  return {
+    initProblemPage: initProblemPage, initPlayground: initPlayground,
+    // shared with the drills page
+    createEditor: createEditor, post: post, el: el, block: block, store: store, shortRepr: shortRepr,
+    pyRepr: pyRepr, renderError: renderError, renderHints: renderHints, confirmClick: confirmClick
+  };
 })();

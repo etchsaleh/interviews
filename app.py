@@ -15,13 +15,14 @@ if sys.version_info < (3, 10):
     )
 
 import markdown
-from flask import Flask, abort, jsonify, render_template, request
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 from markupsafe import Markup
 
 import mock_api
 import mock_llm
+from drills import DRILL_BY_ID, DRILLS, QUIZ, QUIZ_TOPICS, SECTIONS
 from problems import ALL_PROBLEMS, BY_ID, CATEGORY_NOTES, CATEGORY_ORDER
-from runner import run_solution
+from runner import example_indices, run_solution
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
 
@@ -46,6 +47,7 @@ def mock_base_url():
 
 def public_view(problem):
     """The parts of a problem the browser needs (no solution, no validator)."""
+    examples = example_indices(problem)
     return {
         "id": problem["id"],
         "title": problem["title"],
@@ -65,8 +67,9 @@ def public_view(problem):
         "tests": [
             {"input": {"generated": t["gen"]} if "gen" in t else t["args"],
              "expected": t.get("expected"), "expected_label": t.get("expected_label"),
-             "part": t.get("part", 1), "label": t.get("label"), "time_limit_ms": t.get("time_limit_ms")}
-            for t in problem["tests"]
+             "part": t.get("part", 1), "label": t.get("label"), "time_limit_ms": t.get("time_limit_ms"),
+             "example": i in examples}
+            for i, t in enumerate(problem["tests"])
         ],
     }
 
@@ -91,9 +94,43 @@ def problem_page(problem_id):
     )
 
 
+def problem_meta(problem):
+    return {"id": problem["id"], "title": problem["title"], "category": problem["category"],
+            "tags": problem["tags"], "difficulty": problem["difficulty"], "parts": len(problem.get("parts", [])),
+            "target": problem.get("target_minutes", TARGET_MINUTES[problem["difficulty"]]) * 60}
+
+
+def drill_view(drill):
+    """A drill without its solution, prompt pre-rendered."""
+    return {"id": drill["id"], "section": drill["section"], "ref": drill["ref"], "title": drill["title"],
+            "prompt": str(render_markdown(drill["prompt"])), "starter": drill["starter"], "entry": drill["entry"],
+            "target_s": drill["target_s"], "kind": drill["kind"]}
+
+
+@app.get("/drills")
+def drills_page():
+    return render_template("drills.html", drills=[drill_view(d) for d in DRILLS], sections=SECTIONS)
+
+
+@app.get("/quiz")
+def quiz_page():
+    items = [{**q, "explain": str(render_markdown(q["explain"]))} for q in QUIZ]
+    return render_template("quiz.html", quiz=items, topics=QUIZ_TOPICS)
+
+
+@app.get("/progress")
+def progress_page():
+    return render_template(
+        "progress.html",
+        problems=[problem_meta(p) for p in ALL_PROBLEMS], categories=CATEGORY_ORDER,
+        drills=[{"id": d["id"], "title": d["title"], "section": d["section"]} for d in DRILLS],
+        sections=list(SECTIONS), quiz=[{"id": q["id"], "topic": q["topic"]} for q in QUIZ], topics=QUIZ_TOPICS,
+    )
+
+
 @app.get("/guide")
 def guide():
-    return render_template("guide.html", guide_md=(HERE / "GUIDE.md").read_text(encoding="utf-8"))
+    return redirect(url_for("reference") + "#24-syntax-for-java-developers")
 
 
 @app.get("/reference")
@@ -155,14 +192,16 @@ def api_run():
     code = body.get("code", "")
     if body.get("id") == "playground":
         return jsonify(run_solution(PLAYGROUND, code))
-    problem = BY_ID.get(body.get("id")) or abort(404)
+    problem = BY_ID.get(body.get("id")) or DRILL_BY_ID.get(body.get("id")) or abort(404)
     upto = body.get("upto") if problem.get("parts") else None
-    return jsonify(run_solution(problem, code, base_url=mock_base_url(), upto=upto))
+    return jsonify(run_solution(problem, code, base_url=mock_base_url(), upto=upto,
+                                examples_only=bool(body.get("examples_only")),
+                                user_tests=body.get("user_tests") or None))
 
 
 @app.get("/api/solution/<problem_id>")
 def api_solution(problem_id):
-    problem = BY_ID.get(problem_id) or abort(404)
+    problem = BY_ID.get(problem_id) or DRILL_BY_ID.get(problem_id) or abort(404)
     return jsonify({"solution": problem["solution"]})
 
 

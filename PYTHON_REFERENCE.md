@@ -1,10 +1,16 @@
-# Python fundamentals: data structures & the standard library
+# Python Reference
 
-A working reference for writing real-world Python fast: **which tool to reach for, why, and
-how to use it**. Every example on this page is executed automatically, so the outputs shown
-are real. Lines starting with `>>>` are code; the line after is what Python prints.
+A working reference for writing Python fast, aimed at Java developers: **which tool to reach
+for, why, and how to use it**. Every Python example on this page is executed automatically, so
+the outputs shown are real. Lines starting with `>>>` are code; the line after is what Python
+prints.
 
-Read section 1 first. It's the decision guide for everything else.
+- Sections 1–23: data structures and the standard library. Read section 1 first: it's the
+  decision guide for everything else.
+- Section 24: Python syntax mapped from Java (numbers, control flow, functions, classes,
+  equality, gotchas). Start here if Python is new to you.
+- Sections 25–28: HTTP with `requests`, interview pattern snippets, LLM apps, and writing
+  Python fast under time pressure.
 
 [TOC]
 
@@ -22,9 +28,11 @@ operation cheap.
 | Check "have I seen this?" / remove duplicates | `set` | O(1) average membership | `HashSet` |
 | Count things | `collections.Counter` | a dict that defaults to 0 and has `most_common` | `Map<T, Integer>` + merge |
 | Group things by a key | `collections.defaultdict(list)` | no "if key not in d" boilerplate | `computeIfAbsent` |
-| Add/remove at **both** ends (queue, sliding window, BFS) | `collections.deque` | O(1) at both ends; `list.pop(0)` is O(n) | `ArrayDeque` |
-| Always get the smallest (or largest) next | `heapq` on a list | O(log n) push/pop | `PriorityQueue` |
-| Keep a sorted list and search it | `list` + `bisect` | O(log n) search | `TreeSet` (sort of) |
+| Push and pop at one end (stack) | `list` | `append` / `pop()` are O(1) | `Stack` / `ArrayDeque` |
+| Add/remove at **both** ends (queue, sliding window, BFS) | `collections.deque` | O(1) at both ends; `list.pop(0)` is O(n) | `ArrayDeque` / `Queue` |
+| Always get the smallest (or largest) next | `heapq` on a list | O(log n) push/pop; min-heap only | `PriorityQueue` |
+| Keep a sorted list and search it | `list` + `bisect` | O(log n) search | `TreeMap` / `TreeSet` (no built-in; `sortedcontainers` is third-party and usually not allowed) |
+| A pair, or a composite key like a grid cell | `tuple` `(r, c)` | hashable, so it works as a dict key or set member | `Pair` / `int[]{r, c}` |
 | A fixed record of a few fields | `tuple`, `namedtuple`, or `@dataclass` | readable fields, hashable if frozen | a record / POJO |
 | A fixed set of named choices | `enum.Enum` | no magic strings | `enum` |
 | Money and exact decimals | `decimal.Decimal` | floats can't represent 0.1 exactly | `BigDecimal` |
@@ -33,12 +41,12 @@ operation cheap.
 
 | Operation | `list` | `dict` / `set` | `deque` | `heapq` |
 |---|---|---|---|---|
-| Access by index | O(1) | — | O(n) in the middle | — |
+| Access by index | O(1) | n/a | O(n) in the middle | n/a |
 | `x in container` | **O(n)** | O(1) avg | O(n) | O(n) |
 | Append / add | O(1) amortized | O(1) avg | O(1) both ends | O(log n) push |
 | Pop from the end | O(1) | `popitem` O(1) | O(1) both ends | O(log n) pop smallest |
-| Insert / delete at the front | **O(n)** | — | O(1) | — |
-| Sort | O(n log n) | — | — | — |
+| Insert / delete at the front | **O(n)** | n/a | O(1) | n/a |
+| Sort | O(n log n) | n/a | n/a | n/a |
 
 The single most common performance bug: `if x in some_list` inside a loop. Turn the list into
 a `set` once, then check membership in O(1).
@@ -233,6 +241,10 @@ True
 ```python
 >>> ord("a"), chr(98)
 (97, 'b')
+>>> ord("c") - ord("a")                      # letter index 0-25, like ch - 'a' in Java
+2
+>>> chars = list("cat"); chars[0] = "b"; "".join(chars)   # s[0] = "b" raises TypeError: edit a list
+'bat'
 >>> "café".encode("utf-8")                   # str -> bytes
 b'caf\xc3\xa9'
 >>> b"caf\xc3\xa9".decode("utf-8")           # bytes -> str
@@ -277,6 +289,9 @@ append and iterate.
 ```
 
 **`append` vs `extend`**: `append([5, 6])` adds one element (a list); `extend([5, 6])` adds two.
+`a + b` builds a new concatenated list; `[0] * n` replaces `new int[n]`. `x in items` is a
+linear scan. `items.sort()` returns `None`, so `items = items.sort()` wipes your list: use
+`sorted(items)` when you want the result.
 
 ### Copies
 
@@ -311,7 +326,13 @@ append and iterate.
 
 ### Sorting real records
 
+Python sorts with a **key function** (what to compare), not a comparator. `reverse=True`
+flips the order; negate a numeric key to reverse just that part. For a real comparator, wrap
+it with `functools.cmp_to_key` (section 12).
+
 ```python
+>>> sorted(["kiwi", "fig", "banana"], key=len)
+['fig', 'kiwi', 'banana']
 >>> rows = [("ada", "ops", 90), ("bob", "eng", 75), ("cy", "eng", 90)]
 >>> sorted(rows, key=lambda r: r[2])                     # by score
 [('bob', 'eng', 75), ('ada', 'ops', 90), ('cy', 'eng', 90)]
@@ -1117,10 +1138,21 @@ not a number: 'twelve'
 P-17: missing survey P-17
 ```
 
-Built-in exceptions to know: `ValueError` (bad value), `TypeError` (wrong type), `KeyError`
-(missing dict key), `IndexError`, `AttributeError` (often "this is None"),
-`FileNotFoundError` / `PermissionError` (both `OSError`), `ZeroDivisionError`. Catch the
-narrowest one you can. A bare `except:` also catches Ctrl-C.
+Python has no checked exceptions and no `throws` clause. Catch several types with a tuple:
+`except (KeyError, IndexError):`. `raise` alone inside `except` re-raises the current error.
+
+| Java | Python |
+|---|---|
+| `IllegalArgumentException` | `ValueError` |
+| `NullPointerException` | `AttributeError` or `TypeError` on `None` |
+| `IndexOutOfBoundsException` | `IndexError` |
+| missing map key | `KeyError` |
+| `ClassCastException` | `TypeError` |
+| `UnsupportedOperationException` | `NotImplementedError` |
+| `ArithmeticException` (divide by zero) | `ZeroDivisionError` |
+| `IOException` | `OSError` (`FileNotFoundError`, `PermissionError`) |
+
+Catch the narrowest one you can. A bare `except:` also catches Ctrl-C.
 
 ### Context managers (`with`)
 
@@ -1167,6 +1199,24 @@ than memory and build pipelines.
 
 Chain small generators into a pipeline (read → parse → filter → aggregate), each step
 `yield`ing to the next. `yield from other_iterable` delegates to another generator.
+
+### Java streams → comprehensions
+
+Comprehensions (sections 4, 6) and generator expressions replace most `stream()` pipelines.
+Set comprehensions work the same way: `{w.lower() for w in words}`.
+
+| Java stream | Python |
+|---|---|
+| `list.stream().map(f).collect(toList())` | `[f(x) for x in lst]` |
+| `.filter(p)` | `[x for x in lst if p(x)]` |
+| `.mapToInt(f).sum()` | `sum(f(x) for x in lst)` |
+| `.anyMatch(p)` / `.allMatch(p)` | `any(p(x) for x in lst)` / `all(...)` |
+| `.findFirst().orElse(null)` | `next((x for x in lst if p(x)), None)` |
+| `.max(Comparator.comparing(f))` | `max(lst, key=f)` |
+| `Collectors.groupingBy(f)` | `defaultdict(list)` loop, or `itertools.groupby` on sorted data |
+| `Collectors.toMap(k, v)` | `{k(x): v(x) for x in lst}` |
+| `Collectors.joining(",")` | `",".join(strs)` |
+| `.distinct()` | `set(lst)`, or `list(dict.fromkeys(lst))` to keep order |
 
 ---
 
@@ -1251,3 +1301,819 @@ generates `--help`.
 | `Integer.MAX_VALUE` | `math.inf` / `float("inf")` |
 | `Arrays.fill(a, 0)` | `[0] * n` |
 | `queue.poll()` on a `LinkedList` | `deque.popleft()` |
+
+---
+
+## 24. Syntax for Java developers
+
+### The mental model
+
+| Java | Python |
+|---|---|
+| Compiled, statically typed | Interpreted, dynamically typed. Type hints are optional and **not enforced** (section 13) |
+| `{ }` blocks, `;` line endings | **Indentation** is the block (4 spaces); no semicolons |
+| `public static void main(...)` | Code runs top to bottom; `if __name__ == "__main__":` marks a script's entry point (section 22) |
+| Everything lives in a class | Free functions are normal; use a class only when you need state |
+| `null`, `true`, `false` | `None`, `True`, `False` |
+| `&&`, `||`, `!` | `and`, `or`, `not` |
+| `// comment`, `/** doc */` | `# comment`, `"""docstring"""` as the first line of a function or class |
+| `x++` | `x += 1` (there is no `++`) |
+| `cond ? a : b` | `a if cond else b` |
+| `else if` | `elif` |
+| `switch` | `match` / `case` (3.10+) |
+| `this` | `self`, written as the first parameter of every method |
+| `list.isEmpty()` | `if not items:` (empty containers, `0`, `""` and `None` are falsy) |
+| `x == null` | `x is None` |
+| `a.equals(b)` / `a == b` (same object) | `a == b` / `a is b` (see Equality below) |
+| `String.format`, `+` concatenation | f-strings: `f"{name} is {age}"` (section 3) |
+| `Integer.MAX_VALUE` | `math.inf` or `float("inf")`; ints never overflow |
+
+```python
+def greet(name: str, excited: bool = False) -> str:
+    message = f"Hello, {name}"
+    if excited:
+        message += "!"
+    return message
+
+
+if __name__ == "__main__":
+    print(greet("Ada", excited=True))      # keyword argument
+```
+
+### Numbers
+
+```python
+>>> import math
+>>> 7 / 2, 7 // 2, 2 ** 10                 # / is ALWAYS float division; // floors; ** is power
+(3.5, 3, 1024)
+>>> -7 // 2, -7 % 3                        # floor toward -infinity; Java gives -3 and -1
+(-4, 2)
+>>> int(-7 / 2), math.trunc(-3.5)          # Java-style truncation toward zero
+(-3, -3)
+>>> 2 ** 100                               # ints never overflow: no long, no BigInteger
+1267650600228229401496703205376
+>>> 1_000_000 == 10 ** 6                   # underscores for readability
+True
+```
+
+No `(lo + hi) >>> 1` tricks needed: `(lo + hi) // 2` can't overflow. Built-in numeric
+functions are in section 2, `math` and `Decimal` in section 18.
+
+### Control flow
+
+```python
+>>> list(range(5)), list(range(2, 10, 2)), list(range(4, -1, -1))   # range(start, stop, step)
+([0, 1, 2, 3, 4], [2, 4, 6, 8], [4, 3, 2, 1, 0])
+>>> x = 5
+>>> "positive" if x > 0 else "non-positive"
+'positive'
+>>> 0 <= x < 10                            # chained comparison: (0 <= x) and (x < 10)
+True
+>>> for n in [3, 5, 7]:
+...     if n % 2 == 0:
+...         break
+... else:                                  # runs only if the loop did NOT break
+...     print("no even number")
+no even number
+>>> def route(command):
+...     match command.split():              # match also destructures sequences
+...         case ["go", direction]:
+...             return f"moving {direction}"
+...         case ["stop" | "halt"]:
+...             return "stopping"
+...         case _:
+...             return "unknown"
+>>> route("go north"), route("halt"), route("dance")
+('moving north', 'stopping', 'unknown')
+>>> for i in range(3):
+...     last = i
+>>> i, last                                # function scope, not block scope: both survive the loop
+(2, 2)
+```
+
+Count down with `reversed(range(n))`. `while` works as in Java; there is no `do ... while`
+(use `while True:` with a `break`).
+
+### Functions
+
+```python
+>>> def area(width, height=1):             # default argument instead of overloading
+...     return width * height
+>>> area(3), area(3, 4), area(height=4, width=3)
+(3, 12, 12)
+>>> def total(*nums, **options):           # varargs -> tuple, keyword varargs -> dict
+...     return sum(nums), options
+>>> total(1, 2, 3, unit="cm")
+(6, {'unit': 'cm'})
+>>> values = [1, 2]
+>>> total(*values)                         # * spreads a list into arguments (** spreads a dict)
+(3, {})
+>>> square = lambda n: n * n               # one-expression anonymous function
+>>> def make_counter():
+...     count = 0
+...     def tick():                        # closure
+...         nonlocal count                 # needed to REBIND an outer variable
+...         count += 1
+...         return count
+...     return tick
+>>> tick = make_counter()
+>>> tick(), tick()
+(1, 2)
+>>> def append_bad(item, acc=[]):          # the default list is created ONCE and shared
+...     acc.append(item)
+...     return acc
+>>> append_bad(1), append_bad(2)
+([1, 2], [1, 2])
+>>> def append_ok(item, acc=None):         # the fix: None, then create inside
+...     acc = [] if acc is None else acc
+...     acc.append(item)
+...     return acc
+>>> append_ok(1), append_ok(2)
+([1], [2])
+```
+
+- **No overloading.** Use default and keyword arguments.
+- A function without `return` returns `None`.
+- Return several values as a tuple and unpack them (section 5).
+- `global name` rebinds a module-level variable; reading one needs nothing.
+- Functions are objects: pass them as arguments (`key=len`), store them in dicts, return them.
+
+### Classes
+
+```python
+class BankAccount:
+    interest_rate = 0.02                       # class attribute, shared (like static)
+
+    def __init__(self, owner: str, balance: float = 0):   # constructor
+        self.owner = owner                     # fields are created by assignment
+        self._balance = balance                # leading _ = private by convention only
+
+    def deposit(self, amount: float) -> None:
+        if amount <= 0:
+            raise ValueError("amount must be positive")
+        self._balance += amount
+
+    @property
+    def balance(self) -> float:                # read as acct.balance, no parentheses
+        return self._balance
+
+    @classmethod
+    def empty(cls, owner: str) -> "BankAccount":   # alternative constructor (factory)
+        return cls(owner)
+
+    @staticmethod
+    def is_valid_owner(owner: str) -> bool:
+        return bool(owner.strip())
+
+    def __repr__(self) -> str:                 # toString()
+        return f"{type(self).__name__}({self.owner!r}, {self._balance})"
+
+
+class SavingsAccount(BankAccount):             # extends
+    def __init__(self, owner: str, rate: float):
+        super().__init__(owner)
+        self.rate = rate
+
+    def add_interest(self) -> None:
+        self.deposit(self._balance * self.rate)
+```
+
+```python
+>>> acct = SavingsAccount("Ada", rate=0.5)
+>>> acct.deposit(100); acct.add_interest()
+>>> acct.balance, acct, isinstance(acct, BankAccount)
+(150.0, SavingsAccount('Ada', 150.0), True)
+>>> BankAccount.empty("Bob"), BankAccount.is_valid_owner("  ")
+(BankAccount('Bob', 0), False)
+```
+
+| Java | Python |
+|---|---|
+| `toString()` | `__repr__` (debug form) / `__str__` (display form) |
+| `equals()` / `hashCode()` | `__eq__` / `__hash__`, or `@dataclass(frozen=True)` (section 13) |
+| `compareTo()` / `Comparable` | `__lt__` (enough for `sorted` and `heapq`), or `@dataclass(order=True)` |
+| `size()` | `__len__`, called by `len(obj)` |
+| `Iterable` | `__iter__`, usually written as a generator with `yield` (section 20) |
+| `interface` / `abstract class` | duck typing; `abc.ABC` with `@abstractmethod` if you must enforce it |
+| getters and setters | plain attributes; `@property` when you later need logic |
+
+For plain records, `@dataclass` (section 13) writes `__init__`, `__repr__` and `__eq__` for you.
+The LeetCode-style node classes:
+
+```python
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val, self.next = val, next
+
+
+class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+```
+
+### Equality and identity: the opposite of Java
+
+| Meaning | Java | Python |
+|---|---|---|
+| Same contents | `a.equals(b)` | `a == b` |
+| Same object | `a == b` | `a is b` |
+
+```python
+>>> a, b = [1, 2], [1, 2]
+>>> a == b, a is b                         # == compares contents, deeply for lists and dicts
+(True, False)
+>>> "abc" == "".join(["a", "b", "c"])      # strings compare by content
+True
+```
+
+Use `is` only for `None` (and the `True`/`False` singletons). Small ints and some strings are
+cached, so `a is b` on numbers seems to work and then fails for big values.
+
+### Gotchas that bite Java developers
+
+| Gotcha | Fix |
+|---|---|
+| `/` returns a float | `//` for integer division |
+| `-7 // 2` is `-4` and `-7 % 3` is `2` | `int(a / b)` or `math.trunc` for Java's truncation |
+| `nums = nums.sort()` sets `nums` to `None` | `nums.sort()` alone, or `nums = sorted(nums)` (section 4) |
+| `[[0] * n] * m` repeats one row `m` times | `[[0] * n for _ in range(m)]` (section 4) |
+| `{}` is an empty dict | `set()` (section 7) |
+| `def f(acc=[])` shares one list across calls | `acc=None`, create inside (Functions above) |
+| Assigning to an outer variable inside a nested function raises `UnboundLocalError` | `nonlocal` (or `global`) |
+| Changing a dict or set while iterating it raises `RuntimeError` | iterate over `list(d)` or build a new one (section 6) |
+| Reading `d[key]` on a `defaultdict` inserts the key | `key in d` or `d.get(key)` (section 8.2) |
+| `s[0] = "x"` fails: strings are immutable | `list(s)`, edit, `"".join(...)` (section 3) |
+| `round(2.5)` is `2` | banker's rounding; use `Decimal` with `ROUND_HALF_UP` (sections 2, 18) |
+| `0.1 + 0.2 != 0.3` | `math.isclose`, or `Decimal` for money (section 18) |
+| Recursion limit is about 1000 frames | iterative with an explicit stack, or `sys.setrecursionlimit` |
+| Mixed tabs and spaces | always 4 spaces |
+
+---
+
+## 25. HTTP with `requests`
+
+`requests` is the standard third-party HTTP library (`pip install requests`). Compare with
+Java 11's `HttpClient`:
+
+```java
+HttpClient client = HttpClient.newHttpClient();
+HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/users?team=platform"))
+        .header("Accept", "application/json").GET().build();
+HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
+List<User> users = mapper.readValue(resp.body(), new TypeReference<>() {});
+```
+
+```python
+import requests
+
+
+def platform_users(base):
+    resp = requests.get(f"{base}/users", params={"team": "platform"}, timeout=5)
+    resp.raise_for_status()            # raise requests.HTTPError on 4xx / 5xx
+    return resp.json()                 # list[dict]: no POJOs needed
+```
+
+### Cheat sheet
+
+| Task | Code |
+|---|---|
+| GET with query params | `requests.get(url, params={"page": 2}, timeout=5)` |
+| Headers (auth) | `headers={"Authorization": f"Bearer {token}"}` |
+| POST JSON (sets `Content-Type` for you) | `requests.post(url, json={"title": "x"}, timeout=5)` |
+| POST a form | `requests.post(url, data={"username": "ada"}, timeout=5)` |
+| PUT / PATCH / DELETE | `requests.put(url, json=body)`, `requests.patch(...)`, `requests.delete(url)` |
+| Status | `resp.status_code` (200, 201, 404...), `resp.ok` (True if < 400) |
+| Body | `resp.json()` parsed, `resp.text` as `str`, `resp.content` as bytes |
+| Response header | `resp.headers["Content-Type"]` (case-insensitive) |
+| Fail on 4xx/5xx | `resp.raise_for_status()` |
+
+Always pass `timeout=`: without it a request can hang forever.
+
+```python
+def fetch_profile(base, token):
+    # A Session reuses connections and default headers, like a configured HttpClient
+    with requests.Session() as session:
+        session.headers.update({"Authorization": f"Bearer {token}"})
+        try:
+            resp = session.get(f"{base}/profile", timeout=2)
+            resp.raise_for_status()
+        except requests.Timeout:
+            return None
+        except requests.HTTPError as exc:
+            if exc.response.status_code == 404:
+                return None
+            raise
+        # requests.RequestException is the base class of all of the above
+        return resp.json()
+```
+
+### Common API tasks
+
+```python
+import time
+
+
+def fetch_all_orders(base):
+    """Follow pagination until the server says there is no next page."""
+    items, page = [], 1
+    while page is not None:
+        body = requests.get(f"{base}/orders", params={"page": page}, timeout=5).json()
+        items.extend(body["data"])
+        page = body["next_page"]
+    return items
+
+
+def get_with_retry(url, attempts=5):
+    """Retry 429 and 5xx with exponential backoff; fail fast on other errors."""
+    for attempt in range(attempts):
+        resp = requests.get(url, timeout=5)
+        if resp.status_code not in (429, 500, 502, 503, 504):
+            break
+        delay = float(resp.headers.get("Retry-After", 0.1 * 2 ** attempt))
+        time.sleep(delay)
+    resp.raise_for_status()
+    return resp
+
+
+def order_report(base, orders):
+    """Join two endpoints in memory: index one side by id (section 6)."""
+    users = {u["id"]: u for u in requests.get(f"{base}/users", timeout=5).json()}
+    return [(users[o["user_id"]]["name"], o["total"]) for o in orders]
+```
+
+Standard library only (if `requests` isn't allowed):
+
+```python
+import json
+import urllib.request
+
+
+def get_json(url):
+    with urllib.request.urlopen(url, timeout=5) as resp:
+        return json.loads(resp.read())
+
+
+def post_json(url, payload):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=5) as resp:    # raises HTTPError on 4xx / 5xx
+        return json.loads(resp.read())
+```
+
+---
+
+## 26. Interview pattern snippets
+
+Each snippet is a small, tested function. The data structures behind them are in sections 4–12.
+
+### Arrays and strings
+
+```python
+>>> def pair_with_sum(nums, target):        # two pointers on a SORTED list
+...     lo, hi = 0, len(nums) - 1
+...     while lo < hi:
+...         s = nums[lo] + nums[hi]
+...         if s == target:
+...             return lo, hi
+...         if s < target:
+...             lo += 1
+...         else:
+...             hi -= 1
+...     return None
+>>> pair_with_sum([1, 3, 4, 6, 9], 10)
+(0, 4)
+>>> def longest_unique(s):                  # sliding window: longest run without repeats
+...     last_seen, left, best = {}, 0, 0
+...     for right, ch in enumerate(s):
+...         if last_seen.get(ch, -1) >= left:
+...             left = last_seen[ch] + 1    # shrink the window past the repeat
+...         last_seen[ch] = right
+...         best = max(best, right - left + 1)
+...     return best
+>>> longest_unique("abcabcbb")
+3
+>>> import bisect
+>>> def contains(sorted_nums, target):      # binary search with the stdlib (section 10)
+...     i = bisect.bisect_left(sorted_nums, target)
+...     return i < len(sorted_nums) and sorted_nums[i] == target
+>>> contains([1, 4, 9], 4), contains([1, 4, 9], 5)
+(True, False)
+>>> list(zip(*[[1, 2, 3], [4, 5, 6]]))        # transpose a matrix
+[(1, 4), (2, 5), (3, 6)]
+>>> "hello".translate(str.maketrans("el", "ip"))   # character-by-character replace
+'hippo'
+```
+
+### Graphs
+
+```python
+>>> from collections import defaultdict, deque
+>>> edges = [("a", "b"), ("b", "c"), ("a", "d"), ("d", "c"), ("c", "e")]
+>>> graph = defaultdict(list)               # adjacency list from an edge list
+>>> for u, v in edges:
+...     graph[u].append(v)
+...     graph[v].append(u)                  # drop this line for a directed graph
+>>> def bfs_hops(graph, start, goal):       # BFS: fewest edges in an unweighted graph
+...     dist, q = {start: 0}, deque([start])
+...     while q:
+...         node = q.popleft()
+...         if node == goal:
+...             return dist[node]
+...         for nxt in graph[node]:
+...             if nxt not in dist:         # mark when ENQUEUED, not when dequeued
+...                 dist[nxt] = dist[node] + 1
+...                 q.append(nxt)
+...     return -1
+>>> bfs_hops(graph, "a", "e")
+3
+>>> def count_islands(grid):                # DFS on a grid
+...     rows, cols, seen = len(grid), len(grid[0]), set()
+...     def dfs(r, c):
+...         if not (0 <= r < rows and 0 <= c < cols) or grid[r][c] != "1" or (r, c) in seen:
+...             return
+...         seen.add((r, c))
+...         for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+...             dfs(r + dr, c + dc)
+...     count = 0
+...     for r in range(rows):
+...         for c in range(cols):
+...             if grid[r][c] == "1" and (r, c) not in seen:
+...                 dfs(r, c)
+...                 count += 1
+...     return count
+>>> count_islands(["110", "010", "001"])
+2
+```
+
+On big grids, recursion can hit the ~1000-frame limit. Make `dfs` iterative: push `(r, c)`
+onto a list used as a stack and `pop()` in a `while stack:` loop.
+
+```python
+>>> def topo_order(nodes, edges):           # Kahn's algorithm; edge (a, b) means a before b
+...     graph, indegree = defaultdict(list), {n: 0 for n in nodes}
+...     for a, b in edges:
+...         graph[a].append(b)
+...         indegree[b] += 1
+...     q = deque(n for n in nodes if indegree[n] == 0)
+...     order = []
+...     while q:
+...         node = q.popleft()
+...         order.append(node)
+...         for nxt in graph[node]:
+...             indegree[nxt] -= 1
+...             if indegree[nxt] == 0:
+...                 q.append(nxt)
+...     return order if len(order) == len(nodes) else None   # None: there is a cycle
+>>> topo_order(["db", "api", "web"], [("db", "api"), ("api", "web")])
+['db', 'api', 'web']
+>>> topo_order(["x", "y"], [("x", "y"), ("y", "x")]) is None
+True
+>>> import heapq
+>>> def dijkstra(graph, source):            # graph[node] = [(neighbour, weight), ...]
+...     dist, heap = {}, [(0, source)]
+...     while heap:
+...         d, node = heapq.heappop(heap)
+...         if node in dist:
+...             continue                    # already settled by a shorter path
+...         dist[node] = d
+...         for nxt, w in graph.get(node, []):
+...             if nxt not in dist:
+...                 heapq.heappush(heap, (d + w, nxt))
+...     return dist
+>>> dijkstra({"a": [("b", 4), ("c", 1)], "c": [("b", 2)]}, "a")
+{'a': 0, 'c': 1, 'b': 3}
+>>> def count_groups(n, pairs):             # union-find: connected components
+...     parent = list(range(n))
+...     def find(x):
+...         while parent[x] != x:
+...             parent[x] = parent[parent[x]]   # path halving keeps trees flat
+...             x = parent[x]
+...         return x
+...     for a, b in pairs:
+...         parent[find(a)] = find(b)
+...     return len({find(x) for x in range(n)})
+>>> count_groups(5, [(0, 1), (1, 2), (3, 4)])
+2
+```
+
+### Trees and tries
+
+```python
+>>> def max_depth(node):                    # recursion on TreeNode (section 24)
+...     return 0 if node is None else 1 + max(max_depth(node.left), max_depth(node.right))
+>>> max_depth(TreeNode(1, TreeNode(2, TreeNode(3)), TreeNode(4)))
+3
+>>> def build_trie(words):                  # trie as nested dicts
+...     root = {}
+...     for word in words:
+...         node = root
+...         for ch in word:
+...             node = node.setdefault(ch, {})
+...         node["$"] = True                # end-of-word marker
+...     return root
+>>> def has_prefix(trie, prefix):
+...     node = trie
+...     for ch in prefix:
+...         if ch not in node:
+...             return False
+...         node = node[ch]
+...     return True
+>>> trie = build_trie(["car", "cat", "dog"])
+>>> has_prefix(trie, "ca"), has_prefix(trie, "cow")
+(True, False)
+```
+
+### Dynamic programming
+
+```python
+>>> from functools import cache
+>>> def edit_distance(a, b):                # top-down: recursion + @cache
+...     @cache
+...     def dp(i, j):                       # cost to turn a[i:] into b[j:]
+...         if i == len(a):
+...             return len(b) - j
+...         if j == len(b):
+...             return len(a) - i
+...         if a[i] == b[j]:
+...             return dp(i + 1, j + 1)
+...         return 1 + min(dp(i + 1, j), dp(i, j + 1), dp(i + 1, j + 1))
+...     return dp(0, 0)
+>>> edit_distance("kitten", "sitting")
+3
+>>> def lcs(a, b):                          # bottom-up table with one extra row and column
+...     dp = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+...     for i in range(1, len(a) + 1):
+...         for j in range(1, len(b) + 1):
+...             if a[i - 1] == b[j - 1]:
+...                 dp[i][j] = dp[i - 1][j - 1] + 1
+...             else:
+...                 dp[i][j] = max(dp[i - 1][j], dp[i][j - 1])
+...     return dp[-1][-1]
+>>> lcs("abcde", "ace")
+3
+```
+
+### Intervals
+
+```python
+>>> def merge_intervals(intervals):         # sort by start, then extend or append
+...     merged = []
+...     for start, end in sorted(intervals):
+...         if merged and start <= merged[-1][1]:
+...             merged[-1][1] = max(merged[-1][1], end)
+...         else:
+...             merged.append([start, end])
+...     return merged
+>>> merge_intervals([(8, 10), (1, 3), (2, 6), (15, 18)])
+[[1, 6], [8, 10], [15, 18]]
+>>> def rooms_needed(meetings):             # min-heap of end times of meetings in progress
+...     ends = []
+...     for start, end in sorted(meetings):
+...         if ends and ends[0] <= start:
+...             heapq.heapreplace(ends, end)    # reuse the room that frees up first
+...         else:
+...             heapq.heappush(ends, end)
+...     return len(ends)
+>>> rooms_needed([(0, 30), (5, 10), (15, 20)])
+2
+```
+
+### Queues and heaps
+
+```python
+>>> import itertools
+>>> class TicketQueue:                      # max-priority queue, FIFO among equal priorities
+...     def __init__(self):
+...         self.heap, self.counter = [], itertools.count()
+...     def push(self, priority, item):
+...         heapq.heappush(self.heap, (-priority, next(self.counter), item))
+...     def pop(self):
+...         return heapq.heappop(self.heap)[2]
+>>> tq = TicketQueue()
+>>> for priority, name in [(1, "low"), (5, "urgent-1"), (5, "urgent-2")]:
+...     tq.push(priority, name)
+>>> [tq.pop() for _ in range(3)]
+['urgent-1', 'urgent-2', 'low']
+>>> class RateLimiter:                      # sliding window over a time-ordered stream
+...     def __init__(self, limit, window):
+...         self.limit, self.window, self.hits = limit, window, deque()
+...     def allow(self, t):
+...         while self.hits and self.hits[0] <= t - self.window:
+...             self.hits.popleft()         # drop hits that left the window
+...         if len(self.hits) < self.limit:
+...             self.hits.append(t)
+...             return True
+...         return False
+>>> limiter = RateLimiter(limit=2, window=10)
+>>> [limiter.allow(t) for t in [0, 1, 2, 10, 11]]
+[True, True, False, True, True]
+```
+
+For per-user limits, keep one deque per user: `defaultdict(deque)`.
+
+### Caching
+
+```python
+>>> from collections import OrderedDict
+>>> class LRUCache:
+...     def __init__(self, capacity):
+...         self.capacity, self.data = capacity, OrderedDict()
+...     def get(self, key):
+...         if key not in self.data:
+...             return -1
+...         self.data.move_to_end(key)      # mark as most recently used
+...         return self.data[key]
+...     def put(self, key, value):
+...         self.data[key] = value
+...         self.data.move_to_end(key)
+...         if len(self.data) > self.capacity:
+...             self.data.popitem(last=False)   # evict the least recently used
+>>> lru = LRUCache(2)
+>>> lru.put("a", 1); lru.put("b", 2); lru.get("a")
+1
+>>> lru.put("c", 3)                         # evicts "b"
+>>> lru.get("b"), lru.get("c")
+(-1, 3)
+>>> class TTLCache:
+...     def __init__(self, ttl):
+...         self.ttl, self.data = ttl, {}
+...     def put(self, key, value, now):
+...         self.data[key] = (value, now + self.ttl)    # store the expiry next to the value
+...     def get(self, key, now):
+...         if key not in self.data:
+...             return None
+...         value, expires_at = self.data[key]
+...         if now >= expires_at:
+...             del self.data[key]
+...             return None
+...         return value
+>>> ttl_cache = TTLCache(ttl=10)
+>>> ttl_cache.put("k", "v", now=0)
+>>> ttl_cache.get("k", now=5), ttl_cache.get("k", now=10)
+('v', None)
+```
+
+Pass `now` in (or default it to `time.monotonic()`) so tests can control the clock. To
+memoize a pure function, use `@lru_cache(maxsize=...)` and inspect it with `.cache_info()`
+(section 12).
+
+---
+
+## 27. LLM apps in Python
+
+Applied-AI interviews expect you to call a model API, run a tool loop, and validate what
+comes back without looking anything up. The *Applied AI* problems drill this against a mock
+server with the same shape. The functions below are defined but not called here.
+
+### The raw HTTP shape (Anthropic Messages API)
+
+```python
+import requests
+
+
+def ask_raw(prompt, api_key):
+    resp = requests.post(
+        "https://api.anthropic.com/v1/messages",
+        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01",
+                 "content-type": "application/json"},
+        json={
+            "model": "claude-opus-5-5",
+            "max_tokens": 16000,
+            "system": "You are a helpful assistant.",           # top-level, NOT a message
+            "messages": [{"role": "user", "content": prompt}],  # first message is "user"
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    message = resp.json()
+    return "".join(b["text"] for b in message["content"] if b["type"] == "text")
+```
+
+- `content` is a **list of blocks** (`text`, `tool_use`, `thinking`...). Always filter by `type`.
+- `stop_reason` says why it stopped: `end_turn`, `tool_use`, `max_tokens`, `pause_turn`,
+  `refusal`. Check it before reading the content.
+- Errors come back as `{"type": "error", "error": {"type": "...", "message": "..."}}`.
+  Retry **429** (rate limit, honour `retry-after`), **529** (overloaded) and other **5xx**;
+  don't retry other 4xx.
+
+### The same with the official SDK
+
+```python
+def ask_sdk(prompt):
+    import anthropic                       # pip install anthropic
+
+    client = anthropic.Anthropic()         # reads ANTHROPIC_API_KEY; retries 429/5xx itself (max_retries=2)
+    response = client.messages.create(
+        model="claude-opus-5-5",
+        max_tokens=16000,
+        system="You are a helpful assistant.",
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return "".join(block.text for block in response.content if block.type == "text")
+```
+
+Use the SDK in real projects: it handles retries, timeouts and typed errors
+(`anthropic.RateLimitError`, `anthropic.APIStatusError`...). Practise the raw shape anyway:
+it's what you debug with, and what you write when an SDK isn't allowed.
+
+### The tool-use loop
+
+```python
+>>> import json
+>>> def run_tools(task, call_model, handlers, max_turns=10):
+...     messages = [{"role": "user", "content": task}]
+...     for _ in range(max_turns):                       # always cap the loop
+...         reply = call_model(messages)
+...         if reply["stop_reason"] != "tool_use":
+...             return reply
+...         messages.append({"role": "assistant", "content": reply["content"]})  # keep tool_use blocks
+...         results = []
+...         for block in reply["content"]:
+...             if block["type"] != "tool_use":
+...                 continue
+...             try:
+...                 out = handlers[block["name"]](**block["input"])
+...                 results.append({"type": "tool_result", "tool_use_id": block["id"],
+...                                 "content": json.dumps(out)})
+...             except Exception as exc:                 # report the error to the model
+...                 results.append({"type": "tool_result", "tool_use_id": block["id"],
+...                                 "content": str(exc), "is_error": True})
+...         messages.append({"role": "user", "content": results})   # ALL results in ONE user message
+...     raise RuntimeError("tool loop did not finish")
+>>> def fake_model(messages):                            # stands in for the API call
+...     if len(messages) == 1:
+...         return {"stop_reason": "tool_use", "content": [
+...             {"type": "tool_use", "id": "t1", "name": "add", "input": {"a": 2, "b": 3}}]}
+...     result = messages[-1]["content"][0]["content"]
+...     return {"stop_reason": "end_turn", "content": [{"type": "text", "text": f"The sum is {result}"}]}
+>>> run_tools("add 2 and 3", fake_model, {"add": lambda a, b: a + b})["content"][0]["text"]
+'The sum is 5'
+```
+
+Tools are declared to the model as `[{"name", "description", "input_schema"}]` (a JSON
+Schema). Log every step, and put approval gates in front of destructive tools.
+
+### Getting structured data back
+
+- Ask for JSON only, then **parse and validate** it (types, required fields, formats). Never
+  trust it blindly.
+- On failure, **continue the conversation** with what was wrong, and cap the attempts.
+- In production prefer schema-constrained output (structured outputs via
+  `output_config={"format": ...}`, or a tool with `"strict": true`) so invalid JSON can't
+  happen in the first place.
+
+### Concurrency for batches
+
+Model calls wait on I/O, so threads or `asyncio` work well (section 21:
+`ThreadPoolExecutor.map` and `asyncio.gather` both keep input order). Cap concurrency to stay
+under rate limits:
+
+```python
+import asyncio
+
+
+async def ask_all(prompts, ask_async, limit=8):
+    sem = asyncio.Semaphore(limit)
+
+    async def bounded(prompt):
+        async with sem:
+            return await ask_async(prompt)        # e.g. anthropic.AsyncAnthropic
+
+    return await asyncio.gather(*(bounded(p) for p in prompts))
+```
+
+For big offline jobs, the Message Batches API is cheaper and has no rate-limit juggling.
+
+### Evals in one paragraph
+
+Keep a set of real inputs with expected outputs or rubrics, grade them automatically (exact
+match, programmatic checks, or an LLM judge you've checked against human labels), and run the
+set on every prompt, model or retrieval change. Track the score **per category**, not just
+the average. In an interview, "how would you know it works?" is usually the most important
+question.
+
+---
+
+## 28. Writing Python fast under time pressure
+
+Speed is the point of switching from Java. Reach for the stdlib first and know the imports by
+heart:
+
+```python
+from collections import Counter, defaultdict, deque, OrderedDict
+import heapq, bisect, itertools, math
+from functools import cache
+```
+
+- **No boilerplate:** no classes unless the problem is about state, no type declarations, no
+  getters. A function and a few local variables is the norm.
+- **Unpack everything:** `for i, (a, b) in enumerate(pairs):`, `lo, hi = 0, len(a) - 1`,
+  `x, y = y, x`.
+- **Comprehensions** to build lists, sets and dicts in one line.
+- **Tuples as composite keys:** `seen.add((r, c))`, `memo[(i, j)]`, sort by `(-score, name)`.
+- **Sentinels and empty input:** `math.inf` for min/max searches; `max(..., default=0)`.
+- **Let Python handle edge cases:** big ints, negative indexes, slicing past the end
+  (`a[5:100]` is fine), `==` on lists and dicts.
+- **Write, run, fix.** There is no compile step: run the tests early and often, and debug
+  with `print()`.
+- Before submitting, check the section 24 gotchas and the section 23 idioms.

@@ -63,7 +63,7 @@ def test_except_exception_cannot_swallow_the_time_limit():
 
 
 def test_pages_render(client):
-    for path in ["/", "/guide", "/reference", "/plan", "/system-design", "/fde", "/playground", "/problem/two-sum",
+    for path in ["/", "/reference", "/plan", "/system-design", "/fde", "/playground", "/problem/two-sum",
                  "/problem/api-retry", "/problem/ttl-cache", "/problem/ai-agent-loop"]:
         resp = client.get(path)
         assert resp.status_code == 200, path

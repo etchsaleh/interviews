@@ -16,6 +16,24 @@ What *not* to do: grind hundreds of LeetCode problems or go deep on API edge cas
 Questions come from the company's own bank with a custom twist, so **solid fundamentals
 and adaptability** beat memorised solutions.
 
+## The daily routine (≈90 minutes)
+
+Every day, in this order. The [Progress](/progress) page tells you what's due and what's weak.
+
+| Block | Time | What |
+|---|---|---|
+| [Drills](/drills) | 25 min | Today's queue (≈15). From a blank starter, against the clock. Read the idiomatic answer after each one, even when you passed |
+| [Quiz](/quiz) | 10 min | Today's questions. Good on a phone: commute, coffee queue |
+| One round in **Interview mode** | 45 min | A Real-world, Multi-part or Applied AI problem. Hidden tests, no solution, your own asserts, then save the scorecard honestly |
+| Redo queue | 10 min | The oldest item on [Progress](/progress) → *Redo queue*, from a blank editor |
+
+Once a week, replace the round with a **[Multi-level](/problem/ml-inmemory-db)** round (90 minutes,
+all 4 levels) in Interview mode: [In-Memory DB](/problem/ml-inmemory-db), [Bank System](/problem/ml-bank-system),
+[Cloud Storage](/problem/ml-cloud-storage), [Job Queue](/problem/ml-job-queue).
+
+Read every **Pythonic review** note under your results. Each one is a Java habit with its Python
+fix; rewrite the line before moving on.
+
 ## Track for the AI Product Engineer role (Brain Co.)
 
 The role is about building whole products with the customer: spec → API → UI → AI feature
@@ -23,8 +41,8 @@ The role is about building whole products with the customer: spec → API → UI
 
 | When | Add |
 |---|---|
-| Every week | One **Real-world** problem per day as a timed round (≈45 min, all parts): [Log Triage](/problem/rw-log-triage), [Payment Reconciliation](/problem/rw-reconcile), [Clinic Scheduling](/problem/rw-clinic-scheduler), [Inventory Reorder](/problem/rw-inventory-reorder). Redo the slowest one from a blank editor at the end of the week. Read the [Python Reference](/reference) §1 and §8 (choosing a data structure, `collections`) first |
-| Week 1 | [Permit Tracker](/problem/product-permit-tracker) parts 1–3. Guide §15 *LLM apps in Python*. React drills 1–2. Scenarios: *Discovery*, *Write the spec* |
+| Every week | The daily round from the **Real-world** set (≈45 min, all parts, Interview mode): [Log Triage](/problem/rw-log-triage), [Payment Reconciliation](/problem/rw-reconcile), [Clinic Scheduling](/problem/rw-clinic-scheduler), [Inventory Reorder](/problem/rw-inventory-reorder), [Normalize Nested Records](/problem/rw-json-normalize), [Config Diff and Merge](/problem/rw-config-diff), [Monthly Sales Report](/problem/rw-sales-report). Redo the slowest one from a blank editor at the end of the week. Read the [Python Reference](/reference) §1 and §8 (choosing a data structure, `collections`) first |
+| Week 1 | [Permit Tracker](/problem/product-permit-tracker) parts 1–3. [Python Reference](/reference) §27 *LLM apps in Python*. React drills 1–2. Scenarios: *Discovery*, *Write the spec* |
 | Week 2 | [Permit Tracker](/problem/product-permit-tracker) parts 4–5. [LLM API Client](/problem/ai-llm-client). React drills 3–5 against your own API. Scenarios: *Prioritise*, *Scope a pilot*, *Scope creep* |
 | Week 3 | Redo the Permit Tracker from a blank editor in under 60 minutes. React drills 6–7. [Agent Tool-Use Loop](/problem/ai-agent-loop), [RAG](/problem/ai-rag-retrieval) and [Sensor Data Pipeline](/problem/ai-sensor-pipeline) as timed mocks. System design: *AI-assisted building permits*. Rehearse your behavioural stories |
 
@@ -34,8 +52,8 @@ If time is short, cut the classic DSA sets (Graphs, Queues, Caching, Fundamental
 
 1. **Time it.** The timer starts on your first keystroke. Targets: Easy 10 min, Medium 20 min.
 2. **Say the approach before you code**: data structure, algorithm, complexity.
-3. **Write Python, not Java-in-Python.** Check the *Coming from Java* tab afterwards and
-   rewrite anything that could be more idiomatic.
+3. **Write Python, not Java-in-Python.** Fix every *Pythonic review* note under your results,
+   then check the *Coming from Java* tab for anything else.
 4. When the tests pass, **do one "twist to try"** from the description tab without tests.
    This is the closest thing to their custom-twist questions.
 5. Over target time? Put it on the redo list and solve it again from a blank editor 2–3
@@ -45,11 +63,11 @@ If time is short, cut the classic DSA sets (Graphs, Queues, Caching, Fundamental
 
 | Day | Read | Solve |
 |---|---|---|
-| 1 | [Guide](/guide) §1–5. Play in the [Playground](/playground) | [Two Sum](/problem/two-sum), [Valid Anagram](/problem/valid-anagram), [Valid Palindrome](/problem/valid-palindrome) |
-| 2 | Guide §6–10 | [Valid Parentheses](/problem/valid-parentheses), [Group Anagrams](/problem/group-anagrams), [Merge Intervals](/problem/merge-intervals) |
-| 3 | Guide §4 (deque, heapq) | **Queues:** [Moving Average](/problem/moving-average), [Round-Robin](/problem/round-robin), [Ticket Queue](/problem/ticket-queue) |
-| 4 | Guide §13 (BFS/DFS) | **Graphs:** [Number of Islands](/problem/number-of-islands), [Fewest Hops](/problem/fewest-hops) |
-| 5 | Guide §8 (classes) | **Caching:** [LRU Cache](/problem/lru-cache), [Cache Hit Counter](/problem/cache-hit-rate). **OOP:** [Bank Accounts](/problem/bank-accounts) |
+| 1 | [Python Reference](/reference) §24 (syntax for Java developers), then §1 and §3–7. Play in the [Playground](/playground) | [Two Sum](/problem/two-sum), [Valid Anagram](/problem/valid-anagram), [Valid Palindrome](/problem/valid-palindrome) |
+| 2 | Python Reference §20 (comprehensions), §4 (sorting), §8 (`collections`) | [Valid Parentheses](/problem/valid-parentheses), [Group Anagrams](/problem/group-anagrams), [Merge Intervals](/problem/merge-intervals) |
+| 3 | Python Reference §8.3 and §9 (deque, heapq) | **Queues:** [Moving Average](/problem/moving-average), [Round-Robin](/problem/round-robin), [Ticket Queue](/problem/ticket-queue) |
+| 4 | Python Reference §26 (BFS/DFS) | **Graphs:** [Number of Islands](/problem/number-of-islands), [Fewest Hops](/problem/fewest-hops) |
+| 5 | Python Reference §24 (classes), §8.4 (`OrderedDict`), §26 (caching) | **Caching:** [LRU Cache](/problem/lru-cache), [Cache Hit Counter](/problem/cache-hit-rate). **OOP:** [Bank Accounts](/problem/bank-accounts) |
 | Weekend | [System design](/system-design) §1–4 | Mock: *URL shortener*. Redo anything over target time |
 
 ## Week 2: Go deeper on the focus areas, start system design
@@ -77,7 +95,7 @@ If time is short, cut the classic DSA sets (Graphs, Queues, Caching, Fundamental
 - Fill gaps: [Top K Frequent](/problem/top-k-frequent),
   [Longest Substring](/problem/longest-substring), [Product Except Self](/problem/product-except-self),
   [Climbing Stairs](/problem/climbing-stairs), [Max Subarray](/problem/max-subarray).
-- **Last 2 days:** light. Re-read the [gotchas](/guide#14-gotchas-that-bite-java-developers),
+- **Last 2 days:** light. Re-read the [gotchas](/reference#gotchas-that-bite-java-developers),
   your redo list, and your behavioural stories.
 
 ## In the coding round (≈45 min)
