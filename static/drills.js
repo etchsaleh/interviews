@@ -10,6 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var results = $("results"), runBtn = $("btn-run"), nextBtn = $("btn-next");
   var editor = E.createEditor($("code"), onKey);
+  E.attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
   var queue = [], pos = 0, current = null, startedAt = 0, ticker = null;
   var state = {};  // per current drill: {peeked, passed, graded}
   var session = { done: 0, fast: 0, slow: 0, missed: 0 };

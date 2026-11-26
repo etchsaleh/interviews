@@ -31,7 +31,17 @@ var PracticeEditor = (function () {
         get: function () { return cm.getValue(); },
         set: function (v) { cm.setValue(v); },
         onChange: function (fn) { cm.on("change", fn); },
-        refresh: function () { cm.refresh(); }  // after the editor's container is shown or resized
+        refresh: function () { cm.refresh(); },  // after the editor's container is shown or resized
+        // Insert at the cursor and leave it `back` characters before the end (between a pair).
+        insert: function (text, back) {
+          cm.replaceSelection(text);
+          if (back) {
+            var c = cm.getCursor();
+            cm.setCursor({ line: c.line, ch: c.ch - back });
+          }
+          cm.focus();
+        },
+        undo: function () { cm.undo(); cm.focus(); }
       };
     }
     textarea.classList.add("plain-editor");
@@ -49,8 +59,48 @@ var PracticeEditor = (function () {
       get: function () { return textarea.value; },
       set: function (v) { textarea.value = v; },
       onChange: function (fn) { textarea.addEventListener("input", fn); },
-      refresh: function () {}
+      refresh: function () {},
+      insert: function (text, back) {
+        var s = textarea.selectionStart;
+        textarea.setRangeText(text, s, textarea.selectionEnd, "end");
+        if (back) textarea.selectionStart = textarea.selectionEnd = textarea.selectionStart - back;
+        textarea.focus();
+        textarea.dispatchEvent(new Event("input"));
+      },
+      undo: function () { document.execCommand("undo"); }
     };
+  }
+
+  // Phones: a row of symbols that are slow to reach on a touch keyboard. [label, text, cursor back]
+  var KEYS = [["⇥", "    "], ["( )", "()", 1], ["[ ]", "[]", 1], ["{ }", "{}", 1], [":", ":"], ["=", " = "],
+              ['" "', '""', 1], ["' '", "''", 1], ["_", "_"], [".", "."], [",", ", "], ["#", "# "],
+              ["->", " -> "], ["==", " == "], ["!=", " != "], ["↶", null]];
+
+  function attachKeybar(bar, editor) {
+    if (!bar) return;
+    KEYS.forEach(function (k) {
+      var b = el("button", "key", k[0]);
+      b.type = "button";
+      b.setAttribute("aria-label", k[1] === null ? "Undo" : "Insert " + k[1].trim());
+      // mousedown/touchstart default would blur the editor and close the phone keyboard
+      b.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      b.addEventListener("click", function () {
+        if (k[1] === null) editor.undo();
+        else editor.insert(k[1], k[2]);
+      });
+      bar.appendChild(b);
+    });
+  }
+
+  // Refresh editors when a small-screen view switch reveals them.
+  function refreshOnReveal(editors) {
+    window.addEventListener("practice:editor-visible", function () {
+      editors.forEach(function (e) { if (e) e.refresh(); });
+    });
+  }
+
+  function mobileResults(passed, total) {
+    if (window.PracticeMobile) PracticeMobile.showResults(passed, total);
   }
 
   // Render JSON values the way Python would print them (None/True/False, 'str').
@@ -263,6 +313,7 @@ var PracticeEditor = (function () {
 
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || problem.starter);
+    attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
     var testsKey = key + ":tests";
     var testsStarter = "# Your own tests. They run against your code every time you run or submit.\n" +
       "# e.g. assert " + entry + "(...) == ...\n";
@@ -272,6 +323,7 @@ var PracticeEditor = (function () {
       userTests.set(store(testsKey) || testsStarter);
       userTests.onChange(function () { store(testsKey, userTests.get()); });
     }
+    refreshOnReveal([editor, userTests]);
 
     // Timer: starts on the first edit, stops when every test (of the last part) passes.
     var bestKey = "best:" + problem.id;
@@ -423,10 +475,12 @@ var PracticeEditor = (function () {
       }).then(function (report) {
         if (!report.ok) {
           PracticeProgress.log({ kind: "run", id: problem.id, passed: 0, total: 0, part: part, interview: interview, submit: submit, error: true });
+          mobileResults(0, 0);
           return renderError(results, report);
         }
         results.innerHTML = "";
         var allPassed = report.passed === report.total;
+        mobileResults(report.passed, report.total);
         PracticeProgress.log({ kind: "run", id: problem.id, passed: report.passed, total: report.total, part: part,
                                interview: interview, submit: submit });
         if (interview && submit) {
@@ -508,6 +562,8 @@ var PracticeEditor = (function () {
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || starter);
     editor.onChange(function () { store(key, editor.get()); });
+    attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
+    refreshOnReveal([editor]);
     confirmClick(document.getElementById("btn-reset"), "Reset? Click again", function () {
       editor.set(starter);
       store(key, null);
@@ -518,6 +574,7 @@ var PracticeEditor = (function () {
       runBtn.disabled = true;
       results.innerHTML = "<p class='muted'>Running…</p>";
       post("/api/run", { id: "playground", code: editor.get() }).then(function (report) {
+        mobileResults();
         if (!report.ok) return renderError(results, report);
         results.innerHTML = "";
         results.appendChild(block("output", report.stdout || "(no output — use print())"));
@@ -533,7 +590,7 @@ var PracticeEditor = (function () {
   return {
     initProblemPage: initProblemPage, initPlayground: initPlayground,
     // shared with the drills page
-    createEditor: createEditor, post: post, el: el, block: block, store: store, shortRepr: shortRepr,
+    createEditor: createEditor, attachKeybar: attachKeybar, post: post, el: el, block: block, store: store, shortRepr: shortRepr,
     pyRepr: pyRepr, renderError: renderError, renderHints: renderHints, confirmClick: confirmClick
   };
 })();

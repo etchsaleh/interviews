@@ -2,7 +2,13 @@
 {% block title %}{{ problem.title }} · PyPractice{% endblock %}
 {% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
 {% block main_class %}workspace{% endblock %}
+{% block viewport %}width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover{% endblock %}
 {% block content %}
+<nav class="mobile-switch" role="tablist" aria-label="View">
+  <button type="button" data-view="question" role="tab">Question</button>
+  <button type="button" data-view="code" role="tab">Code</button>
+  <button type="button" data-view="results" role="tab">Results <span class="count" hidden></span></button>
+</nav>
 <section class="pane left">
   <div class="problem-head">
     <h1>{{ problem.title }}</h1>
@@ -100,6 +106,7 @@
       <button id="btn-submit" class="primary interview-only">Submit</button>
     </div>
   </div>
+  <div class="keybar" data-for="code" aria-label="Insert a symbol"></div>
   <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
   <div class="user-tests">
     <div class="muted small">Your tests · <code>assert</code>s that run against your code on every run and submit</div>
