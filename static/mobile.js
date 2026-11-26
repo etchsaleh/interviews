@@ -21,10 +21,7 @@ var PracticeMobile = (function () {
   }
 
   // -------------------------------------------------------------- switcher
-  var workspace = document.querySelector(".workspace");
-  var switcher = document.querySelector(".mobile-switch");
-
-  var viewKey = "view:" + location.pathname;
+  var workspace = null, switcher = null, viewKey = "";
 
   function show(view) {
     if (!workspace || !switcher) return;
@@ -50,7 +47,12 @@ var PracticeMobile = (function () {
     if (MQ.matches) show("results");
   }
 
-  if (switcher) {
+  // Find the workspace on the page (again, after the static build swaps pages in place).
+  function bind() {
+    workspace = document.querySelector(".workspace");
+    switcher = document.querySelector(".mobile-switch");
+    if (!workspace || !switcher) return;
+    viewKey = "view:" + location.pathname + location.hash;
     switcher.addEventListener("click", function (e) {
       var b = e.target.closest("button[data-view]");
       if (b) show(b.dataset.view);
@@ -58,8 +60,10 @@ var PracticeMobile = (function () {
     var saved = null;
     try { saved = sessionStorage.getItem(viewKey); } catch (e) { /* private mode */ }
     show(saved === "code" ? "code" : "question");  // results are stale after a reload
-    MQ.addEventListener("change", function () { window.dispatchEvent(new Event("practice:editor-visible")); });
   }
 
-  return { show: show, showResults: showResults, isSmall: function () { return MQ.matches; } };
+  bind();
+  MQ.addEventListener("change", function () { window.dispatchEvent(new Event("practice:editor-visible")); });
+
+  return { show: show, showResults: showResults, bind: bind, isSmall: function () { return MQ.matches; } };
 })();

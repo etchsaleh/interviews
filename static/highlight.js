@@ -44,5 +44,5 @@ var PracticeHighlight = (function () {
   function init() { within(); scrollSpy(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
-  return { within: within, python: python };
+  return { within: within, python: python, init: init };
 })();

@@ -99,7 +99,7 @@
   }
 
   function showAnswer() {
-    return fetch("/api/solution/" + current.id).then(function (r) { return r.json(); }).then(function (data) {
+    return E.getSolution(current.id).then(function (data) {
       if (window.PracticeHighlight) PracticeHighlight.python($("drill-solution"), data.solution);
       else $("drill-solution").textContent = data.solution;
       $("drill-answer").hidden = false;
@@ -227,9 +227,9 @@
   });
 
   renderStats();
-  var params = new URLSearchParams(location.search);
-  if (params.get("section")) {
-    var btn = document.querySelector('.practise-section[data-section="' + params.get("section") + '"]');
+  var section = new URLSearchParams(location.search).get("section") || window.PRACTICE_SECTION;
+  if (section) {
+    var btn = document.querySelector('.practise-section[data-section="' + section + '"]');
     if (btn) { btn.click(); return; }
   }
   startQueue(P.queue(NS, DRILLS, function (d) { return d.section; }, DAILY, MAX_NEW), "Today");

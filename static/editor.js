@@ -119,6 +119,11 @@ var PracticeEditor = (function () {
     return "{" + Object.keys(v).map(function (k) { return JSON.stringify(k) + ": " + pyRepr(v[k]); }).join(", ") + "}";
   }
 
+  function getSolution(id) {
+    if (window.PracticeLocal) return window.PracticeLocal.solution(id);
+    return fetch("/api/solution/" + id).then(function (r) { return r.json(); });
+  }
+
   // Two-step confirmation inside the page. Browsers and embedded panes can suppress
   // native confirm dialogs, which made buttons silently do nothing.
   function confirmClick(button, question, action) {
@@ -170,7 +175,9 @@ var PracticeEditor = (function () {
     return entry + "(" + args.join(", ") + ")";
   }
 
+  // The static (in-browser) build installs window.PracticeLocal to run code without a server.
   function post(url, body) {
+    if (window.PracticeLocal) return window.PracticeLocal.post(url, body);
     return fetch(url, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
     }).then(function (r) {
@@ -365,7 +372,7 @@ var PracticeEditor = (function () {
       results.innerHTML = "<p class='muted'>Reset to the starter code. Run your code to see test results.</p>";
     });
     confirmClick(document.getElementById("btn-solution"), "Replace your code? Click again", function () {
-      fetch("/api/solution/" + problem.id).then(function (r) { return r.json(); }).then(function (data) {
+      getSolution(problem.id).then(function (data) {
         store(peekKey, "1");
         editor.set(data.solution);
         if (nParts) {
@@ -590,7 +597,7 @@ var PracticeEditor = (function () {
   return {
     initProblemPage: initProblemPage, initPlayground: initPlayground,
     // shared with the drills page
-    createEditor: createEditor, attachKeybar: attachKeybar, post: post, el: el, block: block, store: store, shortRepr: shortRepr,
+    createEditor: createEditor, attachKeybar: attachKeybar, post: post, getSolution: getSolution, el: el, block: block, store: store, shortRepr: shortRepr,
     pyRepr: pyRepr, renderError: renderError, renderHints: renderHints, confirmClick: confirmClick
   };
 })();

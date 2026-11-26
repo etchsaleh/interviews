@@ -118,7 +118,14 @@ var PracticeProgress = (function () {
     return Object.keys(dump.data).length;
   }
 
+  // Links between pages; the static build replaces these with in-page routes.
+  var url = {
+    problem: function (id) { return "/problem/" + id; },
+    drillSection: function (section) { return "/drills?section=" + encodeURIComponent(section); }
+  };
+
   return {
+    url: url,
     read: read, write: write, today: today, dayOf: dayOf,
     log: log, entries: entries,
     card: card, grade: grade, queue: queue, stats: stats, MASTERED_BOX: MASTERED_BOX,

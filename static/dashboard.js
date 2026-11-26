@@ -28,7 +28,7 @@
   }
   function link(p) {
     var a = el("a", "", p.title);
-    a.href = "/problem/" + p.id;
+    a.href = P.url.problem(p.id);
     return a;
   }
   function pct(n, d) { return d ? Math.round(100 * n / d) + "%" : "–"; }
@@ -164,7 +164,7 @@
       if (!items.length) return;
       var s = P.stats("drill", items);
       var a = el("a", "small", "practise");
-      a.href = "/drills?section=" + encodeURIComponent(sec);
+      a.href = P.url.drillSection(sec);
       var bar = el("span", "meter");
       var fill = el("span", "meter-fill");
       fill.style.width = Math.round(100 * s.mastered / s.total) + "%";

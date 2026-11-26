@@ -61,6 +61,21 @@ Your code is saved in the browser (localStorage) as you type.
 > ⚠️ The app executes whatever code you type, so it binds to `127.0.0.1` only. Don't
 > expose it on a network.
 
+## Static build (no server)
+
+`tools/build_static.py` renders every page with the Flask app and writes a static version to
+`build/static/`: one page with in-page routes, plus Python running in the browser via
+[Pyodide](https://pyodide.org) in a Web Worker (`web/worker.js`, `web/local.js`,
+`web/web_runner.py`). Time limits are scaled for WebAssembly, and a test that overruns is
+stopped by terminating the worker and resuming on a fresh one. Problems that call the mock
+HTTP API can be read but not run there. Progress lives in that site's browser storage.
+
+```bash
+npm pack pyodide@0.26.4 codemirror@5.65.16 && tar xzf pyodide-0.26.4.tgz && mkdir cm && tar xzf codemirror-5.65.16.tgz -C cm
+pip download tzdata --no-deps -d wheels
+python tools/build_static.py --pyodide package --tzdata wheels/tzdata-*.whl --codemirror-css cm/package/lib/codemirror.css
+```
+
 ## Adding a problem
 
 Append a dict to `problems/focus.py`, `problems/algorithms.py` or `problems/api.py` (multi-part rounds go in `problems/multipart.py`, `problems/realworld*.py`, `problems/levels_*.py` or `problems/applied_ai.py`; drills and quiz items go in a module under `drills/`, see `drills/__init__.py` for the format):
