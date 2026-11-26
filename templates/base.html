@@ -4,21 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}PyPractice{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  {# Syntax highlighting for code in questions, editorials and the reference; pages work without it. #}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="{{ url_for('static', filename='highlight.js') }}"></script>
   {% block head %}{% endblock %}
+  {# Last, so it overrides CodeMirror's default theme. #}
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">py<span>practice</span></a>
+    <a class="brand" href="{{ url_for('index') }}" aria-label="pypractice home">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+        <defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#7a73ff"/><stop offset=".55" stop-color="#635bff"/><stop offset="1" stop-color="#00d4ff"/>
+        </linearGradient></defs>
+        <rect width="24" height="24" rx="6" fill="url(#logo-g)"/>
+        <path d="M7 8.5 10.5 12 7 15.5M12.5 16h4.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>pypractice</span>
+    </a>
     <nav>
       <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint in ('index', 'problem_page') }}">Problems</a>
       <a href="{{ url_for('drills_page') }}" class="{{ 'active' if request.endpoint == 'drills_page' }}">Drills</a>
       <a href="{{ url_for('quiz_page') }}" class="{{ 'active' if request.endpoint == 'quiz_page' }}">Quiz</a>
       <a href="{{ url_for('progress_page') }}" class="{{ 'active' if request.endpoint == 'progress_page' }}">Progress</a>
+      <span class="nav-sep" aria-hidden="true"></span>
       <a href="{{ url_for('plan') }}" class="{{ 'active' if request.endpoint == 'plan' }}">Study Plan</a>
       <a href="{{ url_for('system_design') }}" class="{{ 'active' if request.endpoint == 'system_design' }}">System Design</a>
       <a href="{{ url_for('fde_page') }}" class="{{ 'active' if request.endpoint == 'fde_page' }}">Role Prep</a>
-      <a href="{{ url_for('reference') }}" class="{{ 'active' if request.endpoint == 'reference' }}">Python Reference</a>
+      <a href="{{ url_for('reference') }}" class="{{ 'active' if request.endpoint == 'reference' }}">Reference</a>
       <a href="{{ url_for('playground') }}" class="{{ 'active' if request.endpoint == 'playground' }}">Playground</a>
     </nav>
   </header>

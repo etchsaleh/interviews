@@ -16,7 +16,7 @@ var PracticeEditor = (function () {
     if (window.CodeMirror) {
       var cm = CodeMirror.fromTextArea(textarea, {
         mode: "python", lineNumbers: true, indentUnit: 4, tabSize: 4,
-        matchBrackets: true, viewportMargin: Infinity,
+        matchBrackets: true, autoCloseBrackets: true, styleActiveLine: true, viewportMargin: Infinity,
         extraKeys: {
           "Tab": function (cm) {
             if (cm.somethingSelected()) cm.indentSelection("add");
@@ -30,7 +30,8 @@ var PracticeEditor = (function () {
       return {
         get: function () { return cm.getValue(); },
         set: function (v) { cm.setValue(v); },
-        onChange: function (fn) { cm.on("change", fn); }
+        onChange: function (fn) { cm.on("change", fn); },
+        refresh: function () { cm.refresh(); }  // after the editor's container is shown or resized
       };
     }
     textarea.classList.add("plain-editor");
@@ -47,7 +48,8 @@ var PracticeEditor = (function () {
     return {
       get: function () { return textarea.value; },
       set: function (v) { textarea.value = v; },
-      onChange: function (fn) { textarea.addEventListener("input", fn); }
+      onChange: function (fn) { textarea.addEventListener("input", fn); },
+      refresh: function () {}
     };
   }
 
@@ -96,10 +98,19 @@ var PracticeEditor = (function () {
     return e;
   }
 
+  var CODE_LABELS = { test: true, call: true };
+
+  function codePre(cls, text) {
+    var pre = el("pre", cls);
+    if (window.PracticeHighlight) PracticeHighlight.python(pre, text);
+    else pre.textContent = text;
+    return pre;
+  }
+
   function block(label, text, cls) {
     var wrap = el("div", "kv");
     wrap.appendChild(el("span", "k", label));
-    wrap.appendChild(el("pre", "v " + (cls || ""), text));
+    wrap.appendChild(CODE_LABELS[label] ? codePre("v " + (cls || ""), text) : el("pre", "v " + (cls || ""), text));
     return wrap;
   }
 
@@ -212,10 +223,13 @@ var PracticeEditor = (function () {
       problem.tests.forEach(function (t, i) {
         if (nParts && t.part > currentPart()) return;
         if (interview && !t.example) { hidden++; return; }
-        var li = el("li");
-        if (nParts || t.label) li.appendChild(el("div", "muted small", caseTitle(t, i)));
-        li.appendChild(el("pre", "test-code", inputText(t.input)));
-        li.appendChild(el("div", "muted small", "expected → " + (t.expected_label || (t.expected === null && t.input && t.input.generated ? "computed with the generated input" : shortRepr(t.expected)))));
+        var li = el("li", "test-card");
+        li.appendChild(el("div", "test-title", caseTitle(t, i)));
+        li.appendChild(codePre("test-code", inputText(t.input)));
+        var exp = el("div", "test-expected");
+        exp.appendChild(el("span", "k", "Expected"));
+        exp.appendChild(el("code", "", t.expected_label || (t.expected === null && t.input && t.input.generated ? "computed with the generated input" : shortRepr(t.expected))));
+        li.appendChild(exp);
         preview.appendChild(li);
       });
       if (hidden) {

@@ -72,7 +72,8 @@
     $("quiz-card").hidden = false;
     $("quiz-count").textContent = label + " · " + (pos + 1) + " / " + queue.length;
     $("quiz-topic").textContent = q.topic;
-    $("quiz-code").textContent = q.code;
+    if (window.PracticeHighlight) PracticeHighlight.python($("quiz-code"), q.code);
+    else $("quiz-code").textContent = q.code;
     $("quiz-explain").hidden = true;
     $("quiz-next").hidden = true;
     var box = $("quiz-choices");

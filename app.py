@@ -2,6 +2,7 @@
 
 Run:  python app.py   then open http://127.0.0.1:5000
 """
+import re
 import sys
 from pathlib import Path
 
@@ -100,10 +101,15 @@ def problem_meta(problem):
             "target": problem.get("target_minutes", TARGET_MINUTES[problem["difficulty"]]) * 60}
 
 
+# A prompt's example line, "`call(...)` → `result`", shown as a code block instead.
+EXAMPLE_LINE = re.compile(r"^`([^`\n]+)`\s*(?:\n\s*)?→\s*`([^`\n]+)`\s*$", re.M)
+
+
 def drill_view(drill):
     """A drill without its solution, prompt pre-rendered."""
+    prompt = EXAMPLE_LINE.sub(lambda m: f"```python\n{m[1]}\n# → {m[2]}\n```", drill["prompt"])
     return {"id": drill["id"], "section": drill["section"], "ref": drill["ref"], "title": drill["title"],
-            "prompt": str(render_markdown(drill["prompt"])), "starter": drill["starter"], "entry": drill["entry"],
+            "prompt": str(render_markdown(prompt)), "starter": drill["starter"], "entry": drill["entry"],
             "target_s": drill["target_s"], "kind": drill["kind"]}
 
 

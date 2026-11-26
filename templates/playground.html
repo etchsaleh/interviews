@@ -32,8 +32,10 @@
       <button id="btn-run" class="primary">Run</button>
     </div>
   </div>
-  <textarea id="code" spellcheck="false"></textarea>
-  <div id="results" class="results"><p class="muted">Output appears here.</p></div>
+  <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
+  <div class="results-dock">
+    <div id="results" class="results"><p class="muted">Output appears here.</p></div>
+  </div>
 </section>
 {% endblock %}
 {% block scripts %}

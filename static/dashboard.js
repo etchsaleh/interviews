@@ -165,8 +165,8 @@
       var s = P.stats("drill", items);
       var a = el("a", "small", "practise");
       a.href = "/drills?section=" + encodeURIComponent(sec);
-      var bar = el("span", "bar");
-      var fill = el("span", "bar-fill");
+      var bar = el("span", "meter");
+      var fill = el("span", "meter-fill");
       fill.style.width = Math.round(100 * s.mastered / s.total) + "%";
       bar.appendChild(fill);
       var cell = el("span");

@@ -66,6 +66,7 @@
     $("drill-ref").href = "/reference#" + current.ref;
     $("drill-title").textContent = current.title;
     $("drill-prompt").innerHTML = current.prompt;
+    if (window.PracticeHighlight) PracticeHighlight.within($("drill-prompt"));
     $("drill-target").textContent = fmt(current.target_s);
     $("drill-answer").hidden = true;
     results.innerHTML = "";
@@ -73,6 +74,7 @@
     nextBtn.hidden = true;
     $("btn-answer").disabled = false;
     editor.set(current.starter);
+    editor.refresh();
     startedAt = Date.now();
     var clock = $("timer-clock");
     ticker = setInterval(function () {
@@ -97,7 +99,8 @@
 
   function showAnswer() {
     return fetch("/api/solution/" + current.id).then(function (r) { return r.json(); }).then(function (data) {
-      $("drill-solution").textContent = data.solution;
+      if (window.PracticeHighlight) PracticeHighlight.python($("drill-solution"), data.solution);
+      else $("drill-solution").textContent = data.solution;
       $("drill-answer").hidden = false;
     });
   }

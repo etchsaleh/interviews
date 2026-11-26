@@ -87,7 +87,7 @@
     <div class="timer" id="timer" title="Starts on your first keystroke. Target for {{ problem.difficulty }}: {{ problem.target_minutes }} min">
       <span class="clock" id="timer-clock">00:00</span>
       <span class="muted small">/ {{ problem.target_minutes }}:00</span>
-      <button id="timer-toggle" class="ghost small-btn" title="Pause / resume">❚❚</button>
+      <button id="timer-toggle" class="ghost small-btn" title="Pause / resume" aria-label="Pause or resume timer">❚❚</button>
       <button id="timer-reset" class="ghost small-btn" title="Reset timer">↺</button>
       <span class="muted small" id="timer-best"></span>
     </div>
@@ -100,12 +100,14 @@
       <button id="btn-submit" class="primary interview-only">Submit</button>
     </div>
   </div>
-  <textarea id="code" spellcheck="false"></textarea>
-  <div class="user-tests interview-only">
-    <div class="muted small">Your tests: <code>assert</code>s that run against your code on every run and submit</div>
-    <textarea id="user-tests" spellcheck="false"></textarea>
+  <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
+  <div class="user-tests">
+    <div class="muted small">Your tests · <code>assert</code>s that run against your code on every run and submit</div>
+    <div class="editor-wrap"><textarea id="user-tests" spellcheck="false"></textarea></div>
   </div>
-  <div id="results" class="results"><p class="muted">Run your code to see test results.</p></div>
+  <div class="results-dock">
+    <div id="results" class="results"><p class="muted">Run your code to see test results.</p></div>
+  </div>
 </section>
 <script type="application/json" id="problem-data">{{ problem|tojson }}</script>
 {% endblock %}
