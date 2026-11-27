@@ -47,10 +47,79 @@ var PracticeMobile = (function () {
     if (MQ.matches) show("results");
   }
 
+  // -------------------------------------------------------------- splitter
+  // Desktop: drag the divider between question and code (remembered; double-click resets).
+  var SPLIT_KEY = "workspace-split", MIN = 25, MAX = 75;
+
+  function setSplit(pct, save) {
+    pct = Math.min(MAX, Math.max(MIN, pct));
+    workspace.style.setProperty("--split", pct + "%");
+    var bar = workspace.querySelector(".splitter");
+    if (bar) bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+    if (save) { try { localStorage.setItem(SPLIT_KEY, String(pct)); } catch (e) { /* no storage */ } }
+  }
+
+  function refreshEditors() { window.dispatchEvent(new Event("practice:editor-visible")); }
+
+  function addSplitter() {
+    var right = workspace.querySelector(":scope > .right");
+    if (!right || workspace.querySelector(".splitter")) return;
+    var bar = document.createElement("div");
+    bar.className = "splitter";
+    bar.tabIndex = 0;
+    bar.title = "Drag to resize · double-click to reset";
+    bar.setAttribute("role", "separator");
+    bar.setAttribute("aria-orientation", "vertical");
+    bar.setAttribute("aria-label", "Resize the question and code panes");
+    bar.setAttribute("aria-valuemin", String(MIN));
+    bar.setAttribute("aria-valuemax", String(MAX));
+    workspace.insertBefore(bar, right);
+    var saved = null;
+    try { saved = parseFloat(localStorage.getItem(SPLIT_KEY)); } catch (e) { /* no storage */ }
+    if (saved) setSplit(saved, false);
+
+    var frame = null;
+    bar.addEventListener("pointerdown", function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      bar.setPointerCapture(e.pointerId);
+      document.body.classList.add("resizing");
+    });
+    bar.addEventListener("pointermove", function (e) {
+      if (!bar.hasPointerCapture(e.pointerId)) return;
+      var box = workspace.getBoundingClientRect();
+      setSplit(100 * (e.clientX - box.left) / box.width, false);
+      if (!frame) frame = requestAnimationFrame(function () { frame = null; refreshEditors(); });
+    });
+    function end(e) {
+      if (!bar.hasPointerCapture(e.pointerId)) return;
+      bar.releasePointerCapture(e.pointerId);
+      document.body.classList.remove("resizing");
+      setSplit(parseFloat(workspace.style.getPropertyValue("--split")) || 46, true);
+      refreshEditors();
+    }
+    bar.addEventListener("pointerup", end);
+    bar.addEventListener("pointercancel", end);
+    bar.addEventListener("dblclick", function () {
+      workspace.style.removeProperty("--split");
+      try { localStorage.removeItem(SPLIT_KEY); } catch (e) { /* no storage */ }
+      refreshEditors();
+    });
+    bar.addEventListener("keydown", function (e) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      var now = parseFloat(workspace.style.getPropertyValue("--split")) ||
+        100 * workspace.querySelector(":scope > .left").getBoundingClientRect().width / workspace.getBoundingClientRect().width;
+      setSplit(now + (e.key === "ArrowLeft" ? -2 : 2), true);
+      refreshEditors();
+    });
+  }
+
   // Find the workspace on the page (again, after the static build swaps pages in place).
   function bind() {
     workspace = document.querySelector(".workspace");
     switcher = document.querySelector(".mobile-switch");
+    if (workspace) addSplitter();
     if (!workspace || !switcher) return;
     viewKey = "view:" + location.pathname + location.hash;
     switcher.addEventListener("click", function (e) {

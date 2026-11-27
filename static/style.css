@@ -135,15 +135,17 @@ button.primary, button.ghost, .file-btn {
 }
 button.primary {
   color: var(--accent-text); border-color: transparent;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff) 0%, var(--accent) 100%);
+  /* solid colour with a sheen on top: hover only changes the colour, so nothing flashes */
+  background-color: var(--accent);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 100%);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px color-mix(in srgb, var(--accent) 80%, #000);
 }
-button.primary:hover { background: var(--accent-hover); }
+button.primary:hover { background-color: var(--accent-hover); }
 button.ghost, .file-btn { background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); }
-button.ghost:hover, .file-btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+button.ghost:hover, .file-btn:hover { background-color: var(--surface-2); border-color: var(--border-strong); }
 button:disabled { opacity: 0.55; cursor: progress; }
 button.small-btn { height: 26px; padding: 0 9px; font-size: 12px; }
-button.confirming { background: var(--fail-bg) !important; color: var(--fail) !important; border-color: var(--fail) !important; }
+button.confirming { background-color: var(--fail-bg) !important; background-image: none !important; color: var(--fail) !important; border-color: var(--fail) !important; }
 #btn-run::after { content: "⌘↵"; font: 500 10.5px var(--sans); opacity: 0.65; margin-left: 2px; }
 body.interview #btn-run::after { content: none; }
 .buttons { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -220,10 +222,20 @@ tr.solved .status::after {
 
 /* -------------------------------------------------------------- workspace */
 .workspace {
-  display: grid; grid-template-columns: minmax(360px, 0.92fr) minmax(0, 1.08fr);
+  display: grid; grid-template-columns: minmax(300px, var(--split, 46%)) 0 minmax(320px, 1fr);
   height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h));
 }
 .workspace > .pane { border-radius: 0; border: none; box-shadow: none; min-height: 0; min-width: 0; }
+/* the divider: a zero-width grid column whose handle overhangs both panes */
+.splitter { position: relative; z-index: 5; width: 0; cursor: col-resize; touch-action: none; outline: none; }
+.splitter::before { content: ""; position: absolute; inset: 0 -5px; }
+.splitter::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; border-radius: 2px;
+  background: transparent; transition: background-color .15s .05s;
+}
+.splitter:hover::after, .splitter:focus-visible::after, body.resizing .splitter::after { background: var(--accent); }
+body.resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+body.resizing .CodeMirror, body.resizing iframe { pointer-events: none; }
 .workspace > .left { overflow-y: auto; padding: 26px 32px 40px; background: var(--bg); }
 .workspace > .right {
   display: flex; flex-direction: column; padding: 0; background: var(--surface);
@@ -499,7 +511,7 @@ body.interview .practice-only { display: none !important; }
   border-radius: 50%; border: 1.5px solid var(--border-strong);
 }
 .quiz-choice pre { margin: 0; background: none; border: none; padding: 11px 14px 11px 0; white-space: pre-wrap; word-break: break-word; color: var(--text); }
-.quiz-choice:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.quiz-choice:hover:not(:disabled) { border-color: var(--accent); background-color: var(--accent-soft); }
 .quiz-choice:active:not(:disabled) { transform: scale(0.995); }
 .quiz-choice:disabled { cursor: default; }
 .quiz-choice:disabled:not(.right):not(.wrong) { opacity: 0.55; }
@@ -577,6 +589,7 @@ body.interview .practice-only { display: none !important; }
 @media (max-width: 1000px) {
   /* one full-height view at a time: Question / Code / Results */
   .workspace { display: flex; flex-direction: column; height: calc(100dvh - var(--header-h)); }
+  .splitter { display: none; }
   .mobile-switch {
     display: flex; flex: 0 0 auto; gap: 2px; margin: 8px 12px; padding: 3px;
     background: var(--surface-3); border-radius: 10px;
