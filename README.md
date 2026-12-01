@@ -3,7 +3,7 @@
 A small local web app for interview prep in Python, built for a Java engineer making the
 switch. It leads with **real-world coding rounds** (messy data, business rules, scale),
 product engineering and applied-AI problems, with classic DSA (graphs, queues, caching) as
-warm-ups, plus **system design** practice. It also has a 3-week [study plan](STUDY_PLAN.md),
+warm-ups, plus **system design** practice. It also has a 4-week [study plan](STUDY_PLAN.md),
 and a [Python Reference](PYTHON_REFERENCE.md) covering the standard library and Python for Java developers.
 
 ## Run it
@@ -32,7 +32,7 @@ Open http://127.0.0.1:5000.
 | **Multi-part** | Question-bank style rounds (durable cache, IPv4/CIDR iterator, monster battle, file dedup, cluster messaging, GPU credits). Parts unlock one at a time as your tests pass; earlier parts' tests keep running; discussion follow-ups appear at the end |
 | **Problem** (`/problem/<id>`) | Description, *Twists to try*, Java tips, test list, an **Editorial** for every problem (multi-part ones get one per part, revealed as each part unlocks), editor, *Run tests* (Ctrl/⌘+Enter), *Show solution*, a **timer** with target times (Easy 10 min, Medium 20 min), and a **Pythonic review** under every run: an AST check (`pythonic.py`) that flags Java habits (`range(len())`, `== None`, manual counting dicts, `+=` string building, camelCase, getters/setters…) with the idiomatic fix |
 | **Interview mode** (toggle on any problem) | Only a few example tests are visible; the rest run hidden when you **Submit**. Solution, editorial and Java tips are hidden. You write your own `assert`s in a second editor. Parts unlock only on Submit. Finishing shows a **scorecard** (time per part, submissions, own asserts, style notes, an honest self-check) that you save to Progress |
-| **Study Plan** (`/plan`) | 3-week schedule in priority order, coding-round playbook, behavioural/mindset prep, progress per category |
+| **Study Plan** (`/plan`) | 4-week sequence (fundamentals → core patterns → realistic problems → interview conditions) with a daily routine, rules for when to move on, a coding-round playbook, behavioural prep, and an optional applied-AI track |
 | **System Design** (`/system-design`) | End-to-end interview framework, clarifying-question checklist, building blocks (LB, API gateway, queues, caches…), trade-offs, and 13 deliberately vague prompts (4 applied-AI ones: government permits, hospital, LLM gateway, eval & monitoring) with a 45-min mock timer, notes, and reveal-after sections |
 | **Role Prep** (`/fde`) | Prep for AI product engineer / deployed roles: what Brain Co.'s AI Product Engineer postings ask for, React + TypeScript drills that build a UI on your Permit Tracker API, a TypeScript-for-Java cheat sheet, and 9 customer role-plays (discovery, writing the spec, prioritising, pilot scoping, a hallucination in front of the client, air-gapped constraints, scope creep, explaining accuracy, proving ROI) |
 | **Playground** (`/playground`) | Run any snippet and see its `print` output |

@@ -14,7 +14,7 @@ from problems.levels_b import PROBLEMS as LEVELS_B
 from problems.realworld import PROBLEMS as REALWORLD
 from problems.realworld_data import PROBLEMS as REALWORLD_DATA
 
-# Display order: grounded, real-world work first (what Brain Co.-style rounds test), then classic DSA as warm-up.
+# Display order: grounded, real-world work first (what practical coding rounds test), then classic DSA.
 CATEGORY_ORDER = ["Real-world", "Multi-level", "Product Engineering", "Applied AI", "Multi-part", "Graphs", "Queues", "Caching", "Python OOP", "Fundamentals", "APIs"]
 CATEGORY_NOTES = {
     "Real-world": "grounded tasks from deployments: messy logs, CSV, nested JSON, configs, scheduling, inventory rules (start here)",
