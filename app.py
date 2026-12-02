@@ -25,6 +25,7 @@ from drills import DRILL_BY_ID, DRILLS, QUIZ, QUIZ_TOPICS, SECTIONS
 from problems import ALL_PROBLEMS, BY_ID, CATEGORY_NOTES, CATEGORY_ORDER
 from docfmt import example_tables
 from runner import example_indices, run_solution
+import fast_track
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
 
@@ -124,7 +125,8 @@ def drill_view(drill):
 
 @app.get("/drills")
 def drills_page():
-    return render_template("drills.html", drills=[drill_view(d) for d in DRILLS], sections=SECTIONS)
+    return render_template("drills.html", drills=[drill_view(d) for d in DRILLS], sections=SECTIONS,
+                           fast_sections=fast_track.DRILL_SECTIONS, fast_per_day=fast_track.DRILLS_PER_DAY)
 
 
 @app.get("/quiz")
@@ -152,6 +154,13 @@ def guide():
 def reference():
     reference_md = example_tables((HERE / "PYTHON_REFERENCE.md").read_text(encoding="utf-8"))
     return render_template("guide.html", guide_md=reference_md, page_title="Python Reference")
+
+
+@app.get("/track")
+def track_page():
+    days = [(label, focus, [BY_ID[pid] for pid in ids], note) for label, focus, ids, note in fast_track.DAYS]
+    return render_template("track.html", days=days, routine=fast_track.ROUTINE, reading=fast_track.READING,
+                           total=len(fast_track.problem_ids()))
 
 
 @app.get("/plan")

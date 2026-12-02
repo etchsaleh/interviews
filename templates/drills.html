@@ -79,6 +79,7 @@
   {% endfor %}
 </section>
 <script type="application/json" id="drill-data">{{ drills|tojson }}</script>
+<script type="application/json" id="fast-track-data">{{ {"sections": fast_sections, "per_day": fast_per_day}|tojson }}</script>
 {% endblock %}
 
 {% block scripts %}

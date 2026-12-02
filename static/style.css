@@ -212,7 +212,7 @@ th { font: 500 11.5px var(--sans); text-transform: uppercase; letter-spacing: 0.
   font-size: 0; position: relative;
 }
 tr.solved .status { border: none; background: var(--pass); }
-tr.solved .status::after {
+tr.solved .status::after, .track-day li.solved .status::after {
   content: ""; position: absolute; left: 5px; top: 2.5px; width: 3.5px; height: 7px;
   border: solid #fff; border-width: 0 1.75px 1.75px 0; transform: rotate(45deg);
 }
@@ -791,3 +791,26 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
 body.doc-mode #btn-run, body.doc-mode .editor-bar .complete-toggle, body.doc-mode .imports-btn, body.doc-mode .import-chip { display: none !important; }
 body.doc-mode .CodeMirror { font-family: var(--mono); }
 body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, then Submit"; font-family: var(--sans); }
+
+/* ---------------------------------------------------------------- fast track */
+.track-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.track-day { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; box-shadow: var(--shadow-xs); }
+.track-day.today { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.track-day.complete { opacity: 0.7; }
+.track-day-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.track-label { font: 600 12px var(--sans); color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.track-focus { font-weight: 600; font-size: 13.5px; flex: 1; }
+.track-day.today .track-state { color: var(--accent); font-weight: 600; }
+.track-day ul { list-style: none; margin: 0; padding: 0; }
+.track-day li { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13.5px; }
+.track-day li a { color: var(--text); font-weight: 500; flex: 1; min-width: 0; }
+.track-day li a:hover { color: var(--accent); }
+.track-day li .badge { height: 20px; font-size: 11px; }
+.track-day li.solved .status { border: none; background: var(--pass); }
+.track-day li .status { flex: 0 0 auto; }
+.track-note { margin: 6px 0 0; }
+.track-reading { display: flex; flex-wrap: wrap; gap: 4px; }
+.track-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: var(--radius); font-weight: 500; font-size: 13.5px;
+  background: var(--accent); color: var(--accent-text); }
+.track-btn:hover { color: var(--accent-text); background: var(--accent-hover); }
+.track-btn.ghost-link { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }

@@ -233,5 +233,14 @@
     var btn = document.querySelector('.practise-section[data-section="' + section + '"]');
     if (btn) { btn.click(); return; }
   }
+  // Fast track: a shorter daily queue limited to the highest-yield sections.
+  var track = new URLSearchParams(location.search).get("track") || window.PRACTICE_TRACK;
+  var fastEl = document.getElementById("fast-track-data");
+  if (track === "fast" && fastEl) {
+    var fast = JSON.parse(fastEl.textContent);
+    var pool = DRILLS.filter(function (d) { return fast.sections.indexOf(d.section) >= 0; });
+    startQueue(P.queue(NS, pool, function (d) { return d.section; }, fast.per_day, fast.per_day), "Fast track");
+    return;
+  }
   startQueue(P.queue(NS, DRILLS, function (d) { return d.section; }, DAILY, MAX_NEW), "Today");
 })();

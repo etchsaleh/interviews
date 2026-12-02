@@ -2,6 +2,9 @@
 
 [TOC]
 
+> **Short on time?** The [14-day fast track](/track) is a shorter route through the same material:
+> the 22 highest-yield problems in order, a 10-drill daily queue, and only the essential reading.
+
 ## How this plan works
 
 The goal is to make Python automatic, then build problem-solving on top of it. Four ideas

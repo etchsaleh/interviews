@@ -24,7 +24,7 @@
 
   function render(name, anchor) {
     var page = PAGES.routes[name];
-    if (page.same_as) page = Object.assign({}, PAGES.routes[page.same_as], { section: page.section });
+    if (page.same_as) page = Object.assign({}, PAGES.routes[page.same_as], { section: page.section, track: page.track });
     current = name;
     document.body.className = "";
     main.className = page.main_class;
@@ -35,6 +35,7 @@
       a.classList.toggle("active", a.getAttribute("href") === "#" + page.nav);
     });
     window.PRACTICE_SECTION = page.section || null;
+    window.PRACTICE_TRACK = page.track || null;
     runScripts(page);
     PracticeHighlight.init();
     PracticeMobile.bind();

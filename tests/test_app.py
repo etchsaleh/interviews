@@ -300,3 +300,12 @@ def test_python_reference_examples_all_run():
     root = Path(__file__).resolve().parent.parent
     proc = subprocess.run([sys.executable, "tools/check_reference.py"], cwd=root, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout[-2000:]
+
+
+def test_fast_track_page_and_ids(client):
+    import fast_track
+    assert set(fast_track.problem_ids()) <= set(BY_ID)
+    from drills import SECTIONS
+    assert set(fast_track.DRILL_SECTIONS) <= set(SECTIONS)
+    page = client.get("/track").get_data(as_text=True)
+    assert "14-day fast track" in page and "/problem/two-sum" in page and "?track=fast" in page

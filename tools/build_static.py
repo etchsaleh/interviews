@@ -41,7 +41,7 @@ GLOBAL_JS = ["static/highlight.js", "static/timer.js", "static/progress.js", "st
              "static/mobile.js", "web/local.js", "web/spa.js"]
 PAGE_JS = ["drills.js", "dashboard.js"]  # page scripts, run each time their page is shown
 
-ROUTE_NAMES = {"/": "problems", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan",
+ROUTE_NAMES = {"/": "problems", "/track": "track", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan",
                "/system-design": "system-design", "/fde": "role-prep", "/reference": "reference",
                "/playground": "playground"}
 
@@ -59,7 +59,9 @@ def rewrite_links(html):
     def href(m):
         url = m.group(2)
         path, _, anchor = url.partition("#")
-        if path in ("", "/reference", "/plan", "/system-design", "/fde") and anchor:
+        if path == "/drills?track=fast":
+            new = "#drills-fast"
+        elif path in ("", "/reference", "/plan", "/system-design", "/fde") and anchor:
             new = "#" + anchor
         elif path.startswith("/problem/"):
             new = "#p-" + path[len("/problem/"):]
@@ -125,7 +127,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css):
     client = app.test_client()
 
     routes, anchors = {}, {}
-    nav = {"problems": "problems", "quiz": "quiz", "progress": "progress", "plan": "plan",
+    nav = {"track": "track", "problems": "problems", "quiz": "quiz", "progress": "progress", "plan": "plan",
            "system-design": "system-design", "role-prep": "role-prep", "reference": "reference",
            "playground": "playground", "drills": "drills"}
     shell_html = None
@@ -143,6 +145,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css):
         routes["p-" + problem["id"]] = page
     for section in SECTIONS:
         routes["drills-" + slug(section)] = {"same_as": "drills", "section": section}
+    routes["drills-fast"] = {"same_as": "drills", "track": "fast", "nav": "drills"}
 
     # Server-only problems are labelled in the list.
     def label(m):
