@@ -7,6 +7,9 @@ from problems.editorials_realworld import PART_EDITORIALS as RW_EDITORIALS
 from problems.extra_tests import EXTRA_TESTS
 from problems.api import PROBLEMS as API_PROBLEMS
 from problems.focus import PROBLEMS as FOCUS
+from problems.google_a import PROBLEMS as GOOGLE_A
+from problems.google_b import PROBLEMS as GOOGLE_B
+from problems.google_c import PROBLEMS as GOOGLE_C
 from problems.multipart import PROBLEMS as MULTIPART
 from problems.product import PROBLEMS as PRODUCT
 from problems.levels_a import PROBLEMS as LEVELS_A
@@ -15,12 +18,13 @@ from problems.realworld import PROBLEMS as REALWORLD
 from problems.realworld_data import PROBLEMS as REALWORLD_DATA
 
 # Display order: grounded, real-world work first (what practical coding rounds test), then classic DSA.
-CATEGORY_ORDER = ["Real-world", "Multi-level", "Product Engineering", "Applied AI", "Multi-part", "Graphs", "Queues", "Caching", "Python OOP", "Fundamentals", "APIs"]
+CATEGORY_ORDER = ["Real-world", "Multi-level", "Product Engineering", "Applied AI", "Multi-part", "Google L4", "Graphs", "Queues", "Caching", "Python OOP", "Fundamentals", "APIs"]
 CATEGORY_NOTES = {
     "Real-world": "grounded tasks from deployments: messy logs, CSV, nested JSON, configs, scheduling, inventory rules (start here)",
     "Multi-level": "one system extended over 4 levels in ~90 minutes, the progressive format many practical rounds use",
     "Product Engineering": "build a real product backend in stages: API, workflow, search, persistence, then an AI feature",
     "Applied AI": "LLM APIs, agents, RAG + evals and messy field data, as FDE / applied-AI rounds test them (multi-part)",
+    "Google L4": "45-minute algorithm rounds where follow-ups unlock as parts: design-a-structure, graphs, trees, DP, binary search on the answer",
     "Multi-part": "real question-bank prompts; each part unlocks when the previous one passes",
     "Graphs": "warm-up DSA: BFS/DFS, topological sort, Dijkstra, union-find",
     "Queues": "warm-up DSA: deque, heaps, sliding windows, simulations",
@@ -30,7 +34,7 @@ CATEGORY_NOTES = {
     "APIs": "refresher — GET/POST, params, reading JSON. Don't over-index here",
 }
 
-ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + ALGORITHMS + FOCUS + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
+ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + GOOGLE_A + GOOGLE_B + GOOGLE_C + ALGORITHMS + FOCUS + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
 BY_ID = {p["id"]: p for p in ALL_PROBLEMS}
 for problem_id, editorial in {**EDITORIALS, **AI_EDITORIALS, **MP_EDITORIALS, **RW_EDITORIALS}.items():
     BY_ID[problem_id]["editorial"] = editorial  # a string, or one string per part for multi-part problems

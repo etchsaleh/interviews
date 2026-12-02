@@ -169,6 +169,32 @@ Prepare short (2-minute) stories in **Situation → Action → Result** form:
 Questions worth asking them: what a typical week looks like; how work is scoped and
 prioritised; what "ownership" means on the team; how they use AI tooling internally.
 
+## Optional: Google L4
+
+**What the loop looks like** (from candidate reports in 2025–26; confirm the details with your recruiter):
+
+| Stage | What happens |
+|---|---|
+| Phone screen (1–2 × 45 min) | One algorithm problem, usually medium, almost always with a follow-up ("what's the bottleneck in real time?", "now ignore the k largest") |
+| Onsite (3–4 × 45 min) | 2–3 coding rounds, medium to hard, one problem plus follow-ups each; 1 Googleyness & Leadership round. L4 usually has no system design round |
+| Environment | A plain shared doc: no highlighting, no autocomplete, no running code. You trace your own examples and write test cases out loud |
+| Topics reported most | Graphs (BFS, topological sort, shortest paths, union-find), DP, trees, intervals and heaps, binary search on the answer, design-a-data-structure |
+
+Some US L4 loops have also reported a pilot AI-assisted code-comprehension round (fix and extend an existing codebase); ask your recruiter whether yours has one. The [Real-world](/problem/rw-log-triage) and [Multi-part](/problem/mp-durable-cache) sets are good practice for it.
+
+**How to practise for it here:**
+
+1. Do Phases 1 and 2 in full: classic patterns matter more for Google than for practical-round companies.
+2. In Phases 3 and 4, swap the Real-world problems for the **Google L4** set, one a day, with **Interview mode and Doc mode on** (no running code until you Submit):
+   [Snapshot Array](/problem/g-snapshot-array), [Timestamped Store](/problem/g-timestamped-store),
+   [Stream Average](/problem/g-stream-average), [Range Overwrite](/problem/g-range-overwrite),
+   [Word Ladder](/problem/g-word-ladder), [Org Chart](/problem/g-org-chart),
+   [Alien Order](/problem/g-alien-order), [Islands Online](/problem/g-islands-online),
+   [Query Segmentation](/problem/g-query-segmentation), [Ski Routes](/problem/g-ski-routes),
+   [Split Workload](/problem/g-split-workload), [Meeting Rooms](/problem/g-meeting-rooms).
+3. Every round: restate and ask about input sizes; walk an example; say the approach **and its complexity** before coding; code; trace one example by hand; list your test cases; then take the follow-up (the next part).
+4. Prepare 5–6 Googleyness stories (ambiguity, disagreement, helping a teammate, a failure, putting users first) in Situation → Action → Result form.
+
 ## Optional: applied AI and forward-deployed roles
 
 For AI product engineer or forward-deployed roles (Brain Co. is one example), add this on top
