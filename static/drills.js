@@ -10,6 +10,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var results = $("results"), runBtn = $("btn-run"), nextBtn = $("btn-next");
   var editor = E.createEditor($("code"), onKey);
+  if (window.PracticeComplete) PracticeComplete.bindControls(function () { return editor.cm; });
   E.attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
   var queue = [], pos = 0, current = null, startedAt = 0, ticker = null;
   var state = {};  // per current drill: {peeked, passed, graded}
@@ -138,7 +139,7 @@
         d.appendChild(E.el("summary", "", "✗ " + (c.label || "test")));
         d.appendChild(E.block("call", current.entry + "(" + c.input.map(E.pyRepr).join(", ") + ")"));
         d.appendChild(E.block("expected", E.shortRepr(c.expected)));
-        if (c.error) d.appendChild(E.block("error", c.error, "error"));
+        if (c.error) { d.appendChild(E.block("error", c.error, "error")); E.importHelp(d, c.error, editor); }
         else d.appendChild(E.block("returned", E.shortRepr(c.actual)));
         if (c.stdout) d.appendChild(E.block("stdout", c.stdout));
         results.appendChild(d);

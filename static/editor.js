@@ -27,7 +27,9 @@ var PracticeEditor = (function () {
           "Ctrl-/": "toggleComment", "Cmd-/": "toggleComment"
         }
       });
+      if (window.PracticeComplete) PracticeComplete.attach(cm);
       return {
+        cm: cm,
         get: function () { return cm.getValue(); },
         set: function (v) { cm.setValue(v); },
         onChange: function (fn) { cm.on("change", fn); },
@@ -197,10 +199,33 @@ var PracticeEditor = (function () {
     });
   }
 
+  // "NameError: name 'Counter' is not defined" -> the import, with a button that adds it.
+  var importEditor = null;
+  function importHelp(container, errorText) {
+    var m = /NameError: name '(\w+)' is not defined/.exec(errorText || "");
+    var line = m && window.PracticeComplete && PracticeComplete.importFor(m[1]);
+    if (!line) return;
+    var box = el("div", "import-help");
+    box.appendChild(el("span", "", m[1] + " needs an import: "));
+    box.appendChild(el("code", "", line));
+    if (importEditor && importEditor.cm) {
+      var b = el("button", "ghost small-btn", "Add it");
+      b.type = "button";
+      b.addEventListener("click", function () {
+        PracticeComplete.insertStatement(importEditor.cm, line);
+        b.textContent = "Added ✓ — run again";
+        b.disabled = true;
+      });
+      box.appendChild(b);
+    }
+    container.appendChild(box);
+  }
+
   function renderError(results, report) {
     results.innerHTML = "";
     results.appendChild(el("div", "summary fail", "Your code did not run"));
     results.appendChild(el("pre", "error", report.error));
+    importHelp(results, report.error);
     if (report.stdout) results.appendChild(block("stdout", report.stdout));
   }
 
@@ -320,6 +345,8 @@ var PracticeEditor = (function () {
 
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || problem.starter);
+    importEditor = editor;
+    if (window.PracticeComplete) PracticeComplete.bindControls(function () { return editor.cm; });
     attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
     var testsKey = key + ":tests";
     var testsStarter = "# Your own tests. They run against your code every time you run or submit.\n" +
@@ -530,7 +557,7 @@ var PracticeEditor = (function () {
           d.appendChild(el("summary", "", (c.passed ? "✓ " : "✗ ") + caseTitle(c, i) + "  ·  " + c.ms + " ms"));
           d.appendChild(block(isScript ? "test" : "call", inputText(c.input)));
           d.appendChild(block("expected", c.expected_label || shortRepr(c.expected)));
-          if (c.error) d.appendChild(block("error", c.error, "error"));
+          if (c.error) { d.appendChild(block("error", c.error, "error")); importHelp(d, c.error); }
           else d.appendChild(block(isScript ? "result" : "returned", shortRepr(c.actual)));
           if (c.stdout) d.appendChild(block("stdout", c.stdout));
           results.appendChild(d);
@@ -569,6 +596,8 @@ var PracticeEditor = (function () {
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || starter);
     editor.onChange(function () { store(key, editor.get()); });
+    importEditor = editor;
+    if (window.PracticeComplete) PracticeComplete.bindControls(function () { return editor.cm; });
     attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
     refreshOnReveal([editor]);
     confirmClick(document.getElementById("btn-reset"), "Reset? Click again", function () {
@@ -597,7 +626,8 @@ var PracticeEditor = (function () {
   return {
     initProblemPage: initProblemPage, initPlayground: initPlayground,
     // shared with the drills page
-    createEditor: createEditor, attachKeybar: attachKeybar, post: post, getSolution: getSolution, el: el, block: block, store: store, shortRepr: shortRepr,
+    createEditor: createEditor, attachKeybar: attachKeybar, post: post, getSolution: getSolution,
+    importHelp: function (container, text, ed) { importEditor = ed || importEditor; importHelp(container, text); }, el: el, block: block, store: store, shortRepr: shortRepr,
     pyRepr: pyRepr, renderError: renderError, renderHints: renderHints, confirmClick: confirmClick
   };
 })();

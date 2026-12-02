@@ -32,11 +32,16 @@
 </section>
 <section class="pane right">
   <div class="toolbar">
-    <span class="muted small">scratch.py · <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> to run</span>
+    <span class="muted small"><kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> to run</span>
     <div class="buttons">
       <button id="btn-reset" class="ghost">Reset</button>
       <button id="btn-run" class="primary">Run</button>
     </div>
+  </div>
+  <div class="editor-bar">
+    <span class="editor-file">scratch.py</span>
+    <label class="toggle complete-toggle" title="Suggestions as you type (Ctrl/⌘+Space always works)"><input type="checkbox"> Autocomplete</label>
+    <button type="button" class="ghost small-btn imports-btn" title="Which module has it? Java types mapped to Python">Imports</button>
   </div>
   <div class="keybar" data-for="code" aria-label="Insert a symbol"></div>
   <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
