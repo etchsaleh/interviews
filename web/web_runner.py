@@ -20,6 +20,7 @@ import time
 import traceback
 import uuid
 
+import complexity
 import harness
 import runner
 from pythonic import review
@@ -133,6 +134,7 @@ def finish(results_json, user_tests_json="null"):
         "ok": True, "passed": sum(c["passed"] for c in cases), "total": len(cases), "cases": cases,
         "stdout": _state["load"]["stdout"], "stderr": "",
         "hints": review(_state["code"], problem.get("starter", "")),
+        "complexity": complexity.analyze(_state["code"], problem["entry"], problem.get("mode", "function")),
     }
     user_tests = json.loads(user_tests_json)
     if _state["user_tests"]:

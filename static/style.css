@@ -735,3 +735,23 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
 .import-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0 10px; font-size: 13px; color: var(--text-2); }
 .import-help code { color: var(--pass); }
 .import-chip { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); font-family: var(--mono); font-size: 11.5px; }
+
+/* ---------------------------------------------------------------- complexity */
+.complexity { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 12px 0; overflow: hidden; }
+.cx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; }
+.cx-title { font-weight: 600; font-size: 13px; margin-right: 4px; }
+.cx-pill { display: inline-flex; align-items: baseline; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); font-size: 12px; color: var(--text-2); }
+.cx-pill b { font: 600 12.5px var(--mono); color: var(--text); }
+.cx-target { padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.cx-warn { color: var(--warn); background: var(--warn-soft); }
+.cx-why { border-top: 1px solid var(--border); }
+.cx-why > summary { cursor: pointer; padding: 8px 14px; font: 500 12.5px var(--sans); color: var(--text-2); }
+.cx-why > summary:hover { background: var(--surface-2); }
+.cx-fn { padding: 6px 14px 4px; }
+.cx-fn-title { margin-bottom: 4px; }
+.cx-fn ul { list-style: none; margin: 0 0 6px; padding: 0; }
+.cx-fn li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; padding: 4px 0; font-size: 12.5px; color: var(--text-2); border-bottom: 1px solid var(--hairline); }
+.cx-fn li:last-child { border-bottom: none; }
+.cx-line { color: var(--faint); font: 11.5px var(--mono); }
+.cx-cost { font: 600 11.5px var(--mono); color: var(--tok-def); white-space: nowrap; }
+.cx-note { margin: 4px 14px 10px; }

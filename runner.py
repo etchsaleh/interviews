@@ -8,6 +8,7 @@ import tempfile
 import uuid
 from pathlib import Path
 
+import complexity
 from harness import MARKER
 from pythonic import review
 
@@ -155,6 +156,7 @@ def run_solution(problem, code, base_url=None, upto=None, examples_only=False, u
         "stdout": payload["stdout"],
         "stderr": proc.stderr.strip(),
         "hints": review(code, problem.get("starter", "")) if problem.get("entry") else [],
+        "complexity": complexity.analyze(code, problem["entry"], problem.get("mode", "function")) if problem.get("entry") else None,
     }
     if user_tests:
         report["user_tests"] = {**payload.get("user_tests", {"error": "Your tests did not run.", "stdout": ""}),

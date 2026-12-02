@@ -246,6 +246,70 @@ var PracticeEditor = (function () {
     container.appendChild(box);
   }
 
+  // Rough growth order of "O(...)" text, for comparing with the editorial's target; null if unclear.
+  function growth(text) {
+    var m = /O\(([^)]*)\)/.exec(text || "");
+    if (!m) return null;
+    var o = m[1].replace(/\s+/g, "");
+    if (/2ⁿ|2\^n/.test(o)) return 100;
+    if (/[k×*·]|rows|cols|V|E|α/.test(o)) return null;  // several sizes: don't guess
+    var log = /log/.test(o) ? 1 : 0;
+    o = o.replace(/log²?n/g, "");
+    var power = /n³/.test(o) ? 3 : /n²/.test(o) ? 2 : /n/.test(o) ? 1 : 0;
+    return power * 2 + log;
+  }
+
+  // Estimated time/space from complexity.py, with its reasons and the editorial's target.
+  function renderComplexity(container, cx, target) {
+    if (!cx || cx.error) return;
+    var box = el("div", "complexity");
+    var head = el("div", "cx-head");
+    head.appendChild(el("span", "cx-title", "Complexity"));
+    var time = el("span", "cx-pill");
+    time.appendChild(el("span", "", "Time "));
+    time.appendChild(el("b", "", cx.time));
+    var space = el("span", "cx-pill");
+    space.appendChild(el("span", "", "Space "));
+    space.appendChild(el("b", "", cx.space));
+    head.appendChild(time);
+    head.appendChild(space);
+    if (cx.scope && cx.scope.indexOf("per call") === 0) head.appendChild(el("span", "muted small", cx.scope));
+    box.appendChild(head);
+    if (target) {
+      var mine = growth(cx.time), goal = growth(target);
+      var slower = mine !== null && goal !== null && mine > goal;
+      var t = el("div", "cx-target" + (slower ? " cx-warn" : ""));
+      t.appendChild(el("span", "", (slower ? "Slower than the editorial's target: " : "Editorial target: ") + target));
+      if (slower) t.appendChild(el("span", "", " The reasons below show which lines cost the most."));
+      box.appendChild(t);
+    }
+    var why = el("details", "cx-why");
+    why.appendChild(el("summary", "", "Why"));
+    cx.functions.forEach(function (f) {
+      var block = el("div", "cx-fn");
+      var title = el("div", "cx-fn-title");
+      title.appendChild(el("code", "", f.name + "()"));
+      title.appendChild(el("span", "muted small", " time " + f.time + " · space " + f.space));
+      block.appendChild(title);
+      if (!f.notes.length) block.appendChild(el("div", "muted small", "No loops or costly calls: constant work."));
+      var ul = el("ul");
+      f.notes.forEach(function (n) {
+        var li = el("li");
+        li.appendChild(el("span", "cx-line", "line " + n.line));
+        li.appendChild(el("span", "", n.text));
+        li.appendChild(el("span", "cx-cost", n.cost));
+        ul.appendChild(li);
+      });
+      block.appendChild(ul);
+      why.appendChild(block);
+    });
+    why.appendChild(el("p", "muted small cx-note",
+      "Estimated from the code's structure: n is the input size, k the size of one item (a word, a row). " +
+      "It can be off for unusual code, so check it against your own reasoning."));
+    box.appendChild(why);
+    container.appendChild(box);
+  }
+
   var SELF_CHECKS = [
     "Asked clarifying questions before coding",
     "Stated the approach and its complexity before coding",
@@ -452,6 +516,10 @@ var PracticeEditor = (function () {
       var asserts = report.user_tests ? report.user_tests.asserts : 0;
       row("Your own asserts", asserts ? String(asserts) : "none: interviewers notice when you don't test");
       row("Pythonic review notes", String((report.hints || []).length));
+      if (report.complexity && !report.complexity.error) {
+        row("Estimated complexity", "time " + report.complexity.time + " · space " + report.complexity.space +
+            " (did you say the same before coding?)");
+      }
       card.appendChild(dl);
       var fs = el("fieldset");
       fs.appendChild(el("legend", "", "Be honest: did you…"));
@@ -563,6 +631,8 @@ var PracticeEditor = (function () {
           results.appendChild(d);
         });
         renderHints(results, report.hints);
+        // Interview mode: state the complexity yourself first; the estimate appears after a submit.
+        if (!interview || submit) renderComplexity(results, report.complexity, interview ? null : problem.target_complexity);
         if (report.stderr) results.appendChild(block("stderr", report.stderr, "error"));
       }).catch(function (err) {
         results.innerHTML = "";

@@ -26,7 +26,7 @@ from drills import DRILLS, SECTIONS  # noqa: E402
 from problems import ALL_PROBLEMS  # noqa: E402
 
 PYODIDE_FILES = ["pyodide.js", "pyodide.asm.js", "pyodide.asm.wasm", "pyodide-lock.json"]
-PYTHON_FILES = ["harness.py", "runner.py", "pythonic.py", "practice_helpers.py", "web/web_runner.py"]
+PYTHON_FILES = ["harness.py", "runner.py", "pythonic.py", "complexity.py", "practice_helpers.py", "web/web_runner.py"]
 EDITOR_VIEWPORT = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
 CDN_SCRIPTS = [
     "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js",

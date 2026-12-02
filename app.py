@@ -42,6 +42,13 @@ def render_markdown(text):
     return Markup(markdown.markdown(text, extensions=["fenced_code", "tables", "toc", "md_in_html"]))
 
 
+def target_complexity(problem):
+    """The editorial's stated complexity ("O(n) time, O(n) space."), for comparison."""
+    editorial = problem.get("editorial")
+    m = re.search(r"\*\*Complexity:\*\*\s*(.+?)(?:\n\s*\n|$)", editorial, re.S) if isinstance(editorial, str) else None
+    return " ".join(m.group(1).replace("`", "").split()) if m else None
+
+
 def mock_base_url():
     return request.host_url.rstrip("/") + "/mock"
 
@@ -62,6 +69,7 @@ def public_view(problem):
         "followups": problem.get("followups", []),
         "editorial": problem.get("editorial"),
         "target_minutes": problem.get("target_minutes", TARGET_MINUTES[problem["difficulty"]]),
+        "target_complexity": target_complexity(problem),
         "mode": problem.get("mode", "function"),
         "parts": problem.get("parts", []),
         "discussion": problem.get("discussion", []),
