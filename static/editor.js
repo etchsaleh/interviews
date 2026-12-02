@@ -632,7 +632,10 @@ var PracticeEditor = (function () {
         });
         renderHints(results, report.hints);
         // Interview mode: state the complexity yourself first; the estimate appears after a submit.
-        if (!interview || submit) renderComplexity(results, report.complexity, interview ? null : problem.target_complexity);
+        // The editorial's target is a hint, so it only shows once every test passes (never in interview mode).
+        if (!interview || submit) {
+          renderComplexity(results, report.complexity, !interview && allPassed ? problem.target_complexity : null);
+        }
         if (report.stderr) results.appendChild(block("stderr", report.stderr, "error"));
       }).catch(function (err) {
         results.innerHTML = "";
