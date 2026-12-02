@@ -308,4 +308,5 @@ def test_fast_track_page_and_ids(client):
     from drills import SECTIONS
     assert set(fast_track.DRILL_SECTIONS) <= set(SECTIONS)
     page = client.get("/track").get_data(as_text=True)
-    assert "14-day fast track" in page and "/problem/two-sum" in page and "?track=fast" in page
+    assert "Fast track" in page and "track-data" in page and "?track=fast" in page
+    assert len(set(fast_track.problem_ids())) == len(fast_track.problem_ids())

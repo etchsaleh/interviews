@@ -2,8 +2,8 @@
 
 [TOC]
 
-> **Short on time?** The [14-day fast track](/track) is a shorter route through the same material:
-> the 22 highest-yield problems in order, a 10-drill daily queue, and only the essential reading.
+> **Short on time?** The [fast track](/track) builds a shorter plan from the days and minutes you have:
+> the highest-yield problems that fit, in order, with a drill queue sized to your day.
 
 ## How this plan works
 

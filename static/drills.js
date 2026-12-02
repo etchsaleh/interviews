@@ -239,7 +239,8 @@
   if (track === "fast" && fastEl) {
     var fast = JSON.parse(fastEl.textContent);
     var pool = DRILLS.filter(function (d) { return fast.sections.indexOf(d.section) >= 0; });
-    startQueue(P.queue(NS, pool, function (d) { return d.section; }, fast.per_day, fast.per_day), "Fast track");
+    var perDay = +P.read("track-drills", 0) || fast.per_day;  // set by the fast-track page from your time per day
+    startQueue(P.queue(NS, pool, function (d) { return d.section; }, perDay, perDay), "Fast track");
     return;
   }
   startQueue(P.queue(NS, DRILLS, function (d) { return d.section; }, DAILY, MAX_NEW), "Today");

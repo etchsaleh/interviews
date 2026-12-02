@@ -158,9 +158,16 @@ def reference():
 
 @app.get("/track")
 def track_page():
-    days = [(label, focus, [BY_ID[pid] for pid in ids], note) for label, focus, ids, note in fast_track.DAYS]
-    return render_template("track.html", days=days, routine=fast_track.ROUTINE, reading=fast_track.READING,
-                           total=len(fast_track.problem_ids()))
+    ranked = [(pid, phase, focus) for pid, phase, focus in fast_track.PRIORITY]
+    ranked.append((fast_track.MOCK, 5, "mock round"))
+    problems = [{"id": pid, "title": BY_ID[pid]["title"], "difficulty": BY_ID[pid]["difficulty"],
+                 "minutes": BY_ID[pid].get("target_minutes", TARGET_MINUTES[BY_ID[pid]["difficulty"]]),
+                 "phase": phase, "focus": focus, "rank": rank} for rank, (pid, phase, focus) in enumerate(ranked)]
+    data = {"problems": problems, "priority": [pid for pid, _, _ in fast_track.PRIORITY],
+            "mock": fast_track.MOCK, "short_mock": fast_track.SHORT_MOCK,
+            "url": url_for("problem_page", problem_id="__ID__")}
+    return render_template("track.html", data=data, reading=fast_track.READING,
+                           days_choices=fast_track.DAYS_CHOICES, minutes_choices=fast_track.MINUTES_CHOICES)
 
 
 @app.get("/plan")

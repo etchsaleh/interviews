@@ -39,7 +39,7 @@ CDN_SCRIPTS = [
 ]
 GLOBAL_JS = ["static/highlight.js", "static/timer.js", "static/progress.js", "static/pycomplete.js", "static/editor.js",
              "static/mobile.js", "web/local.js", "web/spa.js"]
-PAGE_JS = ["drills.js", "dashboard.js"]  # page scripts, run each time their page is shown
+PAGE_JS = ["drills.js", "dashboard.js", "track.js"]  # page scripts, run each time their page is shown
 
 ROUTE_NAMES = {"/": "problems", "/track": "track", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan",
                "/system-design": "system-design", "/fde": "role-prep", "/reference": "reference",

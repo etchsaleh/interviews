@@ -814,3 +814,8 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
   background: var(--accent); color: var(--accent-text); }
 .track-btn:hover { color: var(--accent-text); background: var(--accent-hover); }
 .track-btn.ghost-link { background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); }
+.track-controls { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 18px 0 4px; }
+.track-control .segmented { margin: 6px 0 0; }
+.track-redo, .track-mock { border-style: dashed; }
+.track-mock { border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
+.nowrap { white-space: nowrap; }
