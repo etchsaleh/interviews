@@ -342,6 +342,17 @@ var PracticeEditor = (function () {
       store("interview-mode", toggle.checked ? "1" : null);
       location.reload();
     });
+    // Doc mode (interview mode only): a plain shared doc like Google's coding rounds.
+    var docMode = interview && store("doc-mode") === "1";
+    document.body.classList.toggle("doc-mode", docMode);
+    var docToggle = document.getElementById("doc-toggle");
+    if (docToggle) {
+      docToggle.checked = docMode;
+      docToggle.addEventListener("change", function () {
+        store("doc-mode", docToggle.checked ? "1" : null);
+        location.reload();
+      });
+    }
 
     function unlocked() {
       return nParts ? Math.min(Math.max(+store(unlockKey) || 1, 1), nParts + 1) : 0;
@@ -409,6 +420,10 @@ var PracticeEditor = (function () {
 
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || problem.starter);
+    if (docMode && editor.cm) {
+      ["lineNumbers", "matchBrackets", "autoCloseBrackets", "styleActiveLine"].forEach(function (o) { editor.cm.setOption(o, false); });
+      editor.cm.setOption("mode", "text/plain");
+    }
     importEditor = editor;
     if (window.PracticeComplete) PracticeComplete.bindControls(function () { return editor.cm; });
     attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
@@ -567,6 +582,10 @@ var PracticeEditor = (function () {
 
     function run(submit) {
       submit = submit === true;
+      if (docMode && !submit) {
+        results.innerHTML = "<p class='muted'>Doc mode: nothing runs until you Submit. Trace a small example by hand first, like in Google's shared doc.</p>";
+        return;
+      }
       setBusy(true);
       results.innerHTML = "<p class='muted'>Running…</p>";
       var part = currentPart();

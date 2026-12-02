@@ -786,3 +786,8 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
   .ex-result { padding-bottom: 10px; }
   .ex-result::before { content: "→ "; color: var(--faint); font: 12px var(--mono); float: left; margin-right: 6px; }
 }
+
+/* ---------------------------------------------------------------- doc mode (Google-style shared doc) */
+body.doc-mode #btn-run, body.doc-mode .editor-bar .complete-toggle, body.doc-mode .imports-btn, body.doc-mode .import-chip { display: none !important; }
+body.doc-mode .CodeMirror { font-family: var(--mono); }
+body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, then Submit"; font-family: var(--sans); }

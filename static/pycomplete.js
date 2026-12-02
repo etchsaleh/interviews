@@ -196,6 +196,7 @@ var PracticeComplete = (function () {
 
   // ------------------------------------------------------------- settings
   function enabled() {
+    if (document.body.classList.contains("doc-mode")) return false;  // Google-style doc: no help
     try { return localStorage.getItem(KEY) !== "off"; } catch (e) { return true; }
   }
   function setEnabled(on) {
