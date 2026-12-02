@@ -158,15 +158,21 @@ def reference():
 
 @app.get("/track")
 def track_page():
-    ranked = [(pid, phase, focus) for pid, phase, focus in fast_track.PRIORITY]
-    ranked.append((fast_track.MOCK, 5, "mock round"))
-    problems = [{"id": pid, "title": BY_ID[pid]["title"], "difficulty": BY_ID[pid]["difficulty"],
-                 "minutes": BY_ID[pid].get("target_minutes", TARGET_MINUTES[BY_ID[pid]["difficulty"]]),
-                 "phase": phase, "focus": focus, "rank": rank} for rank, (pid, phase, focus) in enumerate(ranked)]
-    data = {"problems": problems, "priority": [pid for pid, _, _ in fast_track.PRIORITY],
-            "mock": fast_track.MOCK, "short_mock": fast_track.SHORT_MOCK,
-            "url": url_for("problem_page", problem_id="__ID__")}
-    return render_template("track.html", data=data, reading=fast_track.READING,
+    def minutes(pid):
+        return BY_ID[pid].get("target_minutes", TARGET_MINUTES[BY_ID[pid]["difficulty"]])
+    tracks, used = {}, set()
+    for loop, track in fast_track.TRACKS.items():
+        ranked = list(track["priority"]) + [(track["mock"], 5, "mock round"), (track["short_mock"], 5, "mock round")]
+        info = {}
+        for rank, (pid, phase, focus) in enumerate(ranked):
+            info.setdefault(pid, {"phase": phase, "focus": focus, "rank": rank})
+            used.add(pid)
+        tracks[loop] = {"priority": [pid for pid, _, _ in track["priority"]], "info": info,
+                        "mock": track["mock"], "short_mock": track["short_mock"], "label": fast_track.LOOPS[loop]}
+    problems = {pid: {"title": BY_ID[pid]["title"], "difficulty": BY_ID[pid]["difficulty"], "minutes": minutes(pid)}
+                for pid in sorted(used)}
+    data = {"problems": problems, "tracks": tracks, "url": url_for("problem_page", problem_id="__ID__")}
+    return render_template("track.html", data=data, reading=fast_track.READING, loops=fast_track.LOOPS,
                            days_choices=fast_track.DAYS_CHOICES, minutes_choices=fast_track.MINUTES_CHOICES)
 
 

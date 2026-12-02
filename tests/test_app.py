@@ -304,9 +304,13 @@ def test_python_reference_examples_all_run():
 
 def test_fast_track_page_and_ids(client):
     import fast_track
-    assert set(fast_track.problem_ids()) <= set(BY_ID)
     from drills import SECTIONS
     assert set(fast_track.DRILL_SECTIONS) <= set(SECTIONS)
+    for loop, track in fast_track.TRACKS.items():
+        ids = fast_track.problem_ids(loop)
+        assert set(ids) <= set(BY_ID) and track["short_mock"] in BY_ID
+        assert len(set(ids)) == len(ids), loop
+        assert {phase for _, phase, _ in track["priority"]} == {1, 2, 3, 4}
     page = client.get("/track").get_data(as_text=True)
     assert "Fast track" in page and "track-data" in page and "?track=fast" in page
-    assert len(set(fast_track.problem_ids())) == len(fast_track.problem_ids())
+    assert 'data-loop="practical"' in page and 'data-loop="algorithm"' in page

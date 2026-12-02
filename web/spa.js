@@ -9,6 +9,7 @@
 
   // Page links handled here instead of the server's URLs.
   PracticeProgress.url.problem = function (id) { return "#p-" + id; };
+  PracticeProgress.url.progress = function () { return "#progress"; };
   PracticeProgress.url.drillSection = function (section) { return "#drills-" + slug(section); };
 
   function slug(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }

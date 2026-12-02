@@ -809,6 +809,8 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 .track-day li.solved .status { border: none; background: var(--pass); }
 .track-day li .status { flex: 0 0 auto; }
 .track-note { margin: 6px 0 0; }
+.track-redo-item .status { border-style: dashed; }
+.track-day li.track-redo-item a { color: var(--text-2); font-weight: 400; }
 .track-reading { display: flex; flex-wrap: wrap; gap: 4px; }
 .track-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: var(--radius); font-weight: 500; font-size: 13.5px;
   background: var(--accent); color: var(--accent-text); }

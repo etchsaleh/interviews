@@ -101,7 +101,7 @@ var PracticeProgress = (function () {
 
   // ------------------------------------------------------- backup/restore
   var PREFIXES = ["log:", "srs:", "solved:", "best:", "peeked:", "code:", "unlocked:", "split:", "timer:",
-                  "round:", "interview-mode", "difficulty-filter", "sd-", "fde-"];
+                  "round:", "track-", "interview-mode", "difficulty-filter", "sd-", "fde-"];
   function exportAll() {
     var data = {};
     try {
@@ -121,6 +121,7 @@ var PracticeProgress = (function () {
   // Links between pages; the static build replaces these with in-page routes.
   var url = {
     problem: function (id) { return "/problem/" + id; },
+    progress: function () { return "/progress"; },
     drillSection: function (section) { return "/drills?section=" + encodeURIComponent(section); }
   };
 

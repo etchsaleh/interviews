@@ -1,23 +1,43 @@
-/* Fast track: build a day-by-day plan from the days left and the minutes per day.
+/* Fast track: build a day-by-day plan from the loop type, the days left and the minutes per day.
 
    1. Daily problem budget = minutes − drills − review.
-   2. Take problems in priority order while their total time fits the days (a mock day is
+   2. Leave out problems solved before today (they live in the redo queue) and rounds longer
+      than a whole day. Problems solved today stay on today's card.
+   3. Take problems in priority order while their total time fits the days (a mock day is
       kept at the end when there are 5+ days).
-   3. Order the chosen ones by phase (fundamentals → patterns → interview-length → real-world),
-      then pack them into days without going over the daily budget.
-   4. Days left over become redo-and-mock days. */
+   4. Order the chosen ones by phase (fundamentals → patterns → the loop's main rounds → the
+      other kind), then pack them into days. A round longer than the budget gets a day of its
+      own and borrows the time from drills or review.
+   5. Fill each day's spare time with a short problem that wasn't chosen, or a redo.
+   6. Days left over become redo-and-mock days.
+
+   The days count down from the day you picked them, so the plan always starts today. */
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("track-data").textContent);
-  var BY_ID = {};
-  D.problems.forEach(function (p) { BY_ID[p.id] = p; });
+  var P = window.PracticeProgress;
   var $ = function (id) { return document.getElementById(id); };
 
   function load(key, fallback) { try { return +localStorage.getItem(key) || fallback; } catch (e) { return fallback; } }
+  function loadStr(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; } }
   function save(key, value) { try { localStorage.setItem(key, String(value)); } catch (e) { /* no storage */ } }
   function solved(id) { try { return localStorage.getItem("solved:" + id) === "1"; } catch (e) { return false; } }
 
+  var today = P ? P.today() : Math.floor(Date.now() / 86400000);
+  var loop = loadStr("track-loop", "algorithm");
+  if (!D.tracks[loop]) loop = "algorithm";
   var days = load("track-days", 14), minutes = load("track-minutes", 75);
+  var start = load("track-start", 0);
+  if (!start) { start = today; save("track-start", start); }
+
+  // The day each problem was first solved (from the progress log); solved without a log entry = earlier.
+  var firstSolve = {};
+  (P && P.entries ? P.entries("solve") : []).forEach(function (e) {
+    var d = P.dayOf(e.t);
+    if (!(e.id in firstSolve) || d < firstSolve[e.id]) firstSolve[e.id] = d;
+  });
+  function solvedEarlier(id) { return solved(id) && (firstSolve[id] === undefined || firstSolve[id] < today); }
+  function solvedToday(id) { return solved(id) && firstSolve[id] === today; }
 
   function routine(mins) {
     var drills = mins <= 45 ? 5 : mins <= 75 ? 10 : 15;
@@ -26,42 +46,81 @@
     return { drills: drills, drillMin: drillMin, review: review, budget: mins - drillMin - review };
   }
 
-  function cost(p, budget) { return Math.max(15, Math.min(p.minutes, budget)); }
-
-  function build(nDays, mins) {
+  function build(T, nDays, mins) {
     var r = routine(mins);
+    var item = function (id) { var p = D.problems[id], i = T.info[id]; return { id: id, minutes: p.minutes, phase: i.phase, rank: i.rank }; };
+    var isLong = function (id) { return D.problems[id].minutes > r.budget; };
+    // the time a problem takes out of the plan: a long round takes a whole day
+    var slot = function (id) { return isLong(id) ? r.budget : Math.max(15, D.problems[id].minutes); };
+
     var mockDay = nDays >= 5;
     var workDays = mockDay ? nDays - 1 : nDays;
-    var mockId = mins >= 75 && nDays >= 10 ? D.mock : D.short_mock;
-    var pool = D.priority.filter(function (id) { return !(mockDay && id === mockId); });
-
-    // pick by priority until the time runs out, then pack; drop the lowest priority if packing overflows
-    var capacity = workDays * r.budget, used = 0, chosen = [];
-    pool.forEach(function (id) {
-      var c = cost(BY_ID[id], r.budget);
-      if (used + c <= capacity) { chosen.push(id); used += c; }
+    var mockId = mins >= 75 && nDays >= 10 ? T.mock : T.short_mock;
+    var left = { earlier: 0, tooLong: 0 };
+    var pool = T.priority.filter(function (id) {
+      if (mockDay && id === mockId) return false;
+      if (solvedEarlier(id)) { left.earlier++; return false; }
+      if (D.problems[id].minutes > mins) { left.tooLong++; return false; }
+      return true;
     });
+
+    // today's solved problems are kept (they're today's work); the rest are picked by priority
+    var pinned = pool.filter(solvedToday);
+    var capacity = workDays * r.budget, used = 0, chosen = pinned.slice();
+    pinned.forEach(function (id) { used += slot(id); });
+    pool.forEach(function (id) {
+      if (pinned.indexOf(id) >= 0) return;
+      if (used + slot(id) <= capacity) { chosen.push(id); used += slot(id); }
+    });
+
+    var byPhase = function (a, b) { var x = item(a), y = item(b); return x.phase - y.phase || x.rank - y.rank; };
     var packed;
     while (true) {
-      var ordered = chosen.slice().sort(function (a, b) {
-        return BY_ID[a].phase - BY_ID[b].phase || BY_ID[a].rank - BY_ID[b].rank;
-      });
+      var ordered = pinned.slice().sort(byPhase).concat(
+        chosen.filter(function (id) { return pinned.indexOf(id) < 0; }).sort(byPhase));
       packed = [];
-      var day = [], load_ = 0;
+      var day = null;
       ordered.forEach(function (id) {
-        var c = cost(BY_ID[id], r.budget);
-        if (day.length && load_ + c > r.budget) { packed.push(day); day = []; load_ = 0; }
-        day.push(id);
-        load_ += c;
+        if (isLong(id)) {
+          if (day && day.ids.length) packed.push(day);
+          packed.push({ kind: "problems", ids: [id], load: r.budget, long: true });
+          day = null;
+          return;
+        }
+        if (!day || (day.ids.length && day.load + slot(id) > r.budget)) {
+          if (day) packed.push(day);
+          day = { kind: "problems", ids: [], load: 0 };
+        }
+        day.ids.push(id);
+        day.load += slot(id);
       });
-      if (day.length) packed.push(day);
-      if (packed.length <= workDays || !chosen.length) break;
-      chosen.pop();  // the lowest-priority pick (chosen is in priority order)
+      if (day && day.ids.length) packed.push(day);
+      if (packed.length <= workDays || chosen.length <= pinned.length) break;
+      chosen.pop();  // the lowest-priority pick (chosen is pinned, then priority order)
     }
-    var plan = packed.map(function (ids) { return { kind: "problems", ids: ids }; });
+
+    // spare time: a short problem that didn't make the cut (no later phase than the day's), else a redo
+    var spare = pool.filter(function (id) { return chosen.indexOf(id) < 0 && !isLong(id); });
+    var extra = 0;
+    packed.forEach(function (d) {
+      if (d.long) return;
+      var phase = Math.max.apply(null, d.ids.map(function (id) { return item(id).phase; }));
+      for (var i = 0; i < spare.length && r.budget - d.load >= 15; i++) {
+        var id = spare[i];
+        if (item(id).phase <= phase && d.load + slot(id) <= r.budget) {
+          d.ids.push(id);
+          d.load += slot(id);
+          spare.splice(i--, 1);
+          extra++;
+        }
+      }
+      if (r.budget - d.load >= 15) d.redo = r.budget - d.load;
+    });
+
+    var plan = packed.slice();
     while (plan.length < workDays) plan.push({ kind: "redo", ids: [] });
     if (mockDay) plan.push({ kind: "mock", ids: [mockId] });
-    return { routine: r, plan: plan, count: chosen.length + (mockDay ? 1 : 0) };
+    return { routine: r, plan: plan, count: chosen.length + extra + (mockDay ? 1 : 0), left: left, mockId: mockId };
   }
 
   function el(tag, cls, text) {
@@ -71,17 +130,32 @@
     return e;
   }
 
-  function focusOf(ids) {
+  function focusOf(T, ids) {
     var seen = [];
-    ids.forEach(function (id) { if (seen.indexOf(BY_ID[id].focus) < 0) seen.push(BY_ID[id].focus); });
+    ids.forEach(function (id) { var f = T.info[id].focus; if (seen.indexOf(f) < 0) seen.push(f); });
     var text = seen.join(", ");
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
+  function problemUrl(id) {
+    // the in-browser build routes pages itself (PracticeProgress.url); the server uses real URLs
+    return P && P.url ? P.url.problem(id) : D.url.replace("__ID__", id);
+  }
+
+  function longNote(r, id) {
+    var mins = D.problems[id].minutes, over = mins - r.budget;
+    if (over <= r.review) return "This round runs " + mins + " min: take it from review today.";
+    if (over <= r.review + r.drillMin) return "This round runs " + mins + " min: skip the drills" + (r.review ? " and review" : "") + " today.";
+    return "This round runs " + mins + " min: use the whole session.";
+  }
+
   function render() {
+    document.querySelectorAll("[data-loop]").forEach(function (c) { c.classList.toggle("active", c.dataset.loop === loop); });
     document.querySelectorAll("[data-days]").forEach(function (c) { c.classList.toggle("active", +c.dataset.days === days); });
     document.querySelectorAll("[data-minutes]").forEach(function (c) { c.classList.toggle("active", +c.dataset.minutes === minutes); });
-    var built = build(days, minutes), r = built.routine;
+    var T = D.tracks[loop];
+    var daysLeft = Math.max(1, days - Math.max(0, today - start));
+    var built = build(T, daysLeft, minutes), r = built.routine;
     save("track-drills", r.drills);
 
     var rows = $("track-routine");
@@ -100,53 +174,72 @@
 
     var grid = $("track-days");
     grid.innerHTML = "";
-    var done = 0, total = 0, today = null, interviewFrom = null;
+    var done = 0, total = 0, current = null, interviewFrom = null;
     built.plan.forEach(function (d, i) {
       var card = el("div", "track-day" + (d.kind !== "problems" ? " track-" + d.kind : ""));
       var head = el("div", "track-day-head");
-      head.appendChild(el("span", "track-label", "Day " + (i + 1)));
-      head.appendChild(el("span", "track-focus", d.kind === "mock" ? "Mock round" : d.kind === "redo" ? "Redo and review" : focusOf(d.ids)));
+      head.appendChild(el("span", "track-label", i === 0 ? "Today" : "Day " + (i + 1)));
+      head.appendChild(el("span", "track-focus", d.kind === "mock" ? "Mock round" : d.kind === "redo" ? "Redo and review" : focusOf(T, d.ids)));
       var state = el("span", "track-state muted small");
       head.appendChild(state);
       card.appendChild(head);
       var ul = el("ul"), dayDone = 0;
       d.ids.forEach(function (id) {
-        var p = BY_ID[id], li = el("li");
+        var p = D.problems[id], li = el("li");
         total++;
         if (solved(id)) { li.className = "solved"; dayDone++; done++; }
         li.appendChild(el("span", "status"));
         var a = el("a", "", p.title);
-        // the in-browser build routes pages itself (PracticeProgress.url); the server uses real URLs
-        a.href = window.PracticeProgress && PracticeProgress.url ? PracticeProgress.url.problem(id) : D.url.replace("__ID__", id);
+        a.href = problemUrl(id);
         li.appendChild(a);
         li.appendChild(el("span", "badge " + p.difficulty.toLowerCase(), p.difficulty));
         ul.appendChild(li);
-        if (p.phase >= 3 && interviewFrom === null && days >= 7) interviewFrom = i;
+        if (T.info[id].phase >= 3 && interviewFrom === null && daysLeft >= 7 && d.kind === "problems") interviewFrom = i;
       });
+      if (d.redo) {
+        var li = el("li", "track-redo-item");
+        li.appendChild(el("span", "status"));
+        var a = el("a", "", "Redo one from your redo queue");
+        a.href = P && P.url && P.url.progress ? P.url.progress() : "/progress";
+        li.appendChild(a);
+        li.appendChild(el("span", "muted small nowrap", d.redo + " min"));
+        ul.appendChild(li);
+      }
       card.appendChild(ul);
-      var note = "";
-      if (i === 0) note = "Read §1 and the §24 gotchas first.";
-      if (i === interviewFrom) note = "From today: Interview mode on (add Doc mode for Google-style loops).";
-      if (d.kind === "redo") note = "Redo the top of your redo queue (Progress page) from a blank editor, then a quiz.";
-      if (d.kind === "mock") note = (d.ids[0] === D.mock ? "A 90-minute multi-level round" : "A 45-minute round") +
-        " in Interview mode. Do at least one mock interview with a person this week.";
-      if (note) card.appendChild(el("p", "muted small track-note", note));
+      var notes = [];
+      if (i === 0 && days - daysLeft === 0) notes.push("Read §1 and the §24 gotchas first.");
+      if (i === interviewFrom) notes.push("From here: Interview mode on (add Doc mode for Google-style loops).");
+      if (d.long) notes.push(longNote(r, d.ids[0]));
+      if (d.kind === "redo") notes.push("Redo the top of your redo queue (Progress page) from a blank editor, then a quiz.");
+      if (d.kind === "mock") notes.push((D.problems[d.ids[0]].minutes >= 90 ? "A 90-minute multi-level round" : "A " + D.problems[d.ids[0]].minutes + "-minute round") +
+        " in Interview mode. Do at least one mock interview with a person this week.");
+      notes.forEach(function (n) { card.appendChild(el("p", "muted small track-note", n)); });
       var complete = d.ids.length && dayDone === d.ids.length;
       if (complete) { card.classList.add("complete"); state.textContent = "done"; }
       else if (dayDone) state.textContent = dayDone + " / " + d.ids.length;
-      if (!complete && d.kind === "problems" && !today) { today = card; }
+      if (!complete && d.kind === "problems" && !current) current = { card: card, first: i === 0 };
       grid.appendChild(card);
     });
-    if (today) { today.classList.add("today"); today.querySelector(".track-state").textContent = "today"; }
+    if (current) {
+      current.card.classList.add("today");
+      if (!current.first) current.card.querySelector(".track-state").textContent = "next";
+    }
 
-    $("track-summary").textContent = days + " days × " + minutes + " min: " + built.count + " problems, " +
-      r.drills + " drills a day · " + done + " of " + total + " done";
-    var short = days <= 5;
+    var parts = [T.label + ", " + (daysLeft < days ? daysLeft + " of " + days + " days left" : days + " days") + " × " +
+                 minutes + " min: " + built.count + " problems, " + r.drills + " drills a day · " + done + " of " + total + " done"];
+    if (built.left.earlier) parts.push(built.left.earlier + " solved before today left out (they're in your redo queue)");
+    if (built.left.tooLong) parts.push(built.left.tooLong + " longer than a day's session left out");
+    $("track-summary").textContent = parts.join(" · ");
+    var short = daysLeft <= 5;
     document.querySelectorAll("[data-essential]").forEach(function (a) { a.hidden = short && a.dataset.essential !== "1"; });
   }
 
+  document.querySelectorAll("[data-loop]").forEach(function (c) {
+    c.addEventListener("click", function () { loop = c.dataset.loop; save("track-loop", loop); render(); });
+  });
   document.querySelectorAll("[data-days]").forEach(function (c) {
-    c.addEventListener("click", function () { days = +c.dataset.days; save("track-days", days); render(); });
+    // picking the days restarts the countdown from today
+    c.addEventListener("click", function () { days = +c.dataset.days; start = today; save("track-days", days); save("track-start", start); render(); });
   });
   document.querySelectorAll("[data-minutes]").forEach(function (c) {
     c.addEventListener("click", function () { minutes = +c.dataset.minutes; save("track-minutes", minutes); render(); });

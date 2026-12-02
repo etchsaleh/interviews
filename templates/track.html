@@ -6,7 +6,14 @@
   <p>Tell it how long you have. It picks the highest-yield problems that fit, orders them from fundamentals to
      interview-length rounds, and lays them out day by day. The <a href="{{ url_for('plan') }}">full study plan</a>
      is the long version.</p>
+  <p class="muted small">Algorithm loop: LeetCode-style rounds (Google, Meta, most big tech). Practical loop: build
+     something realistic, like parsing logs or adding levels to a small system (many startups, product and
+     forward-deployed roles). Problems you've already solved are left out, and the days count down on their own.</p>
   <div class="track-controls">
+    <div class="track-control">
+      <span class="muted small">Interview style</span>
+      <div class="segmented">{% for key, label in loops.items() %}<button class="chip" type="button" data-loop="{{ key }}">{{ label }}</button>{% endfor %}</div>
+    </div>
     <div class="track-control">
       <span class="muted small">Days until the interview</span>
       <div class="segmented">{% for d in days_choices %}<button class="chip" type="button" data-days="{{ d }}">{{ d }}</button>{% endfor %}</div>
@@ -45,5 +52,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='progress.js') }}"></script>
 <script src="{{ url_for('static', filename='track.js') }}"></script>
 {% endblock %}
