@@ -435,8 +435,8 @@ pre.test-code { margin: 4px 0; padding: 10px 14px; font-size: 12.25px; white-spa
 .guide .toc > ul > li > a { color: var(--text-2); font-weight: 500; }
 .guide .toc ul ul a { font-size: 12.5px; }
 @media (min-width: 1180px) {
-  .page:has(> .guide > .toc) { max-width: 1180px; }
-  .guide:has(> .toc) { max-width: none; display: grid; grid-template-columns: 250px minmax(0, 780px); column-gap: 56px; }
+  .page:has(> .guide > .toc) { max-width: 1240px; }
+  .guide:has(> .toc) { max-width: none; display: grid; grid-template-columns: 240px minmax(0, 860px); column-gap: 48px; }
   .guide:has(> .toc) > * { grid-column: 2; }
   .guide > .toc {
     grid-column: 1; grid-row: 1 / span 400; align-self: start; position: sticky; top: calc(var(--header-h) + 24px);
@@ -761,7 +761,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
   margin: 14px 0 20px; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden;
   background: var(--surface); font-size: 13.5px; box-shadow: var(--shadow-xs);
 }
-.ex-head, .ex-row { display: grid; grid-template-columns: minmax(120px, 0.75fr) minmax(0, 1.55fr) minmax(0, 1fr); }
+.ex-head, .ex-row { display: grid; grid-template-columns: minmax(110px, 0.62fr) minmax(0, 1.85fr) minmax(0, 0.9fr); }
 .ex-head { background: var(--surface-2); border-bottom: 1px solid var(--border); }
 .ex-head span { padding: 7px 14px; font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
 .ex-row { border-bottom: 1px solid var(--hairline); }
@@ -771,6 +771,7 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
 .ex-what { color: var(--text-2); font-size: 13px; line-height: 1.45; }
 .ex-what code { font-size: 0.9em; }
 .ex-table pre { margin: 0; padding: 0; background: none; border: none; font-size: 12.75px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.ex-code pre { white-space: pre; word-break: normal; overflow-x: auto; }  /* code never wraps: scroll instead */
 .ex-code { border-left: 1px solid var(--hairline); border-right: 1px solid var(--hairline); }
 .ex-result { background: color-mix(in srgb, var(--pass) 5%, transparent); }
 .ex-result pre { color: var(--text); }

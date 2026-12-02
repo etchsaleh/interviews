@@ -8,43 +8,57 @@ the expression that shows their result.
 """
 import doctest
 import html
+import io
 import re
+import tokenize
 
 FENCE = re.compile(r"^```python\n(.*?)^```\s*$", re.S | re.M)
-COMMENT = re.compile(r"\s{2,}#\s?(.*)$")
 INLINE_CODE = re.compile(r"`([^`]+)`")
 MAX_ROW_LINES = 7
 _parser = doctest.DocTestParser()
 
 
 def _split_comment(source):
-    """(code without trailing comments, the comments joined)."""
-    code, notes = [], []
-    for line in source.rstrip("\n").splitlines():
-        m = COMMENT.search(line)
-        if m and line.count('"') % 2 == 0 and line.count("'") % 2 == 0:
-            notes.append(m.group(1).strip())
-            line = line[:m.start()]
-        code.append(line.rstrip())
-    return "\n".join(code), "; ".join(n for n in notes if n)
+    """(code, label): the comment on the example's first line is its label; comments further
+    down (inside a function body, say) explain the code and stay in it. The tokenizer finds the
+    comment, so '#' or apostrophes inside strings are left alone."""
+    lines = source.rstrip("\n").splitlines()
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(source).readline):
+            if tok.type == tokenize.COMMENT and tok.start[0] == 1:
+                lines[0] = lines[0][:tok.start[1]].rstrip()
+                return "\n".join(lines), tok.string.lstrip("#").strip()
+            if tok.start[0] > 1:
+                break
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        pass
+    return "\n".join(lines), ""
+
+
+def _is_import(code):
+    return all(re.match(r"(from\s+\S+\s+)?import\s", line) for line in code)
 
 
 def _rows(examples):
-    rows, code, notes = [], [], []
+    rows, code, pending = [], [], []
     for ex in examples:
         text, note = _split_comment(ex.source)
+        too_long = len(code) + text.count("\n") + 1 > MAX_ROW_LINES
+        # a new idea starts when the pending setup is long or this line has its own label,
+        # but a lone import stays with the code that uses it
+        if code and not _is_import(code) and (too_long or (note and pending)):
+            rows.append(("\n".join(code), "", "; ".join(pending)))
+            code, pending = [], []
         if note:
-            notes.append(note)
-        # a new idea starts when the pending setup is already long, or this line has its own label
-        if code and (len(code) + text.count("\n") + 1 > MAX_ROW_LINES or (note and notes[:-1])):
-            rows.append(("\n".join(code), "", "; ".join(notes[:-1])))
-            code, notes = [], [note]
+            if code and _is_import(code):
+                pending = []  # the code's own label describes the row better than its import's
+            pending.append(note)
         code.append(text)
         if ex.want:
-            rows.append(("\n".join(code), ex.want.rstrip("\n"), "; ".join(notes)))
-            code, notes = [], []
+            rows.append(("\n".join(code), ex.want.rstrip("\n"), "; ".join(pending)))
+            code, pending = [], []
     if code:
-        rows.append(("\n".join(code), "", "; ".join(notes)))
+        rows.append(("\n".join(code), "", "; ".join(pending)))
     return rows
 
 

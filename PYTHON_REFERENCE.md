@@ -58,27 +58,27 @@ a `set` once, then check membership in O(1).
 No imports needed. These replace a lot of hand-written loops.
 
 ```python
->>> nums = [4, 1, 7, 3]
+>>> nums = [4, 1, 7, 3]               # size, total, smallest, largest
 >>> len(nums), sum(nums), min(nums), max(nums)
 (4, 15, 1, 7)
 >>> sorted(nums)                      # new list; the original is unchanged
 [1, 3, 4, 7]
->>> sorted(nums, reverse=True)
+>>> sorted(nums, reverse=True)        # sort descending
 [7, 4, 3, 1]
 >>> list(reversed(nums))              # reversed() returns an iterator
 [3, 7, 1, 4]
->>> any(n > 5 for n in nums), all(n > 0 for n in nums)
+>>> any(n > 5 for n in nums), all(n > 0 for n in nums)  # any / all over a condition
 (True, True)
 ```
 
 **`enumerate` and `zip`**: use them instead of index variables.
 
 ```python
->>> for i, name in enumerate(["ada", "bob"], start=1):
+>>> for i, name in enumerate(["ada", "bob"], start=1):  # loop with a counter from 1
 ...     print(i, name)
 1 ada
 2 bob
->>> list(zip(["a", "b", "c"], [1, 2, 3]))
+>>> list(zip(["a", "b", "c"], [1, 2, 3]))  # pair up two lists
 [('a', 1), ('b', 2), ('c', 3)]
 >>> dict(zip(["a", "b"], [1, 2]))       # build a dict from two lists
 {'a': 1, 'b': 2}
@@ -92,12 +92,12 @@ silently dropping data.
 **`min` / `max` / `sorted` with `key`**: the key function says what to compare.
 
 ```python
->>> people = [{"name": "Ada", "age": 36}, {"name": "Bob", "age": 25}]
+>>> people = [{"name": "Ada", "age": 36}, {"name": "Bob", "age": 25}]  # smallest by a key
 >>> min(people, key=lambda p: p["age"])["name"]
 'Bob'
 >>> max([], default=0)                  # without default, max([]) raises ValueError
 0
->>> sorted(["banana", "Apple", "cherry"], key=str.lower)
+>>> sorted(["banana", "Apple", "cherry"], key=str.lower)               # case-insensitive sort
 ['Apple', 'banana', 'cherry']
 ```
 
@@ -108,11 +108,11 @@ silently dropping data.
 (3, 2)
 >>> pow(2, 10), pow(2, 10, 1000)        # optional third argument: modulo
 (1024, 24)
->>> abs(-3.5), round(3.14159, 2)
+>>> abs(-3.5), round(3.14159, 2)        # absolute value, round to 2 places
 (3.5, 3.14)
->>> round(2.5), round(3.5)              # "banker's rounding": halves go to the even number!
+>>> round(2.5), round(3.5)              # "round half to even": halves go to the even number!
 (2, 4)
->>> int("42"), float("1.5"), int(3.99), int("ff", 16)
+>>> int("42"), float("1.5"), int(3.99), int("ff", 16)  # convert strings and floats to numbers
 (42, 1.5, 3, 255)
 ```
 
@@ -121,25 +121,25 @@ silently dropping data.
 ```python
 >>> isinstance(3, int), isinstance(True, int)   # bool is a subclass of int!
 (True, True)
->>> isinstance(3.0, (int, float))
+>>> isinstance(3.0, (int, float))               # type check against several types
 True
->>> bool(""), bool([]), bool(0), bool(None), bool("0")
+>>> bool(""), bool([]), bool(0), bool(None), bool("0")  # truthiness: empty and zero are false
 (False, False, False, False, True)
->>> str(42), repr("hi")
+>>> str(42), repr("hi")                         # to string vs. debug repr
 ('42', "'hi'")
 ```
 
 **`print`**
 
 ```python
->>> print("a", "b", sep=", ", end="!\n")
+>>> print("a", "b", sep=", ", end="!\n")  # custom separator and line ending
 a, b!
 ```
 
 **`iter` / `next`**: pull one item at a time; `next(it, default)` avoids `StopIteration`.
 
 ```python
->>> it = iter([10, 20])
+>>> it = iter([10, 20])                             # step an iterator by hand
 >>> next(it), next(it), next(it, "done")
 (10, 20, 'done')
 >>> next((n for n in [3, 8, 11] if n > 5), None)    # first match, or None
@@ -158,7 +158,7 @@ string of length 1. Every method returns a *new* string.
 `s[start:stop:step]`: `start` is included, `stop` is not, and negative numbers count from the end.
 
 ```python
->>> s = "permit-2026"
+>>> s = "permit-2026"                # index and slice a string
 >>> s[0], s[-1], s[:6], s[7:], s[-4:]
 ('p', '6', 'permit', '2026', '2026')
 >>> s[::-1]                          # reversed
@@ -176,11 +176,11 @@ string of length 1. Every method returns a *new* string.
 ['many', 'spaces', 'here']
 >>> "key=value=more".split("=", 1)  # maxsplit
 ['key', 'value=more']
->>> "2026-03-01T10:00".rsplit(":", 1)
+>>> "2026-03-01T10:00".rsplit(":", 1)   # split once from the right
 ['2026-03-01T10', '00']
 >>> "user@example.com".partition("@")   # always 3 parts, never raises
 ('user', '@', 'example.com')
->>> "line1\nline2\r\nline3".splitlines()
+>>> "line1\nline2\r\nline3".splitlines()  # split on any line ending
 ['line1', 'line2', 'line3']
 >>> ", ".join(["a", "b", "c"])          # join is a method on the separator
 'a, b, c'
@@ -194,15 +194,15 @@ repeated `+=` in a loop can be quadratic.
 ### Cleaning
 
 ```python
->>> "  hello\n".strip(), "xxhixx".strip("x"), "  hi".lstrip()
+>>> "  hello\n".strip(), "xxhixx".strip("x"), "  hi".lstrip()  # trim whitespace or chosen characters
 ('hello', 'hi', 'hi')
->>> "INV-1001".removeprefix("INV-"), "report.csv".removesuffix(".csv")
+>>> "INV-1001".removeprefix("INV-"), "report.csv".removesuffix(".csv")  # drop a known prefix or suffix
 ('1001', 'report')
->>> "Hello World".lower(), "hello".upper(), "hello world".title()
+>>> "Hello World".lower(), "hello".upper(), "hello world".title()  # change case
 ('hello world', 'HELLO', 'Hello World')
 >>> "Straße".casefold() == "STRASSE".casefold()    # casefold: for case-insensitive comparison
 True
->>> "a-b-c".replace("-", "/"), "a-b-c".replace("-", "", 1)
+>>> "a-b-c".replace("-", "/"), "a-b-c".replace("-", "", 1)     # replace all, or only the first
 ('a/b/c', 'ab-c')
 ```
 
@@ -214,9 +214,9 @@ True
 (True, True, True)
 >>> s.find("was"), s.find("nope")      # find returns -1 when missing
 (11, -1)
->>> s.count("e")
+>>> s.count("e")                                                    # count occurrences
 3
->>> "123".isdigit(), "abc".isalpha(), "a1".isalnum(), "  ".isspace()
+>>> "123".isdigit(), "abc".isalpha(), "a1".isalnum(), "  ".isspace()  # character class checks
 (True, True, True, True)
 ```
 
@@ -228,18 +228,18 @@ True
 >>> name, amount, ratio = "Ada", 1234567.891, 0.4567
 >>> f"{name} owes ${amount:,.2f}"            # thousands separator, 2 decimals
 'Ada owes $1,234,567.89'
->>> f"{ratio:.1%}", f"{42:05d}", f"{7:>4}|", f"{'x':<3}|"
+>>> f"{ratio:.1%}", f"{42:05d}", f"{7:>4}|", f"{'x':<3}|"  # percent, zero-pad, align
 ('45.7%', '00042', '   7|', 'x  |')
 >>> f"{name=}"                               # debugging shorthand
 "name='Ada'"
->>> "7".zfill(3), "ab".center(6, "*")
+>>> "7".zfill(3), "ab".center(6, "*")        # pad with zeros or a fill char
 ('007', '**ab**')
 ```
 
 ### Characters, bytes and encodings
 
 ```python
->>> ord("a"), chr(98)
+>>> ord("a"), chr(98)                        # char to code point and back
 (97, 'b')
 >>> ord("c") - ord("a")                      # letter index 0-25, like ch - 'a' in Java
 2
@@ -275,14 +275,14 @@ append and iterate.
 >>> items.remove(2)             # remove the first matching VALUE (ValueError if missing)
 >>> items
 [3, 1, 4, 5]
->>> items.index(4), items.count(4)
+>>> items.index(4), items.count(4)  # position and count of a value
 (2, 1)
 >>> items.sort()                # in place, returns None
 >>> items
 [1, 3, 4, 5]
->>> items.reverse(); items
+>>> items.reverse(); items      # reverse in place
 [5, 4, 3, 1]
->>> del items[0]; items
+>>> del items[0]; items         # delete by index
 [4, 3, 1]
 >>> items[1:3] = [9, 9, 9]; items     # slice assignment can change the length
 [4, 9, 9, 9]
@@ -309,9 +309,9 @@ linear scan. `items.sort()` returns `None`, so `items = items.sort()` wipes your
 ### Building lists: comprehensions
 
 ```python
->>> [n * n for n in range(5)]
+>>> [n * n for n in range(5)]      # list comprehension: squares
 [0, 1, 4, 9, 16]
->>> [n for n in range(10) if n % 3 == 0]
+>>> [n for n in range(10) if n % 3 == 0]  # comprehension with a filter
 [0, 3, 6, 9]
 >>> ["even" if n % 2 == 0 else "odd" for n in range(3)]   # if/else goes BEFORE the for
 ['even', 'odd', 'even']
@@ -331,7 +331,7 @@ flips the order; negate a numeric key to reverse just that part. For a real comp
 it with `functools.cmp_to_key` (section 12).
 
 ```python
->>> sorted(["kiwi", "fig", "banana"], key=len)
+>>> sorted(["kiwi", "fig", "banana"], key=len)           # sort by length
 ['fig', 'kiwi', 'banana']
 >>> rows = [("ada", "ops", 90), ("bob", "eng", 75), ("cy", "eng", 90)]
 >>> sorted(rows, key=lambda r: r[2])                     # by score
@@ -367,7 +367,7 @@ are), so they can be dict keys and set members, unlike lists.
 >>> first, *rest = [1, 2, 3, 4]          # star unpacking
 >>> first, rest
 (1, [2, 3, 4])
->>> *start, last = "a b c".split()
+>>> *start, last = "a b c".split()       # star unpacking: grab the last item
 >>> last
 'c'
 >>> a, b = 1, 2
@@ -379,7 +379,7 @@ are), so they can be dict keys and set members, unlike lists.
 True
 >>> (1,)                                 # one-element tuple needs the comma
 (1,)
->>> def min_max(values):
+>>> def min_max(values):  # return several values as a tuple
 ...     return min(values), max(values)  # returning several values = returning a tuple
 >>> lo, hi = min_max([4, 9, 1])
 >>> lo, hi
@@ -389,7 +389,7 @@ True
 Tuples compare element by element, which is why `(priority, name)` tuples sort and heap so nicely:
 
 ```python
->>> (1, "b") < (1, "c") < (2, "a")
+>>> (1, "b") < (1, "c") < (2, "a")  # tuples compare element by element
 True
 ```
 
@@ -406,9 +406,9 @@ Keys must be hashable: strings, numbers, tuples, frozensets. Not lists or dicts.
 ### Creating
 
 ```python
->>> {"a": 1, "b": 2} == dict(a=1, b=2) == dict([("a", 1), ("b", 2)])
+>>> {"a": 1, "b": 2} == dict(a=1, b=2) == dict([("a", 1), ("b", 2)])  # three ways to build a dict
 True
->>> dict.fromkeys(["x", "y"], 0)
+>>> dict.fromkeys(["x", "y"], 0)                                      # dict with every key set to one value
 {'x': 0, 'y': 0}
 >>> {n: n * n for n in range(4)}                 # dict comprehension
 {0: 0, 1: 1, 2: 4, 3: 9}
@@ -417,7 +417,7 @@ True
 ### Reading safely
 
 ```python
->>> user = {"name": "Ada", "team": "ops"}
+>>> user = {"name": "Ada", "team": "ops"}  # read by key (KeyError if missing)
 >>> user["name"]
 'Ada'
 >>> user.get("email")                  # None instead of KeyError
@@ -425,7 +425,7 @@ True
 'n/a'
 >>> "team" in user                     # `in` checks KEYS
 True
->>> list(user.keys()), list(user.values()), list(user.items())
+>>> list(user.keys()), list(user.values()), list(user.items())  # keys, values and pairs
 (['name', 'team'], ['Ada', 'ops'], [('name', 'Ada'), ('team', 'ops')])
 ```
 
@@ -442,14 +442,14 @@ True
 (26, None)
 >>> {"a": 1, "b": 2} | {"b": 3, "c": 4}  # merge into a NEW dict; right side wins
 {'a': 1, 'b': 3, 'c': 4}
->>> del d["c"]; d
+>>> del d["c"]; d                       # delete a key
 {'a': 10, 'b': 2}
 ```
 
 ### Iterating
 
 ```python
->>> scores = {"ada": 90, "bob": 75, "cy": 82}
+>>> scores = {"ada": 90, "bob": 75, "cy": 82}          # loop over key-value pairs
 >>> for name, score in scores.items():
 ...     print(f"{name}: {score}")
 ada: 90
@@ -471,7 +471,7 @@ cy: 82
 ### Common real-world patterns
 
 ```python
->>> orders = [("ada", 30), ("bob", 5), ("ada", 12)]
+>>> orders = [("ada", 30), ("bob", 5), ("ada", 12)]  # everyday dict patterns
 >>> totals = {}
 >>> for name, amount in orders:
 ...     totals[name] = totals.get(name, 0) + amount       # accumulate
@@ -514,7 +514,7 @@ True
 Real-world example: which expected records are missing from an export?
 
 ```python
->>> expected_ids = {"P-1", "P-2", "P-3"}
+>>> expected_ids = {"P-1", "P-2", "P-3"}  # set difference: missing and extra
 >>> received_ids = {"P-2", "P-3", "P-9"}
 >>> sorted(expected_ids - received_ids), sorted(received_ids - expected_ids)
 (['P-1'], ['P-9'])
@@ -536,7 +536,7 @@ A dict subclass whose missing keys count as 0. Use it for frequencies, tallies, 
 comparing multisets.
 
 ```python
->>> from collections import Counter
+>>> from collections import Counter          # count items with `Counter`
 >>> c = Counter(["solar", "pool", "solar", "fence", "solar"])
 >>> c
 Counter({'solar': 3, 'pool': 1, 'fence': 1})
@@ -552,7 +552,7 @@ Counter({'solar': 3, 'pool': 1, 'fence': 1})
 True
 >>> Counter(a=3, b=1) - Counter(a=1, b=5)    # subtraction drops counts <= 0
 Counter({'a': 2})
->>> Counter(word.lower() for word in "The cat the hat".split())["the"]
+>>> Counter(word.lower() for word in "The cat the hat".split())["the"]  # case-insensitive word count
 2
 ```
 
@@ -561,7 +561,7 @@ Counter({'a': 2})
 Calls a factory to create a value the first time a key is used.
 
 ```python
->>> from collections import defaultdict
+>>> from collections import defaultdict      # group values by key
 >>> by_status = defaultdict(list)
 >>> for permit_id, status in [("P1", "open"), ("P2", "closed"), ("P3", "open")]:
 ...     by_status[status].append(permit_id)
@@ -586,7 +586,7 @@ A double-ended queue with O(1) append and pop at **both** ends. Use it for BFS, 
 queues, undo history, and "last N items".
 
 ```python
->>> from collections import deque
+>>> from collections import deque            # add at both ends
 >>> q = deque(["a", "b"])
 >>> q.append("c"); q.appendleft("z")
 >>> q
@@ -631,7 +631,7 @@ Plain dicts already keep insertion order. `OrderedDict` adds `move_to_end` and
 ('s-1', 21.5)
 >>> r._replace(value=22.0)                   # immutable: returns a modified copy
 Reading(sensor='s-1', value=22.0)
->>> r._asdict()
+>>> r._asdict()                              # convert to a dict
 {'sensor': 's-1', 'value': 21.5}
 ```
 
@@ -642,7 +642,7 @@ For records you'll add methods or defaults to, prefer `@dataclass` (section 13).
 Looks keys up in several dicts in order, e.g. CLI flags, then environment, then defaults.
 
 ```python
->>> from collections import ChainMap
+>>> from collections import ChainMap  # layered lookup: overrides then defaults
 >>> defaults = {"region": "eu", "retries": 3}
 >>> overrides = {"retries": 5}
 >>> settings = ChainMap(overrides, defaults)
@@ -671,7 +671,7 @@ due next?"), Dijkstra, and "top k" over large data.
 >>> heapq.heapify(nums)                          # turn a list into a heap in place: O(n)
 >>> heapq.nlargest(2, [5, 1, 8, 3]), heapq.nsmallest(2, [5, 1, 8, 3])
 ([8, 5], [1, 3])
->>> heapq.nlargest(1, [{"n": "a", "v": 2}, {"n": "b", "v": 9}], key=lambda d: d["v"])
+>>> heapq.nlargest(1, [{"n": "a", "v": 2}, {"n": "b", "v": 9}], key=lambda d: d["v"])  # top item by a key
 [{'n': 'b', 'v': 9}]
 ```
 
@@ -693,7 +693,7 @@ Binary search over a list that's already sorted: O(log n).
 >>> fees = ["free", "small", "medium", "large"]
 >>> fees[bisect.bisect_right(limits, 4999) - 1]   # which band does 4,999 fall in?
 'small'
->>> sorted_ts = [10, 20, 20, 30]
+>>> sorted_ts = [10, 20, 20, 30]              # find the insert range of a value
 >>> bisect.bisect_left(sorted_ts, 20), bisect.bisect_right(sorted_ts, 20)
 (1, 3)
 >>> bisect.bisect_right(sorted_ts, 25) - bisect.bisect_left(sorted_ts, 15)   # how many in [15, 25]
@@ -723,11 +723,11 @@ Binary search over a list that's already sorted: O(log n).
 [(1, 4), (4, 9)]
 >>> list(itertools.product("ab", [1, 2]))               # nested loops
 [('a', 1), ('a', 2), ('b', 1), ('b', 2)]
->>> list(itertools.combinations("abc", 2))
+>>> list(itertools.combinations("abc", 2))              # all pairs, order ignored
 [('a', 'b'), ('a', 'c'), ('b', 'c')]
->>> len(list(itertools.permutations("abc")))
+>>> len(list(itertools.permutations("abc")))            # count orderings
 6
->>> list(itertools.zip_longest([1, 2, 3], "ab", fillvalue="-"))
+>>> list(itertools.zip_longest([1, 2, 3], "ab", fillvalue="-"))  # zip, padding the shorter one
 [(1, 'a'), (2, 'b'), (3, '-')]
 ```
 
@@ -736,7 +736,7 @@ Binary search over a list that's already sorted: O(log n).
 It only groups items that are next to each other, so **sort by the same key first**.
 
 ```python
->>> rows = [("ops", "ada"), ("eng", "bob"), ("ops", "cy")]
+>>> rows = [("ops", "ada"), ("eng", "bob"), ("ops", "cy")]  # group sorted rows by a field
 >>> rows.sort(key=lambda r: r[0])
 >>> for team, members in itertools.groupby(rows, key=lambda r: r[0]):
 ...     print(team, [name for _, name in members])
@@ -776,11 +776,11 @@ For grouping unsorted data, `defaultdict(list)` is usually simpler. `itertools.b
 `lru_cache(maxsize=…)` for long-running processes.
 
 ```python
->>> from operator import itemgetter, attrgetter
+>>> from operator import itemgetter, attrgetter  # sort dicts by a field
 >>> rows = [{"name": "b", "age": 3}, {"name": "a", "age": 9}]
 >>> [r["name"] for r in sorted(rows, key=itemgetter("name"))]
 ['a', 'b']
->>> itemgetter(0, 2)(["x", "y", "z"])
+>>> itemgetter(0, 2)(["x", "y", "z"])            # pick several items at once
 ('x', 'z')
 ```
 
@@ -790,8 +790,8 @@ than the equivalent lambda.
 ### Decorators in one example
 
 ```python
->>> import functools, time
->>> def timed(fn):
+>>> import functools, time  # imports for the decorator
+>>> def timed(fn):          # decorator that times a function
 ...     @functools.wraps(fn)                 # keeps fn's name and docstring
 ...     def wrapper(*args, **kwargs):
 ...         start = time.perf_counter()
@@ -817,7 +817,7 @@ Generates `__init__`, `__repr__` and `__eq__` from the field list. This is the P
 to Java POJOs and records.
 
 ```python
->>> from dataclasses import dataclass, field, asdict, replace
+>>> from dataclasses import dataclass, field, asdict, replace  # dataclass imports
 >>> @dataclass
 ... class Permit:
 ...     permit_id: str
@@ -830,7 +830,7 @@ to Java POJOs and records.
 >>> p = Permit("P-17", "Layla")
 >>> p
 Permit(permit_id='P-17', applicant='Layla', status='submitted', tags=[])
->>> p.approve(); p.status
+>>> p.approve(); p.status                                 # call a method that mutates state
 'approved'
 >>> p == Permit("P-17", "Layla", "approved")              # field-by-field equality
 True
@@ -851,13 +851,13 @@ Use `__post_init__(self)` for validation after the generated `__init__` runs.
 ### `enum`: a fixed set of named values
 
 ```python
->>> from enum import Enum
+>>> from enum import Enum  # define and look up enum members
 >>> class Status(Enum):
 ...     SUBMITTED = "submitted"
 ...     APPROVED = "approved"
 >>> Status.APPROVED.value, Status("submitted"), Status["APPROVED"]
 ('approved', <Status.SUBMITTED: 'submitted'>, <Status.APPROVED: 'approved'>)
->>> [s.name for s in Status]
+>>> [s.name for s in Status]  # iterate enum members
 ['SUBMITTED', 'APPROVED']
 ```
 
@@ -899,13 +899,13 @@ so they're closed even if an error happens (Java's try-with-resources).
 >>> report = data_dir / "report.txt"
 >>> report.write_text("line 1\nline 2\n", encoding="utf-8")
 14
->>> report.read_text(encoding="utf-8").splitlines()
+>>> report.read_text(encoding="utf-8").splitlines()  # read a file as lines
 ['line 1', 'line 2']
->>> report.name, report.stem, report.suffix, report.parent.name
+>>> report.name, report.stem, report.suffix, report.parent.name  # parts of a path
 ('report.txt', 'report', '.txt', '2026')
->>> report.exists(), report.is_file(), data_dir.is_dir()
+>>> report.exists(), report.is_file(), data_dir.is_dir()  # check what exists
 (True, True, True)
->>> report.stat().st_size
+>>> report.stat().st_size                           # file size in bytes
 14
 >>> [p.name for p in root.rglob("*.txt")]           # recursive search; glob() is one level
 ['report.txt']
@@ -965,13 +965,13 @@ The `newline=""` is required by the csv module.
 >>> payload = json.loads('{"id": 7, "tags": ["a", "b"], "active": true, "manager": null}')
 >>> payload["active"], payload["manager"]       # true -> True, null -> None
 (True, None)
->>> json.dumps({"b": 1, "a": [1, 2]}, sort_keys=True)
+>>> json.dumps({"b": 1, "a": [1, 2]}, sort_keys=True)  # stable output: sort the keys
 '{"a": [1, 2], "b": 1}'
->>> print(json.dumps({"id": 7}, indent=2))
+>>> print(json.dumps({"id": 7}, indent=2))           # pretty-print JSON
 {
   "id": 7
 }
->>> json.dumps({"when": Path("x")}, default=str)     # default= handles types json doesn't know
+>>> json.dumps({"when": Path("x")}, default=str)     # default= handles types json cannot encode
 '{"when": "x"}'
 >>> json.loads(json.dumps({"point": (1, 2)}))        # tuples come back as lists
 {'point': [1, 2]}
@@ -1002,9 +1002,9 @@ datetime.datetime(2026, 3, 1, 10, 0, tzinfo=datetime.timezone(datetime.timedelta
 >>> utc = datetime(2026, 3, 1, 6, 0, tzinfo=timezone.utc)
 >>> int(utc.timestamp())                                            # to Unix epoch seconds
 1772344800
->>> datetime.fromtimestamp(1772344800, tz=timezone.utc)
+>>> datetime.fromtimestamp(1772344800, tz=timezone.utc)             # from Unix epoch seconds
 datetime.datetime(2026, 3, 1, 6, 0, tzinfo=datetime.timezone.utc)
->>> (timedelta(hours=1, minutes=30)).total_seconds()
+>>> (timedelta(hours=1, minutes=30)).total_seconds()                # duration in seconds
 5400.0
 ```
 
@@ -1016,7 +1016,7 @@ datetimes raises `TypeError`. Store and compare in UTC; convert for display with
 `zoneinfo.ZoneInfo("Asia/Dubai")`:
 
 ```python
->>> from zoneinfo import ZoneInfo
+>>> from zoneinfo import ZoneInfo  # convert to a local time zone
 >>> utc.astimezone(ZoneInfo("Asia/Dubai")).strftime("%H:%M %Z")
 '10:00 +04'
 ```
@@ -1040,18 +1040,18 @@ as **raw strings** (`r"..."`) so backslashes aren't eaten.
 True
 >>> re.fullmatch(r"P-\d+", "P-1043"), re.fullmatch(r"P-\d+", "P-1043x")   # whole string
 (<re.Match object; span=(0, 6), match='P-1043'>, None)
->>> re.findall(r"P-\d+", "P-1, P-22 and P-333")
+>>> re.findall(r"P-\d+", "P-1, P-22 and P-333")  # find every match
 ['P-1', 'P-22', 'P-333']
 >>> pattern = re.compile(r"(?P<date>\S+) (?P<time>\S+) (?P<level>[A-Z]+) \[(?P<area>\w+)\]")
 >>> pattern.match(line).groupdict()             # named groups -> a dict
 {'date': '2026-03-01', 'time': '10:00:05', 'level': 'ERROR', 'area': 'permits'}
 >>> re.sub(r"\d", "#", "card 4111-1111")         # replace
 'card ####-####'
->>> re.sub(r"\s+", " ", "  too    many   spaces ").strip()
+>>> re.sub(r"\s+", " ", "  too    many   spaces ").strip()  # collapse runs of whitespace
 'too many spaces'
->>> re.split(r"[;,]\s*", "a, b;c")
+>>> re.split(r"[;,]\s*", "a, b;c")               # split on several delimiters
 ['a', 'b', 'c']
->>> re.findall(r"error", "Error ERROR error", flags=re.IGNORECASE)
+>>> re.findall(r"error", "Error ERROR error", flags=re.IGNORECASE)  # case-insensitive match
 ['Error', 'ERROR', 'error']
 ```
 
@@ -1065,14 +1065,14 @@ them: they're clearer.
 ## 18. Numbers: `math`, `statistics`, `decimal`, `random`
 
 ```python
->>> import math, statistics
+>>> import math, statistics                           # ceil, floor, integer sqrt, gcd, product
 >>> math.ceil(4.1), math.floor(4.9), math.isqrt(17), math.gcd(12, 18), math.prod([2, 3, 4])
 (5, 4, 4, 6, 24)
 >>> 0.1 + 0.2 == 0.3, math.isclose(0.1 + 0.2, 0.3)    # never compare floats with ==
 (False, True)
 >>> math.inf > 10**100, -math.inf < -10**100           # sentinels for min/max searches
 (True, True)
->>> data = [12, 15, 15, 18, 40]
+>>> data = [12, 15, 15, 18, 40]                       # mean, median, mode
 >>> statistics.mean(data), statistics.median(data), statistics.mode(data)
 (20, 15, 15)
 >>> round(statistics.pstdev(data), 2)                 # population standard deviation
@@ -1084,7 +1084,7 @@ them: they're clearer.
 ### Money: use `Decimal`, not `float`
 
 ```python
->>> from decimal import Decimal, ROUND_HALF_UP
+>>> from decimal import Decimal, ROUND_HALF_UP         # float error the `Decimal` way avoids
 >>> 0.1 + 0.1 + 0.1
 0.30000000000000004
 >>> Decimal("0.1") + Decimal("0.1") + Decimal("0.1")   # construct from STRINGS
@@ -1111,7 +1111,7 @@ Also `rng.random()` (0–1 float), `rng.shuffle(lst)` (in place), and
 ## 19. Errors and context managers
 
 ```python
->>> def parse_amount(text):
+>>> def parse_amount(text):  # try / except / else / finally
 ...     try:
 ...         value = float(text)
 ...     except ValueError:
@@ -1122,7 +1122,7 @@ Also `rng.random()` (0–1 float), `rng.shuffle(lst)` (in place), and
 ...         pass                            # always runs (cleanup)
 >>> parse_amount("12.5")
 12.5
->>> try:
+>>> try:                                    # catch it and read the message
 ...     parse_amount("twelve")
 ... except ValueError as exc:
 ...     print(exc)
@@ -1157,7 +1157,7 @@ Catch the narrowest one you can. A bare `except:` also catches Ctrl-C.
 ### Context managers (`with`)
 
 ```python
->>> from contextlib import contextmanager, suppress
+>>> from contextlib import contextmanager, suppress  # context manager imports
 >>> @contextmanager
 ... def step(name):
 ...     print("start", name)
@@ -1182,7 +1182,7 @@ A **generator** produces values lazily, one at a time, so you can process data f
 than memory and build pipelines.
 
 ```python
->>> def read_records(lines):
+>>> def read_records(lines):  # a generator function: `yield`
 ...     for line in lines:
 ...         if line.strip() and not line.startswith("#"):
 ...             yield line.strip().split(",")        # pauses here until the next value is asked for
@@ -1228,17 +1228,17 @@ Set comprehensions work the same way: `{w.lower() for w in words}`.
 | CPU-heavy pure Python (parsing, number crunching) | `ProcessPoolExecutor` | separate processes sidestep the GIL |
 
 ```python
->>> from concurrent.futures import ThreadPoolExecutor, as_completed
+>>> from concurrent.futures import ThreadPoolExecutor, as_completed  # threads for I/O-bound work
 >>> def fetch(n):
 ...     return n * 10                        # imagine an HTTP call here
->>> with ThreadPoolExecutor(max_workers=4) as pool:
+>>> with ThreadPoolExecutor(max_workers=4) as pool:  # `pool.map`: results in input order
 ...     list(pool.map(fetch, [1, 2, 3]))      # results in INPUT order
 [10, 20, 30]
->>> with ThreadPoolExecutor(max_workers=4) as pool:
+>>> with ThreadPoolExecutor(max_workers=4) as pool:  # `as_completed`: results as they finish
 ...     futures = {pool.submit(fetch, n): n for n in [1, 2, 3]}
 ...     sorted(f.result() for f in as_completed(futures))   # as_completed: in FINISH order
 [10, 20, 30]
->>> import asyncio
+>>> import asyncio  # asyncio: many waits at once
 >>> async def fetch_async(n):
 ...     await asyncio.sleep(0)               # imagine `await client.get(...)`
 ...     return n * 10
@@ -1364,18 +1364,18 @@ functions are in section 2, `math` and `Decimal` in section 18.
 ```python
 >>> list(range(5)), list(range(2, 10, 2)), list(range(4, -1, -1))   # range(start, stop, step)
 ([0, 1, 2, 3, 4], [2, 4, 6, 8], [4, 3, 2, 1, 0])
->>> x = 5
+>>> x = 5                                  # conditional expression (the Java ternary)
 >>> "positive" if x > 0 else "non-positive"
 'positive'
 >>> 0 <= x < 10                            # chained comparison: (0 <= x) and (x < 10)
 True
->>> for n in [3, 5, 7]:
+>>> for n in [3, 5, 7]:  # for-else: runs only without `break`
 ...     if n % 2 == 0:
 ...         break
 ... else:                                  # runs only if the loop did NOT break
 ...     print("no even number")
 no even number
->>> def route(command):
+>>> def route(command):  # `match` statement (3.10+)
 ...     match command.split():              # match also destructures sequences
 ...         case ["go", direction]:
 ...             return f"moving {direction}"
@@ -1409,7 +1409,7 @@ Count down with `reversed(range(n))`. `while` works as in Java; there is no `do 
 >>> total(*values)                         # * spreads a list into arguments (** spreads a dict)
 (3, {})
 >>> square = lambda n: n * n               # one-expression anonymous function
->>> def make_counter():
+>>> def make_counter():  # closures and `nonlocal`
 ...     count = 0
 ...     def tick():                        # closure
 ...         nonlocal count                 # needed to REBIND an outer variable
@@ -1479,11 +1479,11 @@ class SavingsAccount(BankAccount):             # extends
 ```
 
 ```python
->>> acct = SavingsAccount("Ada", rate=0.5)
+>>> acct = SavingsAccount("Ada", rate=0.5)  # subclass inherits and extends
 >>> acct.deposit(100); acct.add_interest()
 >>> acct.balance, acct, isinstance(acct, BankAccount)
 (150.0, SavingsAccount('Ada', 150.0), True)
->>> BankAccount.empty("Bob"), BankAccount.is_valid_owner("  ")
+>>> BankAccount.empty("Bob"), BankAccount.is_valid_owner("  ")  # factory classmethod and staticmethod
 (BankAccount('Bob', 0), False)
 ```
 
@@ -1766,9 +1766,9 @@ onto a list used as a stack and `pop()` in a `while stack:` loop.
 ...     return order if len(order) == len(nodes) else None   # None: there is a cycle
 >>> topo_order(["db", "api", "web"], [("db", "api"), ("api", "web")])
 ['db', 'api', 'web']
->>> topo_order(["x", "y"], [("x", "y"), ("y", "x")]) is None
+>>> topo_order(["x", "y"], [("x", "y"), ("y", "x")]) is None  # a cycle returns `None`
 True
->>> import heapq
+>>> import heapq                            # heap for Dijkstra
 >>> def dijkstra(graph, source):            # graph[node] = [(neighbour, weight), ...]
 ...     dist, heap = {}, [(0, source)]
 ...     while heap:
@@ -1811,7 +1811,7 @@ True
 ...             node = node.setdefault(ch, {})
 ...         node["$"] = True                # end-of-word marker
 ...     return root
->>> def has_prefix(trie, prefix):
+>>> def has_prefix(trie, prefix):           # prefix lookup by walking the trie
 ...     node = trie
 ...     for ch in prefix:
 ...         if ch not in node:
@@ -1826,7 +1826,7 @@ True
 ### Dynamic programming
 
 ```python
->>> from functools import cache
+>>> from functools import cache             # memoize with `@cache`
 >>> def edit_distance(a, b):                # top-down: recursion + @cache
 ...     @cache
 ...     def dp(i, j):                       # cost to turn a[i:] into b[j:]
@@ -1881,7 +1881,7 @@ True
 ### Queues and heaps
 
 ```python
->>> import itertools
+>>> import itertools                        # counter for tie-breaking
 >>> class TicketQueue:                      # max-priority queue, FIFO among equal priorities
 ...     def __init__(self):
 ...         self.heap, self.counter = [], itertools.count()
@@ -1914,7 +1914,7 @@ For per-user limits, keep one deque per user: `defaultdict(deque)`.
 ### Caching
 
 ```python
->>> from collections import OrderedDict
+>>> from collections import OrderedDict     # keeps insertion order for LRU
 >>> class LRUCache:
 ...     def __init__(self, capacity):
 ...         self.capacity, self.data = capacity, OrderedDict()
@@ -1934,7 +1934,7 @@ For per-user limits, keep one deque per user: `defaultdict(deque)`.
 >>> lru.put("c", 3)                         # evicts "b"
 >>> lru.get("b"), lru.get("c")
 (-1, 3)
->>> class TTLCache:
+>>> class TTLCache:  # a TTL cache in a few lines
 ...     def __init__(self, ttl):
 ...         self.ttl, self.data = ttl, {}
 ...     def put(self, key, value, now):
@@ -2019,7 +2019,7 @@ it's what you debug with, and what you write when an SDK isn't allowed.
 ### The tool-use loop
 
 ```python
->>> import json
+>>> import json                                          # serialize tool results
 >>> def run_tools(task, call_model, handlers, max_turns=10):
 ...     messages = [{"role": "user", "content": task}]
 ...     for _ in range(max_turns):                       # always cap the loop

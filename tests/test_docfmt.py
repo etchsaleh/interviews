@@ -46,3 +46,17 @@ def test_every_reference_example_survives_the_conversion():
     examples = sum(len(parser.get_examples(b)) for b in blocks)
     assert examples > 300 and html.count('class="ex-table"') == len(blocks)
     assert "&gt;&gt;&gt;" not in html  # no prompts left in the rendered page
+
+
+def test_every_reference_example_row_has_a_label():
+    md = (ROOT / "PYTHON_REFERENCE.md").read_text()
+    parser = doctest.DocTestParser()
+    blocks = [b for b in re.findall(r"```python\n(.*?)```", md, re.S) if ">>>" in b]
+    unlabeled = [code for b in blocks for code, _, note in _rows(parser.get_examples(b)) if not note]
+    assert not unlabeled, unlabeled[:3]
+
+
+def test_only_the_first_line_comment_is_the_label():
+    rows = _rows(doctest.DocTestParser().get_examples(
+        ">>> def f(s):  # count letters\n...     return len(s)  # it's simple\n>>> f('a#b')\n3\n"))
+    assert rows == [("def f(s):\n    return len(s)  # it's simple\nf('a#b')", "3", "count letters")]
