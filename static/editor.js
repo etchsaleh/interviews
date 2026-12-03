@@ -96,9 +96,12 @@ var PracticeEditor = (function () {
 
   // Refresh editors when a small-screen view switch reveals them.
   function refreshOnReveal(editors) {
-    window.addEventListener("practice:editor-visible", function () {
-      editors.forEach(function (e) { if (e) e.refresh(); });
-    });
+    function refreshAll() { editors.forEach(function (e) { if (e) e.refresh(); }); }
+    window.addEventListener("practice:editor-visible", refreshAll);
+    // The static build injects the page before it's laid out (and fonts change line heights),
+    // so CodeMirror's first measurement can be empty: measure again once it's on screen.
+    if (window.requestAnimationFrame) requestAnimationFrame(refreshAll);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(refreshAll);
   }
 
   function mobileResults(passed, total) {
@@ -444,17 +447,21 @@ var PracticeEditor = (function () {
         return lines.join("\n") + "\n";
       }
       var s = problem.structures || {}, kinds = s.args || [];
-      if (kinds.indexOf("node") >= 0) return generic;
+      // Node arguments are values looked up in the first tree argument, so that tree gets a name.
+      var hasNodes = kinds.indexOf("node") >= 0, setup = "";
       var argText = t.input.map(function (a, i) {
         if (kinds[i] === "list") return "build_list(" + pyRepr(a) + ")";
         if (kinds[i] === "cycle") return "build_list(" + pyRepr(a[0]) + ", pos=" + a[1] + ")";
+        if (kinds[i] === "tree" && hasNodes && !setup) { setup = "root = build_tree(" + pyRepr(a) + ")\n"; return "root"; }
         if (kinds[i] === "tree") return "build_tree(" + pyRepr(a) + ")";
+        if (kinds[i] === "node") return "find_node(root, " + pyRepr(a) + ")";
         return pyRepr(a);
       }).join(", ");
       var call = entry + "(" + argText + ")";
       if (s.result === "list") call = "to_list(" + call + ")";
       if (s.result === "tree") call = "to_tree(" + call + ")";
-      return "assert " + call + " == " + pyRepr(t.expected) + "\n" + call + "   # a bare call shows what it returns\n";
+      if (s.result === "node") call = call + ".val";
+      return setup + "assert " + call + " == " + pyRepr(t.expected) + "\n" + call + "   # a bare call shows what it returns\n";
     }
     var testsPanel = document.getElementById("user-tests-panel");
     var testsToggle = document.getElementById("user-tests-toggle");

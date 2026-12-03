@@ -535,6 +535,7 @@ var PyDocs = (function () {
     to_list: ["to_list(head)", "Custom tests: a linked list → a Python list.", "list", ""],
     build_tree: ["build_tree(level_order)", "Custom tests: [3, 9, 20, None, None, 15, 7] → a tree (None marks a gap).", "TreeNode", "build_tree([2, 1, 3])"],
     to_tree: ["to_tree(root)", "Custom tests: a tree → its level-order list.", "list", ""],
+    find_node: ["find_node(root, val)", "Custom tests: the node holding val in a tree built with build_tree.", "TreeNode", ""],
     ValueError: ["ValueError", "Right type, wrong value: int('abc').", "", "raise ValueError(f'bad amount: {x}')"],
     KeyError: ["KeyError", "Missing dict key.", "", ""], IndexError: ["IndexError", "Index out of range.", "", ""],
     TypeError: ["TypeError", "Wrong type for the operation.", "", ""], RuntimeError: ["RuntimeError", "Generic runtime error.", "", ""],

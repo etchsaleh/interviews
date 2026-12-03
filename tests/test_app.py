@@ -251,6 +251,16 @@ def test_study_plan_and_fde_links_resolve(client):
             assert pid in BY_ID, (doc, pid)
 
 
+def test_every_editorial_has_the_detailed_sections():
+    for p in ALL_PROBLEMS:
+        parts = [p["editorial"]] if isinstance(p["editorial"], str) else p["editorial"]
+        first, last = parts[0], parts[-1]
+        for section in ("**How to spot it:**", "**Brute force:**", "**Walkthrough**"):
+            assert section in first, (p["id"], section)
+        assert "**Follow-ups:**" in last, p["id"]
+        assert first.index("**Walkthrough**") < first.index("**Steps:**"), p["id"]
+
+
 def test_every_problem_has_an_editorial(client):
     missing = [p["id"] for p in ALL_PROBLEMS if not p.get("editorial")]
     assert not missing, missing

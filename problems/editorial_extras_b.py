@@ -1,0 +1,630 @@
+"""Extra editorial sections for the multi-part problems.
+
+"How to spot it", "Brute force" and "Walkthrough" are added to part 1; "Follow-ups" (beyond
+the problem's last part) is added to the last part.
+"""
+
+EXTRAS = {
+    # ------------------------------------------------------------ real-world
+    "rw-log-triage": {
+        "spot": "messy text lines with a fixed shape: one anchored regex per line with `fullmatch`, "
+                "count the rejects, never crash on a bad line.",
+        "brute": "`line.split(\" \")` and indexing fields: works on clean lines, but every validation "
+                 "(method, status, `ms` suffix, extra spaces) becomes its own `if`, and one forgotten "
+                 "check crashes on bad input.",
+        "walk": """on four lines:
+
+```
+"2026-03-01T10:00:05Z GET /api/permits/17 200 123ms user=u42"   fits -> entry, ts 1772359205
+"2026-13-01T10:00:05Z GET / 200 5ms"                           regex fits, month 13 -> skipped 1
+"2026-03-01T10:00:06Z FETCH / 200 5ms"                         unknown method -> skipped 2
+""                                                             blank -> ignored, not counted
+```""",
+        "follow": "a multi-gigabyte log: iterate lines lazily (a generator over the file), keep only "
+                  "aggregates, and never build the full entry list. Timestamps with offsets: "
+                  "`datetime.fromisoformat` handles `+02:00`. Log formats that change mid-file: try a list "
+                  "of patterns in order.",
+    },
+    "rw-reconcile": {
+        "spot": "CSV exports plus money: the `csv` module for quoting, `Decimal` for parsing, integer "
+                "cents everywhere after that.",
+        "brute": "`line.split(\",\")` breaks on quoted descriptions with commas; `float` money gives "
+                 "`1.005 * 100 = 100.49999...`. Both pass the happy path and fail on real exports.",
+        "walk": """of the bank export:
+
+```
+line 2  01/03/2026,"ACME STEEL, INV-1001",(1,250.00)  -> 2026-03-01, -125000 cents
+line 3  31/02/2026,Fee,10.00                          -> no 31 February: errors [3]
+line 4  02/03/2026,Fee,12.345                         -> 3 decimals: errors [3, 4]
+```""",
+        "follow": "one bank payment covering several invoices: search small subsets of open ledger "
+                  "items within a date window for an exact sum. Several currencies: match only within a "
+                  "currency, convert at the transaction date's rate. Keep an audit trail of why each "
+                  "match was made.",
+    },
+    "rw-clinic-scheduler": {
+        "spot": "times of day and overlaps: convert `\"HH:MM\"` to minutes once, and use half-open "
+                "intervals where `[a, b)` and `[c, d)` overlap exactly when `a < d and c < b`.",
+        "brute": "a minute-by-minute boolean array for the day, marking bookings, then checking each "
+                 "candidate's minutes: correct and fine for one day (1,440 cells), just more code than the "
+                 "overlap test.",
+        "walk": """on hours `[["09:00", "12:00"]]`, booking `["09:30", "10:00"]`, duration 30:
+
+```
+09:00  [540, 570) vs booking [570, 600): no overlap   keep
+09:15  [555, 585)  overlaps                           skip
+09:30, 09:45       overlap                            skip
+10:00  [600, 630)  starts as the booking ends         keep
+...    11:30 is the last start (11:30 + 30 = 12:00)
+```""",
+        "follow": "several days and time zones: store UTC datetimes and convert at the edges (DST days "
+                  "have 23 or 25 hours). Two patients booking the same slot at once: the check and the "
+                  "insert must be one transaction (a unique constraint on doctor and start time).",
+    },
+    "rw-inventory-reorder": {
+        "spot": "a stream of events that changes state: **replay** them in order into a dict.",
+        "brute": "recomputing each SKU's stock from all its events whenever you need it: O(events) per "
+                 "query instead of once.",
+        "walk": """of a short event list:
+
+```
+receive VALVE-2 10   {VALVE-2: 10}
+issue   VALVE-2 3    {VALVE-2: 7}
+issue   PUMP-1 2     {VALVE-2: 7, PUMP-1: -2}      (unseen SKU starts at 0)
+count   VALVE-2 5    {VALVE-2: 5, PUMP-1: -2}      (a count overwrites)
+negative -> ["PUMP-1"]
+```""",
+        "follow": "several warehouses: key by `(warehouse, sku)` and report per site. Events arriving "
+                  "late: sort by event time before replaying, or keep snapshots and replay from the last "
+                  "one before the late event. Reorder points from demand: average daily issues × lead "
+                  "time plus a safety stock.",
+    },
+    "rw-json-normalize": {
+        "spot": "nested data to flat columns is a **recursive walk** carrying the path so far, writing "
+                "leaves into one shared output dict.",
+        "brute": "returning a new dict from every level and merging with `{**out, **sub}` copies the "
+                 "growing result at each level: quadratic on a shipment with 20,000 items.",
+        "walk": """on `{"id": "S1", "origin": {"geo": {"lat": 1}}, "tags": ["a"], "items": [{"sku": "P"}], "meta": {}}`:
+
+```
+id                     scalar                  "id": "S1"
+origin -> geo -> lat   nested dicts            "origin.geo.lat": 1
+tags                   list of scalars: kept   "tags": ["a"]
+items                  list with a dict        "items.0.sku": "P"
+meta                   empty dict: kept        "meta": {}
+```""",
+        "follow": "keys that contain dots: escape them (`a\\.b`) or use a tuple path. Files too big for "
+                  "memory: stream records (`ijson`, or JSON Lines) and write CSV rows as you go, which "
+                  "needs the column set up front (a first pass, or a fixed schema).",
+    },
+    "rw-config-diff": {
+        "spot": "comparing two trees: walk both **together** over the union of keys, recursing only "
+                "where both sides are dicts.",
+        "brute": "flatten both configs to `{path: value}` and compare the two flat dicts. That works, "
+                 "but it reports every leaf of an added dict separately instead of one line.",
+        "walk": """on `old = {"alarms": {"spo2_low": 90, "silence_s": 120}}` and
+`new = {"alarms": {"spo2_low": 88, "rr_high": 30}, "ehr_sync": {"interval_s": 300}}`:
+
+```
+alarms        dicts on both sides: recurse
+  rr_high     only in new     + alarms.rr_high: 30
+  silence_s   only in old     - alarms.silence_s: 120
+  spo2_low    90 vs 88        ~ alarms.spo2_low: 90 -> 88
+ehr_sync      only in new     + ehr_sync: {"interval_s": 300}
+sort the lines by path
+```""",
+        "follow": "lists compared element by element (`difflib.SequenceMatcher` finds inserted and "
+                  "removed items). Output as JSON Patch (RFC 6902) so tools can apply it. Rules that "
+                  "ignore noisy keys (timestamps, version stamps).",
+    },
+    "rw-sales-report": {
+        "spot": "hand-typed exports: **validate the text with a strict pattern, then convert**, and count "
+                "what you reject.",
+        "brute": "`float(price)` and `int(units)` in a `try`: accepts `\"NaN\"`, `\"1e3\"`, `\"+3\"` and "
+                 "turns `19.99` into 1998 cents.",
+        "walk": """of four rows:
+
+```
+["2026-01-15", "North", "Glucose strips", "12", "19.99"]   ok: 1999 cents, amount 23988
+["2026-02-30", "North", "Gauze", "2", "4.50"]              no 30 February -> bad 1
+["2026-01-16", "South", "Gauze", "1.5", "4.50"]            units not whole -> bad 2
+["2026-01-17", "East", "Masks", "3", "$1,299.00"]          ok: 129900 cents, amount 389700
+```""",
+        "follow": "European formats (`1.299,00`): parse per locale, never guess per row. Refund lines "
+                  "with negative units: a separate, explicit rule. Exports too big for memory: "
+                  "`csv.reader` over the open file, aggregating as you go.",
+    },
+
+    # ------------------------------------------------------------ multi-level
+    "ml-inmemory-db": {
+        "spot": "a multi-level class round: choose the **core structure the later levels will extend** "
+                "(here a dict of dicts), and keep every method O(1) from level 1.",
+        "brute": "a list of `(key, field, value)` tuples: every operation scans it, and the "
+                 "100,000-operation test times out.",
+        "walk": """of the example:
+
+```
+set(1, user1, name, ann)    {user1: {name: ann}}
+get(2, user1, name)         "ann"
+get(3, user1, age)          None
+delete(4, user1, name)      True     record now empty: removed -> {}
+delete(5, user1, name)      False
+```""",
+        "follow": "beyond backups: thread safety (one lock around each public method), durability "
+                  "(append every write to a log file and replay it on start), and a memory cap with LRU "
+                  "eviction of whole records.",
+    },
+    "ml-bank-system": {
+        "spot": "money between accounts: one dict of balances, and **validate everything before changing "
+                "anything**, so a rejected request leaves no trace.",
+        "brute": "accounts in a list scanned by id: O(n) per call. Debiting first and checking the target "
+                 "afterwards loses money on failure.",
+        "walk": """of the example:
+
+```
+create_account(1, a)      True     {a: 0}
+create_account(2, a)      False
+create_account(3, b)      True     {a: 0, b: 0}
+deposit(4, a, 100)        100
+transfer(5, a, b, 30)     70       {a: 70, b: 30}
+transfer(6, a, b, 71)     None     70 < 71: nothing changes
+deposit(7, zz, 5)         None
+```""",
+        "follow": "concurrency: a lock per account, always acquired in a fixed order (by id) to avoid "
+                  "deadlock in transfers. Idempotency: callers send a transfer id, and a repeat with the "
+                  "same id returns the first result. Multiple currencies: balances per `(account, "
+                  "currency)`.",
+    },
+    "ml-cloud-storage": {
+        "spot": "named items with O(1) add, lookup and delete: a dict from name to size is the single "
+                "source of truth; later levels add indexes around it.",
+        "brute": "a list of `(name, size)` pairs scanned per call: quadratic over hundreds of thousands "
+                 "of files.",
+        "walk": """of the example:
+
+```
+add_file(docs/a.txt, 10)    True     {docs/a.txt: 10}
+add_file(docs/a.txt, 99)    False    size stays 10
+get_file_size(docs/a.txt)   10
+get_file_size(nope)         None
+delete_file(docs/a.txt)     10       {}
+delete_file(docs/a.txt)     None
+```""",
+        "follow": "directory listings by prefix: a sorted list with `bisect` (or a trie of path "
+                  "segments). Storage dedup: key file contents by hash and count references. Quotas per "
+                  "organisation: one more level of the same capacity checks.",
+    },
+    "ml-job-queue": {
+        "spot": "\"highest priority first, then oldest\" with cancellations: a **heap of "
+                "`(-priority, seq, id)`** plus a state dict, cancelling lazily.",
+        "brute": "a list and `max(...)` on every `next_job`, `list.remove` on cancel: O(n) each, and the "
+                 "60,000-job test times out.",
+        "walk": """of the example:
+
+```
+submit a (1)    push (-1, 0, a)
+submit b (5)    push (-5, 1, b)
+submit c (5)    push (-5, 2, c)
+submit b (9)    False: id used
+next_job        pop (-5, 1, b) -> "b" running
+cancel c        True: state cancelled (entry stays in the heap)
+cancel b        False: running
+next_job        pop (-5, 2, c) cancelled, skip; pop (-1, 0, a) -> "a"
+next_job        heap empty -> None
+```""",
+        "follow": "many machines: a shared store with a visibility timeout (a job taken but not "
+                  "acknowledged reappears, as in SQS). Durability: persist submissions before "
+                  "acknowledging them. Weighted fairness between tenants: pick the tenant with the least "
+                  "used share, then its best job.",
+    },
+    "product-permit-tracker": {
+        "spot": "a product backend in stages: **an app factory** (`create_app`) holding its own state, "
+                "validation that reports every bad field, then storage behind a small interface.",
+        "brute": "module-level dicts for storage: the tests share state and fail in confusing ways, and "
+                 "the persistence stage needs a rewrite.",
+        "walk": """of three requests:
+
+```
+POST /applications {"applicant": "Ana", "address": "1 Main St", "type": "solar"}
+  -> 201 {"id": 1, "applicant": "Ana", ..., "description": "", "status": "submitted"}
+POST /applications {"applicant": "", "type": "barn"}
+  -> 400 {"error": ..., "fields": ["address", "applicant", "type"]}
+GET /applications/2
+  -> 404 {"error": ...}
+```""",
+        "follow": "authentication and roles (applicants see their own; reviewers see all), an audit log "
+                  "of every status change, schema migrations for the SQLite file, and rate limits on the "
+                  "AI summary endpoint, which costs money per call.",
+    },
+
+    # ------------------------------------------------------------ applied AI
+    "ai-llm-client": {
+        "spot": "calling a JSON API by hand: one `requests.post` with the right headers and `json=`, "
+                "then read the response's **list of content blocks**, not a single string.",
+        "brute": "returning `reply[\"content\"][0][\"text\"]` passes a simple mock and breaks as soon as "
+                 "the first block isn't text or the text is split.",
+        "walk": """of one call:
+
+```
+POST /llm/v1/messages   x-api-key, anthropic-version: 2023-06-01, content-type: application/json
+body {"model": ..., "max_tokens": 1024, "messages": [{"role": "user", "content": "Hi"}]}
+reply content [{"type": "thinking", ...}, {"type": "text", "text": "Hel"}, {"type": "text", "text": "lo"}]
+join the text blocks -> "Hello"
+```""",
+        "follow": "streaming responses (server-sent events, reading text deltas as they arrive); cost "
+                  "tracking from `usage`; prompt caching for a long shared system prompt; a circuit "
+                  "breaker that stops calling a provider that keeps failing.",
+    },
+    "ai-agent-loop": {
+        "spot": "\"let the model use tools\" is a **loop**: call, run the requested tools, send the "
+                "results back, stop when the model answers with text or the step budget runs out.",
+        "brute": "a single call that hopes for a final answer: works for tasks that need no tools and "
+                 "fails on all the others.",
+        "walk": """of a one-tool task:
+
+```
+call 1   messages [user: task]
+         -> stop_reason tool_use, block {id: t1, name: weather, input: {city: Oslo}}
+         append the assistant content unchanged
+         handlers["weather"](city="Oslo") -> "4C"
+         append user [{"type": "tool_result", "tool_use_id": "t1", "content": "4C"}]
+call 2   -> stop_reason end_turn, text "It's 4C in Oslo."   -> return it
+```""",
+        "follow": "human approval before dangerous tools (payments, deletes); trimming or summarising "
+                  "old turns when the conversation outgrows the context window; tracking tokens and "
+                  "stopping at a cost budget, not only a step count.",
+    },
+    "ai-rag-retrieval": {
+        "spot": "overlapping chunks are a **sliding window** with step `max_words - overlap`, and the loop "
+                "stops when a window reaches the end.",
+        "brute": "slicing characters instead of words cuts words in half; recomputing word lists per "
+                 "chunk is slower but correct.",
+        "walk": """on `"a b c d e f g h i j"`, `max_words = 4`, `overlap = 1` (step 3):
+
+```
+start 0   "a b c d"    0 + 4 < 10: continue
+start 3   "d e f g"    3 + 4 < 10: continue
+start 6   "g h i j"    6 + 4 >= 10: reached the end, stop
+```""",
+        "follow": "chunk on sentence or heading boundaries, not fixed word counts; hybrid retrieval "
+                  "(keyword scores plus embeddings) with a reranker; cache embeddings by chunk hash so "
+                  "unchanged documents aren't re-embedded.",
+    },
+    "ai-sensor-pipeline": {
+        "spot": "field data: a **per-line validator** that returns either a clean record or the first "
+                "failing reason, in the order the spec lists them.",
+        "brute": "one big `try/except` around the whole line loses which check failed, and `float()` "
+                 "happily accepts `nan` and `inf`.",
+        "walk": """of seven lines:
+
+```
+1  timestamp,sensor_id,metric,value       header: skipped
+2  2026-03-01T10:00:05Z,s-7,temp_c,21.5   reading, ts 1772359205
+3  # calibration                          comment: skipped
+4  2026-03-01T10:00:05Z,s-8,temp_c        3 fields -> [4, "fields"]
+5  2026-03-01T25:00:00Z,s-7,temp_c,20     hour 25 -> [5, "timestamp"]
+6  2026-03-01T10:00:06Z,s-7,wind,3        -> [6, "metric"]
+7  2026-03-01T10:00:07Z,s-7,humidity,nan  not finite -> [7, "value"]
+```""",
+        "follow": "late and duplicated readings in a live stream: deduplicate on `(sensor, metric, ts)` "
+                  "and accept late data up to a watermark. Unit drift (a sensor switching to Fahrenheit): "
+                  "range checks per metric that flag, rather than drop, suspicious values.",
+    },
+
+    # ------------------------------------------------------------ multi-part
+    "mp-durable-cache": {
+        "spot": "a bug hunt: write down the inputs that break the current code **before** changing it, "
+                "then make the cache key canonical and hashable.",
+        "brute": "`repr((args, kwargs))` as the key is hashable, but keyword order changes it "
+                 "(`f(a=1, b=2)` vs `f(b=2, a=1)` miss each other).",
+        "walk": """of the original key `(name,) + args + tuple(kwargs.values())`:
+
+```
+f(1, y=2)   ("f", 1, 2)
+f(1, 2)     ("f", 1, 2)        same key, different call -> wrong cached value
+f([1, 2])   ("f", [1, 2])      hashing a list -> TypeError
+fixed: ("f", "[1]", '{"y": 2}')  vs  ("f", "[1, 2]", "{}")   distinct and hashable
+```""",
+        "follow": "several processes sharing the cache file: a file lock around reads and writes, or "
+                  "SQLite, which handles it. A size cap in bytes rather than entries. Expiry per entry "
+                  "(see LRU Cache with Expiry).",
+    },
+    "mp-ip-iterator": {
+        "spot": "counting through structured values with carries (IPs, version numbers, clock times): "
+                "**convert to one integer**, add, convert back.",
+        "brute": "incrementing the last octet with per-octet carry logic: works, and is where the "
+                 "`x.x.255.255` bugs hide.",
+        "walk": """from `"10.0.0.254"`:
+
+```
+parse   (10 << 24) | (0 << 16) | (0 << 8) | 254 = 167772414
+next -> "10.0.0.254"    value 167772415
+next -> "10.0.0.255"    value 167772416
+next -> "10.0.1.0"      the carry came for free
+```""",
+        "follow": "IPv6: the same trick with 128-bit integers (Python ints are unbounded), or the "
+                  "standard library's `ipaddress` module, which also parses CIDR blocks. Say you'd use "
+                  "it in production and hand-roll it in the interview.",
+    },
+    "mp-monster-battle": {
+        "spot": "an OOP simulation: give each rule **one owner** (the monster owns health, the team owns "
+                "\"who's next\", the battle owns turns and logging).",
+        "brute": "one long function with lists of dicts: it passes part 1 and then every new rule "
+                 "touches every line.",
+        "walk": """of A = [Goblin 10 HP, 4 attack] vs B = [Orc 6 HP, 5 attack]:
+
+```
+Battle begins: A vs B
+Goblin attacks Orc for 4 damage. Orc has 2 HP remaining.
+Orc attacks Goblin for 5 damage. Goblin has 5 HP remaining.
+Goblin attacks Orc for 4 damage. Orc is eliminated!
+Battle ends: A wins!
+```""",
+        "follow": "a speed stat that decides turn order: a heap keyed by next action time. Status "
+                  "effects with durations (poison for 3 turns): a list of effects ticked at the start of "
+                  "each turn. Load monsters from data (JSON) instead of code.",
+    },
+    "mp-file-dedup": {
+        "spot": "\"same content\" across many files means **group by a content hash**; equal hashes "
+                "(SHA-256) mean equal bytes in practice.",
+        "brute": "compare every pair of files byte by byte: O(n²) reads of every file.",
+        "walk": """of three files:
+
+```
+root/a.txt     "hello"   sha256 2cf24dba...
+root/x/b.txt   "hello"   sha256 2cf24dba...
+root/c.txt     "world"   sha256 486ea462...
+groups {2cf2...: [a.txt, x/b.txt], 486e...: [c.txt]}   keep 2+ -> [[a.txt, x/b.txt]]
+```""",
+        "follow": "millions of files on many machines: group by size first (free from `stat`), then hash "
+                  "only the colliding sizes, map-reduce style. Repeated runs: cache each hash by "
+                  "`(path, size, mtime)` and rehash only files that changed.",
+    },
+    "mp-cluster-messages": {
+        "spot": "aggregating over a tree of machines with asynchronous messages: **scatter-gather** (ask "
+                "every child, wait for all replies, combine, answer the parent).",
+        "brute": "there's no shortcut: no node can see the whole tree. The common wrong version replies "
+                 "after the first child answers, or assumes replies arrive in order.",
+        "walk": """of a tree `r -> a, b` and `a -> c`, counting machines (one possible delivery order):
+
+```
+outside -> r "count"     r asks a and b          r waits for {a, b}
+b is a leaf              b replies 1             r waits for {a}, sum 1
+a asks c                 a waits for {c}
+c is a leaf              c replies 1 to a        a done: replies 1 + 1 = 2
+r gets 2                 r done: prints 1 + 1 + 2 = 4
+```""",
+        "follow": "machines that crash: a timeout per child, reporting a partial answer. Several jobs at "
+                  "once: tag every message with a job id and keep per-job state. A general graph rather "
+                  "than a tree: build a spanning tree first (the echo algorithm), ignoring messages from "
+                  "nodes already visited.",
+    },
+    "mp-gpu-credits": {
+        "spot": "balances over **time** with events arriving out of order: store events, and answer each "
+                "query from the events at or before its timestamp.",
+        "brute": "the part-1 scan over every grant per query is the right first answer; part 3 is where "
+                 "it needs to scale.",
+        "walk": """of four queries:
+
+```
+add_credit(a, 10, timestamp=10, expiration=20)   active 10..30
+add_credit(b, 5, timestamp=25, expiration=5)     active 25..30
+get_balance(9)    None
+get_balance(26)   15
+get_balance(30)   15      (both ends inclusive)
+get_balance(31)   None
+```""",
+        "follow": "per-customer ledgers with an audit trail of every burn; burning the soonest-expiring "
+                  "grant first (a heap by expiry); a ledger that must survive restarts (append-only event "
+                  "log, rebuilt on start).",
+    },
+
+    # ------------------------------------------------------------ Google L4
+    "g-snapshot-array": {
+        "spot": "\"what was the value at version v?\" is **versioned data**: copy-on-snap first, then "
+                "per-slot histories with binary search.",
+        "brute": "copy the whole array on every snap. It's the part-1 answer: correct, simple, and "
+                 "O(length) memory per snap, which part 2 rules out.",
+        "walk": """of the example:
+
+```
+set(0, 5)    current [5, 0, 0]
+snap() -> 0  snaps [[5, 0, 0]]
+set(0, 6)    current [6, 0, 0]
+set(2, 1)    current [6, 0, 1]
+snap() -> 1  snaps [[5, 0, 0], [6, 0, 1]]
+get(0, 0) -> 5    get(0, 1) -> 6    get(1, 1) -> 0
+```""",
+        "follow": "persist snapshots to disk (append the edits of each version to a log); many "
+                  "concurrent writers (snap must see a consistent state: a lock or a version counter "
+                  "read once); compress long histories by dropping versions nobody can query any more.",
+    },
+    "g-timestamped-store": {
+        "spot": "\"the latest value at or before time t\" is **sorted timestamps plus `bisect_right`**.",
+        "brute": "keep every write in a list and scan for the largest timestamp `<= t`: O(n) per `get`.",
+        "walk": """of the example:
+
+```
+set(dark_mode, on, 10)     times [10]           values [on]
+set(dark_mode, off, 30)    times [10, 30]       values [on, off]
+set(dark_mode, beta, 20)   insert at 1          times [10, 20, 30]   values [on, beta, off]
+get(dark_mode, 25)         bisect_right -> 2, so index 1 -> "beta"
+get(dark_mode, 9)          bisect_right -> 0 -> ""
+```""",
+        "follow": "many stragglers make `list.insert` O(n): use a sorted container (or append and sort "
+                  "lazily before the next read). Old versions nobody reads: compact them. Replicated "
+                  "writes with equal timestamps: break ties by replica id so every replica agrees.",
+    },
+    "g-stream-average": {
+        "spot": "\"statistic over the last n values\" is a **window**: a deque plus a running aggregate "
+                "updated on the way in and on the way out.",
+        "brute": "`sum(values[-n:]) / len(...)` on each call: O(n) per `average()`, and n is up to 100,000.",
+        "walk": """with `n = 3`:
+
+```
+add 10    window [10]            sum 10    average 10.0
+add 20    window [10, 20]        sum 30    average 15.0
+add 30    window [10, 20, 30]    sum 60
+add 70    drop 10: [20, 30, 70]  sum 120   average 40.0
+```""",
+        "follow": "a time window (last 60 seconds) instead of a count: store timestamps and expire from "
+                  "the left. Percentiles: two heaps for the median, or a sketch (t-digest) for p99 at "
+                  "scale. An exponential moving average needs O(1) memory and no window at all.",
+    },
+    "g-range-overwrite": {
+        "spot": "range updates where **later overwrites earlier**: simulate first; to scale, process the "
+                "bookings in reverse so each slot is painted once, skipping painted slots with a "
+                "\"next unpainted\" pointer (union-find).",
+        "brute": "the simulation itself: O(n × bookings) in the worst case. It is the right part-1 answer.",
+        "walk": """of the example, `paint(6, [(0, 3, 7), (2, 5, 9), (1, 1, 4)])`:
+
+```
+start              0 0 0 0 0 0
+(0, 3, 7)          7 7 7 7 0 0
+(2, 5, 9)          7 7 9 9 9 9
+(1, 1, 4)          7 4 9 9 9 9
+```""",
+        "follow": "range assignment plus range queries (sum or max of slots) online: a segment tree with "
+                  "lazy propagation. A sparse timeline (n in the billions): a sorted map of interval "
+                  "start to `(end, campaign)`, splitting intervals at each booking's ends.",
+    },
+    "g-word-ladder": {
+        "spot": "fewest single changes from one valid state to another: **BFS** over states, with "
+                "wildcard buckets (`B*T`) to find neighbours quickly.",
+        "brute": "comparing every pair of codes to build the graph: O(n² · L), too slow for 50,000 codes.",
+        "walk": """on `BAT -> COG` with `[BAT, BOT, COT, COG, BOG]`:
+
+```
+dist 0   BAT
+dist 1   BOT              (bucket B*T)
+dist 2   COT, BOG         (buckets *OT and BO*)
+dist 3   COG              (bucket CO* from COT)   -> 3
+```""",
+        "follow": "bidirectional BFS (expand the smaller frontier each round) cuts the explored states "
+                  "dramatically. Insertions and deletions allowed too: add buckets for codes with one "
+                  "character removed.",
+    },
+    "g-org-chart": {
+        "spot": "\"lowest common X\" in a tree given as parent pointers: **depths, then lift** the deeper "
+                "node and walk both up together.",
+        "brute": "collect all of `a`'s managers in a set, then walk `b` upwards until you hit one: O(depth) "
+                 "time and space. Fine, and it's a good first answer.",
+        "walk": """for `intern` and `eng2` in the example:
+
+```
+depth   intern 3, eng2 2
+lift intern one level            -> eng1 (depth 2)
+eng1 != eng2: both up            -> cto, cto
+equal                            -> "cto"
+```""",
+        "follow": "a batch of queries known up front: offline Tarjan LCA in one DFS. A chart that changes "
+                  "(re-orgs) between queries: recompute depths lazily for the affected subtree, or use "
+                  "link-cut trees at very large scale.",
+    },
+    "g-alien-order": {
+        "spot": "\"an order consistent with these pairwise facts\" is a **topological sort**; the facts "
+                "come from the first difference between neighbouring names.",
+        "brute": "try every permutation of the letters and check the list is sorted under it: 26! "
+                 "orders. Comparing every pair of names (not just neighbours) also works but is O(n²).",
+        "walk": """on `["wrt", "wrf", "er", "ett", "rftt"]`:
+
+```
+wrt / wrf    t before f
+wrf / er     w before e
+er / ett     r before t
+ett / rftt   e before r
+Kahn from w (in-degree 0):  w -> e -> r -> t -> f   -> "wertf"
+```""",
+        "follow": "an invalid prefix order (`\"abc\"` before `\"ab\"`) means no alphabet exists: check it "
+                  "while comparing neighbours. The lexicographically smallest valid alphabet: a min-heap "
+                  "instead of a queue in Kahn's algorithm.",
+    },
+    "g-islands-online": {
+        "spot": "connected regions that only **merge** as items arrive: union-find with a running count.",
+        "brute": "re-count the islands with a flood fill after every report: O(rows × cols) per report, "
+                 "about 8·10⁹ steps on the largest test.",
+        "walk": """on 3 x 3 with `[(0, 0), (0, 1), (1, 2), (2, 1), (1, 1)]`:
+
+```
+(0,0)  new land: count 1
+(0,1)  new land: count 2, union with (0,0) -> 1
+(1,2)  new land, no land neighbours: count 2
+(2,1)  new land: count 3
+(1,1)  new land: count 4, unions with (0,1), (1,2), (2,1) -> 1
+result [1, 1, 2, 3, 1]
+```""",
+        "follow": "a grid too big to allocate: store parents in a dict keyed by `(row, col)`, only for "
+                  "land. Diagonal connectivity: check eight neighbours. 3-D maps: six neighbours, same "
+                  "structure.",
+    },
+    "g-query-segmentation": {
+        "spot": "\"can this string be split into dictionary words?\" is **DP over positions**: whether "
+                "`query[i:]` splits depends only on `i`.",
+        "brute": "plain recursion tries every split and re-solves the same suffixes: exponential on "
+                 "inputs like `\"aaaa...ab\"` with words `a, aa, aaa`.",
+        "walk": """on `"cheapflightstokyo"` (17 letters), filling `ok[i]` from the end (only the useful
+positions shown):
+
+```
+ok[17]  True                              the empty suffix
+ok[12]  "tokyo" + ok[17]                  True
+ok[11]  no word starts with "s..."        False
+ok[5]   "flight" + ok[11] False; "flights" + ok[12] True   -> True
+ok[0]   "cheap" + ok[5]                   True
+```""",
+        "follow": "the **most likely** split rather than any split: score words by frequency and "
+                  "maximise the sum of log-probabilities (the same DP with `max`). A trie of the "
+                  "vocabulary avoids building every slice.",
+    },
+    "g-ski-routes": {
+        "spot": "longest path where moves only go strictly downhill: the moves form a **DAG**, so "
+                "\"longest from here\" is a DP (memoised DFS, or cells sorted by height).",
+        "brute": "DFS from every cell exploring every downhill path without memoisation: exponential on "
+                 "a smooth slope.",
+        "walk": """on the example, cells in increasing elevation (run = 1 + best strictly lower neighbour):
+
+```
+1 (2,1)  -              1        6 (1,1)  (2,1)=1            2
+1 (2,2)  -              1        8 (1,2)  (1,1)=2, ...       3
+2 (2,0)  (2,1)=1        2        9 (0,0)  (1,0)=3            4
+4 (0,2)  -              1        9 (0,1)  (1,1)=2, (0,2)=1   3
+6 (1,0)  (2,0)=2        3        longest run -> 4
+```""",
+        "follow": "moves onto equal heights too: plateaus create cycles, so collapse each plateau into "
+                  "one node first. Diagonal moves: eight neighbours, same DP. A grid too large for memory: "
+                  "process it in tiles sorted by elevation.",
+    },
+    "g-split-workload": {
+        "spot": "\"minimise the maximum\" (or maximise the minimum) where checking a candidate answer is "
+                "easy: **binary search on the answer** with a greedy feasibility check.",
+        "brute": "try every way to place `k - 1` cuts: C(n - 1, k - 1) plans. A DP over (prefix, groups) "
+                 "is O(n²·k), still too slow for 10⁵ jobs.",
+        "walk": """on `[4, 8, 3, 6, 5]`, k = 2 (search the cap between max = 8 and sum = 26):
+
+```
+cap 17   [4, 8, 3] [6, 5]          2 groups: ok     -> hi = 17
+cap 12   [4, 8] [3, 6] [5]         3 groups: no     -> lo = 13
+cap 15   [4, 8, 3] [6, 5]          ok               -> hi = 15
+cap 14   [4, 8] [3, 6, 5]          ok               -> hi = 14
+cap 13   [4, 8] [3, 6] [5]         no               -> lo = 14   answer 14
+```""",
+        "follow": "jobs that may be reordered: the problem becomes NP-hard; the standard heuristic sorts "
+                  "jobs longest first and gives each to the least loaded machine (a heap). The fewest "
+                  "machines that meet a deadline: the same greedy check, counting groups.",
+    },
+    "g-meeting-rooms": {
+        "spot": "\"how many overlap at once?\" is a **sweep**: sort by start and keep the end times of "
+                "the meetings in progress in a min-heap (or sweep +1/-1 events).",
+        "brute": "for every meeting, count how many others are in progress at its start: O(n²).",
+        "walk": """on `[[0, 30], [5, 10], [15, 20]]`:
+
+```
+[0, 30]    heap [30]                       rooms 1
+[5, 10]    earliest end 30 > 5: new room   heap [10, 30]   rooms 2
+[15, 20]   earliest end 10 <= 15: reuse    heap [20, 30]   rooms 2
+```""",
+        "follow": "assign actual room numbers (LeetCode 2402): a heap of free room ids plus a heap of "
+                  "`(end, room)` for busy ones. The events alternative: sort `(start, +1)` and "
+                  "`(end, -1)` with ends before starts at equal times, and track the running maximum.",
+    },
+}

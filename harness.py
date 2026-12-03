@@ -150,7 +150,7 @@ def find_node(root, val):
 
 
 STRUCTURE_HELPERS = {"ListNode": ListNode, "TreeNode": TreeNode, "build_list": build_list, "to_list": to_list,
-                     "build_tree": build_tree, "to_tree": to_tree}
+                     "build_tree": build_tree, "to_tree": to_tree, "find_node": find_node}
 
 
 def adapt_args(args, kinds):

@@ -985,7 +985,7 @@ with 30,000 `get_min` calls on a shrinking stack makes that roughly 450 million 
 `min(val, previous minimum)`. Popping removes the pair, so the minimum underneath is already
 stored on the new top. Nothing is ever recomputed.
 
-**Walkthrough:**
+**Walkthrough** of the example:
 
 ```
 push -2   stack [(-2, -2)]

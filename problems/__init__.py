@@ -4,6 +4,8 @@ from problems.editorials import EDITORIALS
 from problems.editorials_applied_ai import PART_EDITORIALS as AI_EDITORIALS
 from problems.editorials_multipart import PART_EDITORIALS as MP_EDITORIALS
 from problems.editorials_realworld import PART_EDITORIALS as RW_EDITORIALS
+from problems.editorial_extras_a import EXTRAS as EXTRAS_A
+from problems.editorial_extras_b import EXTRAS as EXTRAS_B
 from problems.extra_tests import EXTRA_TESTS
 from problems.api import PROBLEMS as API_PROBLEMS
 from problems.focus import PROBLEMS as FOCUS
@@ -41,6 +43,24 @@ ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT
 BY_ID = {p["id"]: p for p in ALL_PROBLEMS}
 for problem_id, editorial in {**EDITORIALS, **AI_EDITORIALS, **MP_EDITORIALS, **RW_EDITORIALS}.items():
     BY_ID[problem_id]["editorial"] = editorial  # a string, or one string per part for multi-part problems
+
+
+def _with_extras(editorial, extra):
+    """Add How to spot it / Brute force (before the Idea), a Walkthrough (before the Steps) and
+    Follow-ups (at the end). A multi-part editorial gets the first three in part 1."""
+    parts = [editorial] if isinstance(editorial, str) else list(editorial)
+    first = parts[0].lstrip("\n")
+    first = f"**How to spot it:** {extra['spot']}\n\n**Brute force:** {extra['brute']}\n\n{first}"
+    walk = f"**Walkthrough** {extra['walk']}\n\n"
+    at = next((first.find(m) for m in ("**Steps:**", "**Complexity:**") if m in first), -1)
+    first = first[:at] + walk + first[at:] if at >= 0 else f"{first.rstrip()}\n\n{walk}"
+    parts[0] = first
+    parts[-1] = f"{parts[-1].rstrip()}\n\n**Follow-ups:** {extra['follow']}\n"
+    return parts[0] if isinstance(editorial, str) else parts
+
+
+for problem_id, extra in {**EXTRAS_A, **EXTRAS_B}.items():
+    BY_ID[problem_id]["editorial"] = _with_extras(BY_ID[problem_id]["editorial"], extra)
 for problem_id, tests in EXTRA_TESTS.items():
     BY_ID[problem_id]["tests"].extend(tests)
 
