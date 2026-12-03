@@ -40,8 +40,9 @@
   function solvedToday(id) { return solved(id) && firstSolve[id] === today; }
 
   function routine(mins) {
-    var drills = mins <= 45 ? 5 : mins <= 75 ? 10 : 15;
-    var drillMin = Math.round(drills * 1.5);
+    // a drill takes ~1.5–2 minutes with its target, the run and a glance at the answer
+    var drills = mins <= 45 ? 5 : mins <= 75 ? 8 : 12;
+    var drillMin = drills * 2;
     var review = mins <= 45 ? 0 : mins <= 75 ? 20 : 25;
     return { drills: drills, drillMin: drillMin, review: review, budget: mins - drillMin - review };
   }

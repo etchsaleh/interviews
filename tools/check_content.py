@@ -28,7 +28,7 @@ def check_drill(d):
         return [f"missing keys {sorted(missing)}"]
     if d["section"] not in SECTIONS:
         problems.append(f"unknown section {d['section']!r}")
-    if d["target_s"] not in TARGETS:
+    if d.get("effort_s", d["target_s"]) not in TARGETS:
         problems.append(f"target_s must be one of {TARGETS}")
     if d["kind"] not in ("write", "fix"):
         problems.append("kind must be 'write' or 'fix'")

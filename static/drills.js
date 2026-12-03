@@ -5,7 +5,7 @@
   var DRILLS = JSON.parse(document.getElementById("drill-data").textContent);
   var BY_ID = {};
   DRILLS.forEach(function (d) { BY_ID[d.id] = d; });
-  var NS = "drill", DAILY = 15, MAX_NEW = 12;
+  var NS = "drill", DAILY = 10, MAX_NEW = 8;
 
   var $ = function (id) { return document.getElementById(id); };
   var results = $("results"), runBtn = $("btn-run"), nextBtn = $("btn-next");
@@ -174,7 +174,7 @@
       done.appendChild(E.el("p", "", "You've cleared today's reviews. Come back tomorrow, or browse and practise a section."));
     }
     done.appendChild(E.el("p", "muted", s.mastered + " of " + s.total + " drills mastered."));
-    var more = E.el("button", "primary", "15 more");
+    var more = E.el("button", "primary", DAILY + " more");
     more.type = "button";
     more.addEventListener("click", function () {
       var extra = P.queue(NS, DRILLS, function (d) { return d.section; }, DAILY, DAILY);

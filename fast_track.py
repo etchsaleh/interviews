@@ -105,7 +105,7 @@ SHORT_MOCK = TRACKS["algorithm"]["short_mock"]
 # Drill sections worth the daily minutes when time is short.
 DRILL_SECTIONS = ["Built-ins & comprehensions", "Strings", "Lists & tuples", "Dicts", "collections",
                   "Sorting", "heapq & bisect", "Fix the bug"]
-DRILLS_PER_DAY = 10  # the default; the page scales it with the minutes per day
+DRILLS_PER_DAY = 8  # the default; the page scales it with the minutes per day
 
 DAYS_CHOICES = [3, 5, 7, 10, 14, 21, 30]
 MINUTES_CHOICES = [45, 75, 120]
