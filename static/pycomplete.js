@@ -1045,7 +1045,17 @@ var PracticeComplete = (function () {
     cm.on("cursorActivity", schedule);
     cm.on("scroll", schedule);
     cm.on("blur", function () { hideSignature(); setTimeout(hideDoc, 150); });
-    cm.on("keydown", function (_, e) { if (e.key === "Escape") hideSignature(); });
+    cm.on("keydown", function (_, e) { if (e.key === "Escape") { hideSignature(); hideDoc(); } });
+    // The docs panel belongs to the hint list: hide it whenever the list is gone, however it closed.
+    cm.on("endCompletion", hideDoc);
+    cm.on("cursorActivity", function () { if (!cm.state.completionActive) hideDoc(); });
+    // A click anywhere in the editor dismisses the list and the tooltips (the click may not move the
+    // cursor, so show-hint wouldn't close on its own). Typing brings the signature tip back.
+    cm.on("mousedown", function () {
+      if (cm.state.completionActive) cm.state.completionActive.close();
+      hideDoc();
+      hideSignature();
+    });
   }
 
   // Toggles, the Imports panel and the missing-import chip, wherever they appear on the page.
