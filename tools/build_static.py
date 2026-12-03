@@ -37,7 +37,7 @@ CDN_SCRIPTS = [
     "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js",
     "https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js",
 ]
-GLOBAL_JS = ["static/highlight.js", "static/timer.js", "static/progress.js", "static/pycomplete.js", "static/editor.js",
+GLOBAL_JS = ["static/highlight.js", "static/timer.js", "static/progress.js", "static/pydocs.js", "static/pycomplete.js", "static/editor.js",
              "static/mobile.js", "web/local.js", "web/spa.js"]
 PAGE_JS = ["drills.js", "dashboard.js", "track.js"]  # page scripts, run each time their page is shown
 

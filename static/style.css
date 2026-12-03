@@ -707,6 +707,28 @@ li.CodeMirror-hint-active { background: var(--accent-soft); color: var(--text); 
 .hint-method, .hint-member { color: var(--tok-def); }
 .hint-keyword { color: var(--tok-keyword); }
 .hint-builtin { color: var(--tok-builtin); }
+.hint-local, .hint-param, .hint-attr { color: var(--tok-property); }
+.hint-kwarg { color: var(--accent); }
+.hint-function, .hint-class { color: var(--tok-meta); }
+
+/* docs next to the completion list, and the signature tooltip inside a call */
+.pydoc-panel, .pysig-tip {
+  position: fixed; z-index: 60; box-sizing: border-box; background: var(--bg-raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow-md);
+}
+.pydoc-panel { padding: 10px 12px; max-height: 60vh; overflow-y: auto; font: 12.5px/1.5 var(--sans); }
+.pydoc-sig { display: block; font: 500 12px/1.45 var(--mono); color: var(--tok-def); white-space: pre-wrap; word-break: break-word; }
+.pydoc-desc { margin: 6px 0 0; color: var(--text-2); }
+.pydoc-ret { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
+.pydoc-ret code { font: 500 11.5px var(--mono); color: var(--text); }
+.pydoc-ex {
+  margin: 8px 0 0; padding: 6px 8px; background: var(--code-bg); border: 1px solid var(--code-border); border-radius: var(--radius-sm);
+  font: 11.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word;
+}
+.pysig-tip { padding: 6px 10px; max-width: min(560px, calc(100vw - 16px)); font: 12px/1.45 var(--sans); pointer-events: none; }
+.pysig-tip code { font: 12px/1.45 var(--mono); color: var(--text-2); white-space: pre-wrap; word-break: break-word; }
+.pysig-tip code b { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.pysig-desc { margin-top: 2px; color: var(--muted); }
 
 .imports-panel {
   position: absolute; z-index: 30; top: 96px; right: 12px; width: min(620px, calc(100% - 24px)); max-height: calc(100% - 120px);
