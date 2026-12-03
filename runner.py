@@ -93,6 +93,7 @@ def run_solution(problem, code, base_url=None, upto=None, examples_only=False, u
         "budget_s": timeout - 3,
         "user_tests": user_tests or None,
         "base_url": base_url,
+        "structures": problem.get("structures"),
     }
     workdir = Path(tempfile.mkdtemp(prefix="practice_"))
     try:

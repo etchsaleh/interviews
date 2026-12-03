@@ -49,13 +49,36 @@ def test_examples_only_runs_just_the_examples():
 
 def test_user_tests_run_against_the_solution():
     problem = BY_ID["two-sum"]
-    ok = run_solution(problem, problem["solution"], user_tests="assert two_sum([1, 2], 3) == [0, 1]\n")
-    assert ok["user_tests"] == {"error": None, "stdout": "", "asserts": 1}
+    ok = run_solution(problem, problem["solution"], user_tests="assert two_sum([1, 2], 3) == [0, 1]\n")["user_tests"]
+    assert ok["error"] is None and ok["asserts"] == 1
+    assert ok["cases"] == [{"line": 1, "source": "assert two_sum([1, 2], 3) == [0, 1]", "kind": "assert",
+                            "passed": True, "got": "[0, 1]", "expected": "[0, 1]"}]
     bad = run_solution(problem, problem["solution"], user_tests="print('hi')\nassert two_sum([1, 2], 3) == [1, 0], 'order'\n")
-    assert "AssertionError: order" in bad["user_tests"]["error"] and "<your tests>" in bad["user_tests"]["error"]
-    assert bad["user_tests"]["stdout"] == "hi\n"
+    bad = bad["user_tests"]
+    assert bad["error"].startswith("line 2:") and bad["stdout"] == "hi\n"
+    assert bad["cases"][0]["got"] == "[0, 1]" and bad["cases"][0]["passed"] is False
     loop = run_solution(problem, problem["solution"], user_tests="while True: pass\n")
     assert "longer than" in loop["user_tests"]["error"]
+
+
+def test_user_tests_show_bare_expressions_and_errors():
+    problem = BY_ID["two-sum"]
+    report = run_solution(problem, problem["solution"], user_tests="two_sum([3, 3], 6)\nx = 1 / 0\n")["user_tests"]
+    expr, crash = report["cases"]
+    assert expr["kind"] == "expr" and expr["got"] == "[0, 1]"
+    assert crash["kind"] == "stmt" and crash["passed"] is False and "ZeroDivisionError" in report["error"]
+
+
+def test_structures_convert_lists_and_trees():
+    reverse = BY_ID["reverse-linked-list"]
+    report = run_solution(reverse, reverse["solution"],
+                          user_tests="assert to_list(reverse_list(build_list([1, 2, 3]))) == [3, 2, 1]\n")
+    assert report["passed"] == report["total"] and report["user_tests"]["error"] is None
+    lca = BY_ID["lowest-common-ancestor"]
+    assert run_solution(lca, lca["solution"])["passed"] == len(lca["tests"])
+    cycle = BY_ID["linked-list-cycle"]
+    report = run_solution(cycle, cycle["solution"], user_tests="assert has_cycle(build_list([1, 2], pos=0))\n")
+    assert report["passed"] == report["total"] and report["user_tests"]["error"] is None
 
 
 def test_run_report_includes_pythonic_hints():

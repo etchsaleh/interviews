@@ -217,6 +217,15 @@ var PyDocs = (function () {
       quantize: ["quantize(exp, rounding=None)", "Round to the exponent's places: Decimal('0.01') for cents.", "Decimal", "d.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)"],
       normalize: ["normalize()", "Strip trailing zeros.", "Decimal", "d.normalize()"]
     },
+    ListNode: {
+      val: ["val", "The node's value.", "", ""],
+      next: ["next", "The next node, or None at the tail.", "ListNode", "while node:\n    node = node.next"]
+    },
+    TreeNode: {
+      val: ["val", "The node's value.", "", ""],
+      left: ["left", "Left child, or None.", "TreeNode", ""],
+      right: ["right", "Right child, or None.", "TreeNode", ""]
+    },
     Response: {
       json: ["json()", "Parse the body as JSON.", "", "data = resp.json()"],
       status_code: ["status_code", "HTTP status as an int (200, 404, 429...).", "int", ""],
@@ -520,6 +529,12 @@ var PyDocs = (function () {
     staticmethod: ["@staticmethod", "A method without self.", "", ""], classmethod: ["@classmethod", "A method that gets the class (cls): alternate constructors.", "", "@classmethod\ndef from_row(cls, row): ..."],
     callable: ["callable(obj)", "Can it be called?", "bool", ""], slice: ["slice(start, stop, step)", "A slice object.", "", ""],
     bytes: ["bytes(...)", "Immutable bytes.", "bytes", ""], bytearray: ["bytearray(...)", "Mutable bytes.", "", ""],
+    ListNode: ["ListNode(val=0, next=None)", "LeetCode's linked-list node, predefined on linked-list problems.", "ListNode", "dummy = ListNode(0, head)"],
+    TreeNode: ["TreeNode(val=0, left=None, right=None)", "LeetCode's binary-tree node, predefined on tree problems.", "TreeNode", ""],
+    build_list: ["build_list(values, pos=-1)", "Custom tests: [1, 2, 3] → a linked list (pos ≥ 0 makes the tail loop back to that node).", "ListNode", "to_list(reverse_list(build_list([1, 2, 3])))"],
+    to_list: ["to_list(head)", "Custom tests: a linked list → a Python list.", "list", ""],
+    build_tree: ["build_tree(level_order)", "Custom tests: [3, 9, 20, None, None, 15, 7] → a tree (None marks a gap).", "TreeNode", "build_tree([2, 1, 3])"],
+    to_tree: ["to_tree(root)", "Custom tests: a tree → its level-order list.", "list", ""],
     ValueError: ["ValueError", "Right type, wrong value: int('abc').", "", "raise ValueError(f'bad amount: {x}')"],
     KeyError: ["KeyError", "Missing dict key.", "", ""], IndexError: ["IndexError", "Index out of range.", "", ""],
     TypeError: ["TypeError", "Wrong type for the operation.", "", ""], RuntimeError: ["RuntimeError", "Generic runtime error.", "", ""],

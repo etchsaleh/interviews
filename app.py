@@ -75,6 +75,7 @@ def public_view(problem):
         "mode": problem.get("mode", "function"),
         "parts": problem.get("parts", []),
         "discussion": problem.get("discussion", []),
+        "structures": problem.get("structures"),
         "tests": [
             {"input": {"generated": t["gen"]} if "gen" in t else t["args"],
              "expected": t.get("expected"), "expected_label": t.get("expected_label"),

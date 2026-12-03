@@ -162,7 +162,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css):
     page_js = {name: (ROOT / "static" / name).read_text() for name in PAGE_JS}
     (out / "data" / "pages.json").write_text(json.dumps({"routes": routes, "anchors": anchors, "scripts": page_js}))
 
-    keys = ("id", "entry", "mode", "tests", "parts", "starter", "solution", "compare")
+    keys = ("id", "entry", "mode", "tests", "parts", "starter", "solution", "compare", "structures")
     items = {p["id"]: {k: p[k] for k in keys if k in p} for p in ALL_PROBLEMS if not server_only(p)}
     items.update({d["id"]: {k: d[k] for k in keys if k in d} for d in DRILLS})
     (out / "data" / "content.json").write_text(json.dumps({"items": items}))

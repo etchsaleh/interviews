@@ -427,14 +427,52 @@ var PracticeEditor = (function () {
     importEditor = editor;
     if (window.PracticeComplete) PracticeComplete.bindControls(function () { return editor.cm; });
     attachKeybar(document.querySelector('.keybar[data-for="code"]'), editor);
+    // Custom tests: your own asserts and calls, run with every Run and Submit while the panel is open.
     var testsKey = key + ":tests";
-    var testsStarter = "# Your own tests. They run against your code every time you run or submit.\n" +
-      "# e.g. assert " + entry + "(...) == ...\n";
-    var userTests = null;
-    if (interview) {
-      userTests = createEditor(document.getElementById("user-tests"), run);
-      userTests.set(store(testsKey) || testsStarter);
-      userTests.onChange(function () { store(testsKey, userTests.get()); });
+    var testsStarter = "# Your own test cases. They run against your code on every Run and Submit.\n" + starterTests();
+    // A first example as code: an assert, plus a bare call that shows its result.
+    function starterTests() {
+      var t = problem.tests.filter(function (x) { return Array.isArray(x.input) && x.expected !== undefined && x.expected !== null; })[0];
+      var generic = "# assert ... == ...   checks a case;  a bare expression shows its value\n";
+      if (isScript || !t) return generic;
+      if (problem.mode === "class") {
+        var ops = t.input[0], args = t.input[1], lines = ["obj = " + ops[0] + "(" + args[0].map(pyRepr).join(", ") + ")"];
+        for (var i = 1; i < ops.length && i < 8; i++) {
+          var call = "obj." + ops[i] + "(" + args[i].map(pyRepr).join(", ") + ")";
+          lines.push(t.expected[i] === null || t.expected[i] === undefined ? call : "assert " + call + " == " + pyRepr(t.expected[i]));
+        }
+        return lines.join("\n") + "\n";
+      }
+      var s = problem.structures || {}, kinds = s.args || [];
+      if (kinds.indexOf("node") >= 0) return generic;
+      var argText = t.input.map(function (a, i) {
+        if (kinds[i] === "list") return "build_list(" + pyRepr(a) + ")";
+        if (kinds[i] === "cycle") return "build_list(" + pyRepr(a[0]) + ", pos=" + a[1] + ")";
+        if (kinds[i] === "tree") return "build_tree(" + pyRepr(a) + ")";
+        return pyRepr(a);
+      }).join(", ");
+      var call = entry + "(" + argText + ")";
+      if (s.result === "list") call = "to_list(" + call + ")";
+      if (s.result === "tree") call = "to_tree(" + call + ")";
+      return "assert " + call + " == " + pyRepr(t.expected) + "\n" + call + "   # a bare call shows what it returns\n";
+    }
+    var testsPanel = document.getElementById("user-tests-panel");
+    var testsToggle = document.getElementById("user-tests-toggle");
+    var userTests = createEditor(document.getElementById("user-tests"), run);
+    userTests.set(store(testsKey) || testsStarter);
+    userTests.onChange(function () { store(testsKey, userTests.get()); });
+    function testsOpen() { return interview || testsPanel.classList.contains("open"); }
+    function setTestsOpen(open) {
+      testsPanel.classList.toggle("open", open);
+      testsToggle.setAttribute("aria-expanded", String(open));
+      try { localStorage.setItem("user-tests-open", open ? "1" : "0"); } catch (err) { /* no storage */ }
+      if (open) setTimeout(function () { userTests.refresh(); }, 0);
+    }
+    testsToggle.addEventListener("click", function () { if (!interview) setTestsOpen(!testsPanel.classList.contains("open")); });
+    setTestsOpen(store("user-tests-open") === "1");
+    function userTestCode() {
+      var code = userTests.get();
+      return testsOpen() && /^\s*[^#\s]/m.test(code) ? code : null;
     }
     refreshOnReveal([editor, userTests]);
 
@@ -470,7 +508,6 @@ var PracticeEditor = (function () {
     confirmClick(document.getElementById("btn-reset"), "Reset code? Click again", function () {
       editor.set(problem.starter);
       store(key, null);
-      if (userTests) { userTests.set(testsStarter); store(testsKey, null); }
       store(peekKey, null);
       store(roundKey, null);
       timer.reset();
@@ -563,13 +600,33 @@ var PracticeEditor = (function () {
     }
 
     function renderUserTests(ut) {
-      if (!ut) return;
-      var ok = !ut.error;
+      var count = document.getElementById("user-tests-count");
+      if (!ut) { count.textContent = ""; return; }
+      var cases = ut.cases || [];
+      var checks = cases.filter(function (c) { return c.kind !== "expr"; });
+      var passed = checks.filter(function (c) { return c.passed; }).length;
+      var ok = !ut.error && passed === checks.length;
+      count.textContent = checks.length ? passed + " / " + checks.length + " pass" : cases.length ? "ran" : "";
       var d = el("details", "case " + (ok ? "pass" : "fail"));
-      d.open = !ok;
-      d.appendChild(el("summary", "", (ok ? "✓ " : "✗ ") + "Your tests · " + ut.asserts + " assert" + (ut.asserts === 1 ? "" : "s")));
-      if (ut.error) d.appendChild(block("error", ut.error, "error"));
-      else if (!ut.asserts) d.appendChild(el("p", "muted small", "No asserts yet. Add a few for the edge cases you can think of."));
+      d.open = true;
+      d.appendChild(el("summary", "", (ok ? "✓ " : "✗ ") + "Custom tests" +
+        (checks.length ? " · " + passed + " of " + checks.length + " pass" : "")));
+      if (!cases.length && ut.error) d.appendChild(block("error", ut.error, "error"));
+      cases.forEach(function (c) {
+        var row = el("div", "ut-case " + (c.kind === "expr" && c.passed ? "expr" : c.passed ? "pass" : "fail"));
+        row.appendChild(el("span", "mark", c.kind === "expr" && c.passed ? "›" : c.passed ? "✓" : "✗"));
+        row.appendChild(el("span", "src", c.source));
+        if (c.kind === "expr" && c.passed) { row.appendChild(el("span", "muted", "→")); row.appendChild(el("span", "val", c.got)); }
+        d.appendChild(row);
+        if (!c.passed) {
+          var detail = el("div", "ut-detail");
+          if (c.error) detail.appendChild(block("error", c.error, "error"));
+          else if (c.got !== undefined) { detail.appendChild(block("got", c.got)); detail.appendChild(block("expected", c.expected)); }
+          else if (c.message) detail.appendChild(block("message", c.message));
+          d.appendChild(detail);
+        }
+      });
+      if (ut.error && cases.length && /took longer/.test(ut.error)) d.appendChild(block("error", ut.error, "error"));
       if (ut.stdout) d.appendChild(block("stdout", ut.stdout));
       results.appendChild(d);
     }
@@ -592,7 +649,7 @@ var PracticeEditor = (function () {
       post("/api/run", {
         id: problem.id, code: editor.get(), upto: part,
         examples_only: interview && !submit,
-        user_tests: userTests ? userTests.get() : null
+        user_tests: userTestCode()
       }).then(function (report) {
         if (!report.ok) {
           PracticeProgress.log({ kind: "run", id: problem.id, passed: 0, total: 0, part: part, interview: interview, submit: submit, error: true });

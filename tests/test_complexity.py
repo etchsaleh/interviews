@@ -186,7 +186,8 @@ def test_every_reference_solution_analyzes_without_errors():
     for p in BY_ID.values():
         r = analyze(p["solution"], p["entry"], p.get("mode", "function"))
         assert "error" not in r, (p["id"], r)
-        assert r["time"] != "O(2ⁿ)", p["id"]  # none of them is exponential
+        if "backtracking" not in p["tags"]:  # enumerating subsets is exponential by nature
+            assert r["time"] != "O(2ⁿ)", p["id"]
 
 
 def test_bad_code_is_reported_not_raised():

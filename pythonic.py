@@ -50,7 +50,8 @@ class _Reviewer(ast.NodeVisitor):
     # ----------------------------------------------------------------- loops
     def visit_For(self, node):
         it = node.iter
-        if _is_call(it, "range") and len(it.args) == 1 and _is_len_call(it.args[0]):
+        counting = isinstance(node.target, ast.Name) and node.target.id == "_"  # "repeat len(q) times" (BFS levels)
+        if _is_call(it, "range") and len(it.args) == 1 and _is_len_call(it.args[0]) and not counting:
             self.add(node, "range-len", "`for i in range(len(xs))` is a Java-style index loop.",
                      "Iterate directly (`for x in xs`), or use `for i, x in enumerate(xs)` if you need the index.")
         if (isinstance(it, ast.Call) and isinstance(it.func, ast.Attribute) and it.func.attr == "keys"

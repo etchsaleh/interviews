@@ -33,7 +33,7 @@ _state = {}
 
 
 def _load(code):
-    namespace = {"__name__": "solution"}
+    namespace = {"__name__": "solution", **harness.STRUCTURE_HELPERS}
     out = io.StringIO()
     try:
         compiled = compile(code, "solution.py", "exec")
@@ -93,8 +93,13 @@ def run_test(i):
         return json.dumps(result)
     start = time.perf_counter()
     try:
+        structures = problem.get("structures") or {}
         with contextlib.redirect_stdout(out):
+            if structures:
+                args = harness.adapt_args(args, structures.get("args"))
             actual = run(_state["namespace"], problem["entry"], args)
+            if structures:
+                actual = harness.adapt_result(actual, structures.get("result"))
         result["actual"] = harness.to_jsonable(actual)
     except BaseException as exc:  # noqa: BLE001
         result["error"] = harness.short_traceback(exc)

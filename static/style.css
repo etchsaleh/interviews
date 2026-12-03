@@ -313,10 +313,30 @@ div.CodeMirror span.CodeMirror-nonmatchingbracket { color: var(--fail) !importan
 .cm-s-default .cm-atom { color: var(--tok-number); }
 .cm-s-default .cm-error { color: var(--fail); background: none; }
 
-.user-tests { display: none; border-top: 1px solid var(--border); }
-body.interview .user-tests { display: flex; flex-direction: column; flex: 0 0 150px; }
-.user-tests > .muted { padding: 7px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.user-tests { display: flex; flex-direction: column; flex: 0 0 auto; border-top: 1px solid var(--border); }
+.user-tests.open, body.interview .user-tests { flex: 0 0 170px; }
 .user-tests .editor-wrap { min-height: 0; }
+.user-tests:not(.open) .editor-wrap { display: none; }
+body.interview .user-tests .editor-wrap { display: block; }
+.user-tests-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 14px; flex: 0 0 auto;
+  background: var(--surface-2); border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+  color: var(--text); font: 500 12.5px var(--sans); text-align: left; cursor: pointer;
+}
+.user-tests:not(.open) .user-tests-head { border-bottom: 0; }
+.user-tests-head:hover { background: var(--surface-3); }
+.user-tests-head .chev { display: inline-block; width: 10px; color: var(--muted); transition: transform .15s ease; }
+.user-tests.open .chev, body.interview .user-tests .chev { transform: rotate(90deg); }
+.user-tests-hint { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.user-tests-hint code { font-size: 11px; }
+.ut-case { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; font: 12px/1.5 var(--mono); }
+.ut-case .mark { flex: 0 0 auto; font-weight: 600; }
+.ut-case.pass .mark { color: var(--pass); }
+.ut-case.fail .mark { color: var(--fail); }
+.ut-case.expr .mark { color: var(--accent); }
+.ut-case .src { color: var(--text-2); word-break: break-word; }
+.ut-case .val { color: var(--text); font-weight: 500; }
+.ut-detail { margin: 2px 0 6px 18px; }
 
 /* results dock */
 .results-dock { flex: 0 1 auto; max-height: 46%; overflow-y: auto; border-top: 1px solid var(--border); background: var(--bg); }
@@ -624,7 +644,8 @@ body.interview .practice-only { display: none !important; }
   .workspace .toolbar .toggle { position: absolute; right: 12px; top: 8px; height: 30px; margin: 0; }
   .workspace .toolbar { position: relative; }
   #btn-run::after { content: none; }
-  body.interview .user-tests { flex-basis: 120px; }
+  .user-tests.open, body.interview .user-tests { flex-basis: 140px; }
+  .user-tests-hint { display: none; }
 
   /* the editor: readable size, comfortable gutter */
   .CodeMirror, .plain-editor { font-size: 13.5px; line-height: 1.6; }

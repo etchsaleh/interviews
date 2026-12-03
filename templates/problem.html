@@ -115,8 +115,11 @@
   </div>
   <div class="keybar" data-for="code" aria-label="Insert a symbol"></div>
   <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
-  <div class="user-tests">
-    <div class="muted small">Your tests · <code>assert</code>s that run against your code on every run and submit</div>
+  <div class="user-tests" id="user-tests-panel">
+    <button type="button" class="user-tests-head" id="user-tests-toggle" aria-expanded="false">
+      <span class="chev" aria-hidden="true">›</span><strong>Custom tests</strong><span class="muted small" id="user-tests-count"></span>
+      <span class="muted small user-tests-hint"><code>assert f(x) == y</code> checks a case · a bare <code>f(x)</code> shows its result</span>
+    </button>
     <div class="editor-wrap"><textarea id="user-tests" spellcheck="false"></textarea></div>
   </div>
   <div class="results-dock">

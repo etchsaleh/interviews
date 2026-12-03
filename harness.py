@@ -64,6 +64,122 @@ def short_traceback(exc):
     return "".join(lines)
 
 
+# --------------------------------------------------------------------- linked lists and trees
+# LeetCode's node classes, predefined for the user's code like on LeetCode. Tests store lists
+# and level-order arrays; `structures` in the problem says which arguments to convert.
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val = val
+        self.next = next
+
+    def __repr__(self):
+        return f"ListNode({to_list(self, limit=20)})"
+
+
+class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val = val
+        self.left = left
+        self.right = right
+
+    def __repr__(self):
+        return f"TreeNode({to_tree(self)})"
+
+
+def build_list(values, pos=-1):
+    """[1, 2, 3] -> 1 -> 2 -> 3. With pos >= 0 the tail links back to node `pos` (a cycle)."""
+    nodes = [ListNode(v) for v in values]
+    for a, b in zip(nodes, nodes[1:]):
+        a.next = b
+    if nodes and pos >= 0:
+        nodes[-1].next = nodes[pos]
+    return nodes[0] if nodes else None
+
+
+def to_list(head, limit=100_000):
+    out = []
+    while head is not None:
+        if len(out) >= limit:
+            if limit < 100_000:
+                return out + ["..."]
+            raise ValueError("The list has a cycle (or is far too long).")
+        out.append(head.val)
+        head = head.next
+    return out
+
+
+def build_tree(values):
+    """Level order with None for gaps, like LeetCode: [3, 9, 20, None, None, 15, 7]."""
+    if not values or values[0] is None:
+        return None
+    root = TreeNode(values[0])
+    queue, i = [root], 1
+    for node in queue:
+        if i >= len(values):
+            break
+        for side in ("left", "right"):
+            if i < len(values) and values[i] is not None:
+                child = TreeNode(values[i])
+                setattr(node, side, child)
+                queue.append(child)
+            i += 1
+    return root
+
+
+def to_tree(root):
+    out, queue = [], [root]
+    for node in queue:
+        out.append(None if node is None else node.val)
+        if node is not None:
+            queue += [node.left, node.right]
+    while out and out[-1] is None:
+        out.pop()
+    return out
+
+
+def find_node(root, val):
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node is None:
+            continue
+        if node.val == val:
+            return node
+        stack += [node.left, node.right]
+    raise ValueError(f"No node with value {val!r} in the tree.")
+
+
+STRUCTURE_HELPERS = {"ListNode": ListNode, "TreeNode": TreeNode, "build_list": build_list, "to_list": to_list,
+                     "build_tree": build_tree, "to_tree": to_tree}
+
+
+def adapt_args(args, kinds):
+    """Convert stored arguments: "list" ([1, 2] -> ListNode), "cycle" ([values, pos]),
+    "tree" (level order -> TreeNode), "node" (a value -> that node of the first tree argument)."""
+    out = list(args)
+    for i, kind in enumerate(kinds or []):
+        if kind == "list":
+            out[i] = build_list(out[i])
+        elif kind == "cycle":
+            out[i] = build_list(*out[i])
+        elif kind == "tree":
+            out[i] = build_tree(out[i])
+    for i, kind in enumerate(kinds or []):
+        if kind == "node":
+            out[i] = find_node(out[kinds.index("tree")], out[i])
+    return out
+
+
+def adapt_result(value, kind):
+    if kind == "list":
+        return to_list(value)
+    if kind == "tree":
+        return to_tree(value)
+    if kind == "node":
+        return None if value is None else value.val
+    return value
+
+
 def run_function(namespace, entry, args):
     fn = namespace.get(entry)
     if not callable(fn):
@@ -102,7 +218,8 @@ def main():
         source = f.read()
 
     results = []
-    namespace = {"__name__": "solution"}
+    namespace = {"__name__": "solution", **STRUCTURE_HELPERS}
+    structures = spec.get("structures") or {}
     load_out = io.StringIO()
     try:
         code = compile(source, "solution.py", "exec")
@@ -144,7 +261,11 @@ def main():
             if can_alarm:
                 signal.setitimer(signal.ITIMER_REAL, limit_ms / 1000)
             with contextlib.redirect_stdout(out):
+                if structures:
+                    args = adapt_args(args, structures.get("args"))
                 actual = runner(namespace, spec["entry"], args)
+                if structures:
+                    actual = adapt_result(actual, structures.get("result"))
             if can_alarm:
                 signal.setitimer(signal.ITIMER_REAL, 0)
             results.append({"actual": to_jsonable(actual), "error": None})
@@ -168,28 +289,77 @@ def main():
     print(MARKER + json.dumps(report))
 
 
+def _short(value, limit=300):
+    text = repr(value)
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
 def run_user_tests(namespace, code, base_url, can_alarm):
-    """Interview mode: the candidate's own asserts, run against their solution."""
+    """The candidate's own tests, run against their solution, one statement at a time.
+
+    Each `assert` is checked on its own, so one failure doesn't hide the rest; for
+    `assert a == b` the report shows both sides. A bare expression (`two_sum([3, 3], 6)`)
+    reports its value, like LeetCode's custom input. Other statements (imports, setup,
+    loops) just run.
+    """
+    import ast
+
     scope = dict(namespace)
     scope["tmpdir"] = tempfile.mkdtemp(prefix="u", dir=os.getcwd())
     if base_url:
         scope["base_url"] = base_url
-    out = io.StringIO()
-    error = None
+    try:
+        tree = ast.parse(code, "<your tests>")
+    except SyntaxError as exc:
+        return {"error": "".join(traceback.format_exception_only(type(exc), exc)), "stdout": "", "cases": []}
+
+    def evaluate(node):
+        expr = ast.fix_missing_locations(ast.Expression(body=node))
+        return eval(compile(expr, "<your tests>", "eval"), scope)
+
+    def source(node):
+        return (ast.get_source_segment(code, node) or "").strip()
+
+    out, cases, error = io.StringIO(), [], None
     try:
         if can_alarm:
-            signal.setitimer(signal.ITIMER_REAL, DEFAULT_TEST_LIMIT_MS / 1000)
+            signal.setitimer(signal.ITIMER_REAL, DEFAULT_TEST_LIMIT_MS * 2.5 / 1000)
         with contextlib.redirect_stdout(out):
-            exec(compile(code, "<your tests>", "exec"), scope)
+            for node in tree.body:
+                case = {"line": node.lineno, "source": source(node)}
+                try:
+                    if isinstance(node, ast.Assert):
+                        case["kind"] = "assert"
+                        test = node.test
+                        if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.Eq):
+                            got, want = evaluate(test.left), evaluate(test.comparators[0])
+                            case.update(passed=bool(got == want), got=_short(got), expected=_short(want))
+                        else:
+                            case["passed"] = bool(evaluate(test))
+                            if not case["passed"] and node.msg is not None:
+                                case["message"] = str(evaluate(node.msg))
+                    elif isinstance(node, ast.Expr) and not (
+                            isinstance(node.value, ast.Constant) or
+                            (isinstance(node.value, ast.Call) and getattr(node.value.func, "id", "") == "print")):
+                        case.update(kind="expr", passed=True, got=_short(evaluate(node.value)))
+                    else:
+                        exec(compile(ast.Module(body=[node], type_ignores=[]), "<your tests>", "exec"), scope)
+                        continue
+                except TestTimeout:
+                    raise
+                except BaseException as exc:  # noqa: BLE001 - report it against this statement
+                    case.update(kind=case.get("kind", "stmt"), passed=False, error=short_traceback(exc))
+                cases.append(case)
     except TestTimeout:
-        error = f"Your tests took longer than {DEFAULT_TEST_LIMIT_MS} ms."
-    except BaseException as exc:  # noqa: BLE001 - an AssertionError is the expected failure
-        error = short_traceback(exc) if not isinstance(exc, SyntaxError) else "".join(
-            traceback.format_exception_only(type(exc), exc))
+        error = f"Your tests took longer than {DEFAULT_TEST_LIMIT_MS * 2.5 / 1000:g} s."
     finally:
         if can_alarm:
             signal.setitimer(signal.ITIMER_REAL, 0)
-    return {"error": error, "stdout": out.getvalue()}
+    failed = [c for c in cases if not c["passed"]]
+    if failed and not error:
+        first = failed[0]
+        error = f"line {first['line']}: " + (first.get("error") or f"{first['source']} failed").strip().splitlines()[-1]
+    return {"error": error, "stdout": out.getvalue(), "cases": cases}
 
 
 if __name__ == "__main__":
