@@ -420,6 +420,28 @@ get_balance(31)   None
     },
 
     # ------------------------------------------------------------ Google L4
+    "g-random-pool": {
+        "spot": "\"O(1) insert, delete **and** get-random\" needs two structures that cover each other's "
+                "weakness: a list (random index in O(1)) and a dict from item to index (O(1) lookup), "
+                "with **swap-with-last** removal. Weighted picks with updates add a Fenwick tree.",
+        "brute": "a `set` and `random.choice(list(s))`: O(n) per pick. A plain list with `list.remove`: "
+                 "O(n) per removal. Both are fine to say first; the 100,000-operation test rules them out.",
+        "walk": """of add a, b, c, then remove a:
+
+```
+add a     servers [a]          pos {a: 0}
+add b     servers [a, b]       pos {a: 0, b: 1}
+add c     servers [a, b, c]    pos {a: 0, b: 1, c: 2}
+remove a  last is c: move it to index 0, pop the end
+          servers [c, b]       pos {c: 0, b: 1}
+pick      random.choice(servers): c or b, 50 / 50
+```""",
+        "follow": "duplicates allowed (each copy counts once more: LeetCode 381): map each item to a "
+                  "**set** of indices. Picks that must also be least-loaded (\"power of two choices\"): "
+                  "pick two at random and send to the less busy one, which is what real load balancers "
+                  "do. Many processes sharing one pool: each keeps a local copy fed by health-check "
+                  "events; randomness still balances load without coordination.",
+    },
     "g-snapshot-array": {
         "spot": "\"what was the value at version v?\" is **versioned data**: copy-on-snap first, then "
                 "per-slot histories with binary search.",
