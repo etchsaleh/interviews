@@ -649,4 +649,102 @@ cap 13   [4, 8] [3, 6] [5]         no               -> lo = 14   answer 14
                   "`(end, room)` for busy ones. The events alternative: sort `(start, +1)` and "
                   "`(end, -1)` with ends before starts at equal times, and track the running maximum.",
     },
+    "g-message-gate": {
+        "spot": "\"don't repeat X within T seconds\" is a **hash map from key to last time**. When "
+                "memory has to stay bounded, add a **queue in time order** so old entries can be "
+                "dropped from the front, the same shape as a sliding-window rate limiter.",
+        "brute": "keep a list of every `(time, message)` printed and scan it on each call: O(n) per "
+                 "call and memory that never shrinks.",
+        "walk": """with a 10 s window (`last` maps message -> last print time; the queue holds prints in time order):
+
+```
+call            queue before trim     last[msg]   result
+(1, "foo")      []                    -           print    queue [(1,foo)]
+(2, "bar")      [(1,foo)]             -           print    queue [(1,foo),(2,bar)]
+(3, "foo")      [(1,foo),(2,bar)]     1           3 < 11: suppress
+(10, "foo")     [(1,foo),(2,bar)]     1           10 < 11: suppress
+(11, "foo")     trim (1,foo)          -           print    queue [(2,bar),(11,foo)]
+(12, "bar")     trim (2,bar)          -           print
+```
+
+Trimming pops entries with `time <= now - 10` and deletes their map key, so the map only ever
+holds messages printed in the last 10 seconds.""",
+        "follow": "allow up to `burst` prints per window: keep a small deque of print times per "
+                  "message and allow while it has fewer than `burst` recent ones. Many threads: one "
+                  "lock around the check-and-record, or shard the map by message hash. Out-of-order "
+                  "timestamps from many machines: buffer briefly and sort, or accept a little slack.",
+    },
+    "g-nesting-boxes": {
+        "spot": "\"longest chain where each item fits strictly inside the next\" in two dimensions "
+                "is **sort one dimension, LIS on the other** (LeetCode 354, Russian Doll Envelopes).",
+        "brute": "sort by width, then the O(n²) DP: `best[i] = 1 + max(best[j])` over smaller crates "
+                 "`j`. Correct, and the expected first answer; too slow for 100,000 crates.",
+        "walk": """on `[[5, 4], [6, 4], [6, 7], [2, 3]]`. Sort by width ascending and, for equal
+widths, height **descending**, then run LIS on the heights:
+
+```
+sorted      [2, 3]  [5, 4]  [6, 7]  [6, 4]
+height      3       4       7       4
+tails       [3]     [3, 4]  [3,4,7] [3, 4, 7]   (4 replaces 4: no change)   -> 3
+```
+
+The descending tie-break stops `[6, 4]` and `[6, 7]` from both joining a chain: equal widths
+don't nest. With `rotate=True`, normalise each crate to `(short, long)` first: `[4, 5]`,
+`[4, 6]`, `[6, 7]`, `[2, 3]` gives the chain `[2, 3] -> [4, 5] -> [6, 7]`, also 3.""",
+        "follow": "return the chain itself: store each crate's predecessor index when it lands in "
+                  "`tails`. Three dimensions: sorting no longer reduces it to LIS; O(n²) DP, or a "
+                  "2-D Fenwick/CDQ divide and conquer for large n. Allowing equal sizes to nest: "
+                  "sort heights ascending on ties and use `bisect_right`.",
+    },
+    "g-two-budget-jobs": {
+        "spot": "\"pick items, each at most once, under a capacity\" is a **0/1 knapsack**; two "
+                "capacities (CPU and memory) make the table 2-D: `best[c][m]`.",
+        "brute": "every subset of jobs: 2ⁿ, which is 2⁶⁰ here. Memoised recursion on "
+                 "`(index, cpu_left, mem_left)` is the same DP top-down: 60 × 101 × 101 states.",
+        "walk": """for `max_value` on `[(2, 4, 10), (3, 1, 4), (1, 3, 5), (4, 4, 12)]`,
+cpu = 5, mem = 6. `best[c][m]` is the best value within budgets `c` and `m`; each job updates
+the table from the top corner **down** so it's used once:
+
+```
+after job   best[5][6]   why
+(2,4,10)    10           job 0 fits
+(3,1,4)     14           best[2][5] + 4 = 10 + 4: jobs 0 and 1
+(1,3,5)     14           best[4][3] + 5 = 4 + 5 = 9 is worse
+(4,4,12)    14           best[1][2] + 12 = 0 + 12 is worse
+```
+
+For **Show the plan**, keep one table per job (or one bit per job and cell): walking back from
+`(5, 6)`, a value that changed at job `i` means job `i` was taken.""",
+        "follow": "this is O(n · cpu · mem): three nested loops, and that's the bound to state. "
+                  "Interviewers reaching for \"O(N²)\" usually mean dropping the job dimension from "
+                  "memory (the in-place downward update), not from time. Large budgets with small "
+                  "values: flip the table to `min cpu for (value, mem)`. Edge cases to say out loud: "
+                  "zero-size jobs, a zero budget, and jobs bigger than either budget.",
+    },
+    "g-brace-expansion": {
+        "spot": "\"generate every combination\" with output that can be exponential is "
+                "**backtracking / cartesian product**; nested brackets add **recursive descent** "
+                "parsing. Counting instead of listing turns into multiplying and adding.",
+        "brute": "repeatedly find an innermost `{...}`, substitute each alternative and re-scan the "
+                 "string: correct but re-parses every partial string, so it's far slower than "
+                 "parsing once.",
+        "walk": """for `r{a{1,2},b}`: parse into a tree once, then expand bottom-up.
+
+```
+pattern   r  {  a{1,2} , b  }
+tree      seq[ "r", group[ seq["a", group["1","2"]], seq["b"] ] ]
+inner     group["1","2"]                 -> ["1", "2"]
+alt 1     "a" x ["1","2"]                -> ["a1", "a2"]
+alt 2     "b"                            -> ["b"]
+group     union                          -> ["a1", "a2", "b"]
+whole     "r" x [...]                    -> ["ra1", "ra2", "rb"]
+```
+
+Counting uses the same tree: a sequence multiplies its parts' counts and a group adds its
+alternatives' counts, so `{a,b}` repeated 100 times is 2¹⁰⁰ without listing anything.""",
+        "follow": "why memoising doesn't help the listing: the output itself is up to 2ⁿ strings, "
+                  "so any algorithm that lists them is at least that big; caching only saves "
+                  "re-parsing. Lazily stream names with generators (`itertools.product`) instead of "
+                  "building the list. Ranges like `{1..20}`: one more token in the parser.",
+    },
 }
