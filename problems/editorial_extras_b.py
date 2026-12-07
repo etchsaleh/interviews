@@ -883,4 +883,30 @@ log                  merchant1 window      merchant2 window      events
                   "it passes), noisy alerts (minimum volume, different trigger and resolve "
                   "thresholds), and memory (evict merchants whose deque is empty).",
     },
+    "stripe-fraud-rings": {
+        "spot": "**connected components with \"shared X\" links.** \"Same group if they share a "
+                "device, transitively\" is union-find (or BFS over a customer-device graph). Each "
+                "new part adds a link type or a per-group aggregate, not a new algorithm.",
+        "brute": "compare every pair of customers and merge their sets while any two rings share "
+                 "a device or card: O(n^2) or worse, but easy to trust, so the randomized test "
+                 "uses it. Union-find with a \"first customer per key\" map is near O(n).",
+        "walk": """on the part 3 example (`customer:device:card:risk`):
+
+```
+line          key used           first_user / union                 rings so far
+A:d1:123:90   (dev,d1) (card,123) new, new                           {A}
+B:d2:456:50   (dev,d2) (card,456) new, new                           {A} {B}
+C:d3:123:0    (card,123) -> A     union(C, A)                        {A,C} {B}
+D:d2:789:100  (dev,d2) -> B       union(D, B)                        {A,C} {B,D}
+E:d2:456:30   (dev,d2) (card,456) union(E, B) twice (same root)      {A,C} {B,D,E}
+
+risks: {A,C} drop C (0) -> 90/1 = 90.0;  {B,D,E} -> 180/3 = 60.0;  sorted -> [90.0, 60.0]
+```""",
+        "follow": "OA strategy: keep one `group_customers` helper and make each part a thin "
+                  "function on top. If an example contradicts the stated rule (the reported "
+                  "E:d2:123), code the rule, note the discrepancy, and check what the hidden "
+                  "tests reward. Follow-ups: streaming (union-find is already incremental), "
+                  "super-shared keys like a cafe's device (cap users per key), deletions "
+                  "(rebuild periodically, or a graph with BFS).",
+    },
 }

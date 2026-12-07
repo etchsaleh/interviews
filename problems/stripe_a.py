@@ -772,3 +772,342 @@ over it; forgetting that a resolved alert may trigger again.
 }
 
 PROBLEMS.append(ALERTS)
+
+
+# ============================================================ fraud rings (shared device or card)
+RINGS_SOLUTION = '''from collections import defaultdict
+
+
+class UnionFind:
+    def __init__(self):
+        self.parent: dict[str, str] = {}
+        self.size: dict[str, int] = {}
+
+    def add(self, x: str) -> None:
+        if x not in self.parent:
+            self.parent[x] = x
+            self.size[x] = 1
+
+    def find(self, x: str) -> str:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while x != root:                      # path compression, no recursion
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a: str, b: str) -> None:
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return
+        if self.size[a] < self.size[b]:
+            a, b = b, a
+        self.parent[b] = a
+        self.size[a] += self.size[b]
+
+
+def parse(line: str):
+    """'customer:device[:card[:risk]]' -> (customer, device, card or None, risk or None)."""
+    fields = [f.strip() for f in line.split(":")]
+    customer, device = fields[0], fields[1]
+    card = fields[2] if len(fields) > 2 else None
+    risk = float(fields[3]) if len(fields) > 3 else None
+    return customer, device, card, risk
+
+
+def group_customers(transactions: list[str]) -> list[list[str]]:
+    uf = UnionFind()
+    first_user = {}   # ("device", id) or ("card", id) -> first customer seen with it
+    for line in transactions:
+        customer, device, card, _ = parse(line)
+        uf.add(customer)
+        for key in (("device", device), ("card", card)):   # separate namespaces
+            if key[1] is None:
+                continue
+            if key in first_user:
+                uf.union(customer, first_user[key])
+            else:
+                first_user[key] = customer
+    groups = defaultdict(list)
+    for customer in uf.parent:
+        groups[uf.find(customer)].append(customer)
+    return [sorted(group) for group in groups.values()]
+
+
+def fraud_rings(transactions: list[str]) -> list[list[str]]:
+    return sorted(group_customers(transactions), key=lambda ring: (-len(ring), ring[0]))
+
+
+def largest_ring(transactions: list[str]) -> int:
+    return max((len(ring) for ring in group_customers(transactions)), default=0)
+
+
+def ring_risks(transactions: list[str]) -> list[float]:
+    risk = {}
+    for line in transactions:
+        customer, _, _, value = parse(line)
+        risk[customer] = value                 # a customer's last entry wins
+    scores = []
+    for ring in group_customers(transactions):
+        members = [risk[c] for c in ring if risk[c] != 0]   # removed after grouping
+        if members:
+            scores.append(round(sum(members) / len(members), 2))
+    return sorted(scores, reverse=True)
+'''
+
+RINGS_BRUTE = '''
+def _brute(lines):
+    rows = [l.split(":") for l in lines]
+    names = list(dict.fromkeys(r[0] for r in rows))
+    keys, risk = {n: set() for n in names}, {}
+    for r in rows:
+        keys[r[0]] |= {("d", r[1]), ("c", r[2])}
+        risk[r[0]] = float(r[3])
+    rings = [{n} for n in names]
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(rings)):
+            for j in range(i + 1, len(rings)):
+                if set().union(*(keys[n] for n in rings[i])) & set().union(*(keys[n] for n in rings[j])):
+                    rings[i] |= rings.pop(j)
+                    merged = True
+                    break
+            if merged:
+                break
+    scores = []
+    for ring in rings:
+        live = [risk[n] for n in ring if risk[n] != 0]
+        if live:
+            scores.append(round(sum(live) / len(live), 2))
+    return sorted(sorted(r) for r in rings), sorted(scores, reverse=True)
+'''
+
+RINGS = {
+    "id": "stripe-fraud-rings",
+    "title": "Fraud Rings",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["union find", "graph", "connected components", "hash map", "parsing", "sorting"],
+    "entry": "fraud_rings",
+    "mode": "script",
+    "target_minutes": 45,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment. Each part builds on the previous one.*
+
+Find customers who are working together in a payment scam (a **fraud ring**). You get a
+list of transactions `customer:device_id`. A customer can have several entries, with the
+same or different devices.
+
+Two customers are in the same ring if they used the same device. This is **transitive**: if B
+shares a device with C, and B shares another device with D, then B, C and D are one ring.
+
+```python
+def fraud_rings(transactions: list[str]) -> list[list[str]]: ...
+```
+
+**Part 1:** return every ring (customers with no shared device are rings of one). Sort each
+ring's names alphabetically; sort the rings by **size, largest first**, and ties by their
+first name.
+
+```python
+fraud_rings(["A:d1", "B:d2", "C:d3", "D:d2", "B:d3"])
+# [["B", "C", "D"], ["A"]]       B-C share d3, B-D share d2; nobody else uses d1
+```
+""",
+    "parts": [
+        {
+            "title": "Rings by shared device",
+            "description": """
+Up to 100,000 transactions.
+""",
+        },
+        {
+            "title": "Largest ring, with credit cards",
+            "description": """
+Transactions now have a third field: `customer:device_id:credit_card_id`. A **shared card**
+links customers exactly like a shared device (also transitively, and mixing the two:
+A-B by device and B-C by card puts A, B and C in one ring). `fraud_rings` must handle both
+formats. A device id and a card id that happen to be equal strings are **not** a link.
+
+Add:
+
+```python
+def largest_ring(transactions: list[str]) -> int: ...   # 0 for no transactions
+
+largest_ring(["A:d1:123", "B:d2:456", "C:d3:123", "D:d2:789", "E:d2:456"])
+# 3       rings {A, C} (card 123) and {B, D, E} (device d2)
+```
+""",
+        },
+        {
+            "title": "Risk per ring",
+            "description": """
+Transactions gain a fourth field: `customer:device_id:credit_card_id:risk_factor` (a
+non-negative number). Add:
+
+```python
+def ring_risks(transactions: list[str]) -> list[float]: ...
+
+ring_risks(["A:d1:123:90", "B:d2:456:50", "C:d3:123:0", "D:d2:789:100", "E:d2:456:30"])
+# [90.0, 60.0]       {A, C}: C has risk 0, so (90) / 1;  {B, D, E}: (50 + 100 + 30) / 3
+```
+
+A ring's risk is the **average risk factor of its members**, but customers with risk
+factor **0 are removed** from their ring first. Rings are formed before the removal, so a
+removed customer can still be the link that joins others. A ring left with no members has
+no risk and is left out. A customer's risk factor is the one on their **last** entry.
+Round each average to 2 decimal places with `round(x, 2)`, and return the risks sorted
+**highest first**.
+""",
+        },
+    ],
+    "discussion": [
+        "Transactions keep arriving as a stream. How do you maintain rings incrementally, and why is union-find a good fit (and what can't it do)?",
+        "A shared device in a coffee shop or a family card links unrelated people into one giant ring. How would you limit that (ignore keys with too many users, weight links)?",
+        "Now customers can be removed (account closed). Why is deletion hard with union-find, and what would you do?",
+        "The reported example put E on card 123 yet listed {A, C} and {B, D, E} as separate rings. Which rule would produce that, and how would you raise the discrepancy in an interview?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `line.split(":")` gives a list; `fields[2] if len(fields) > 2 else None` for optional fields.
+- `Map<String, List<String>> m = new HashMap<>(); m.computeIfAbsent(k, ...)` → `defaultdict(list)`.
+- Union-find needs no class library: two dicts (`parent`, `size`).
+- Python's recursion limit is about 1,000: a recursive DFS or `find` on a 50,000-long chain
+  raises `RecursionError`. Use a loop, or an explicit stack.
+- Sort by several keys: `sorted(rings, key=lambda r: (-len(r), r[0]))`; `max(xs, default=0)`
+  for an empty list.
+- Tuple keys keep namespaces apart: `("device", "123") != ("card", "123")`.
+""",
+    "starter": '''def fraud_rings(transactions: list[str]) -> list[list[str]]:
+    pass
+''',
+    "solution": RINGS_SOLUTION,
+    "editorial": [
+        """
+**Idea:** customers are nodes; each device links all customers who used it. Rings are the
+connected components. With union-find you never build the edges: remember the **first
+customer** seen for each device, and union every later user of that device with them.
+
+**Steps:** parse each line; `uf.add(customer)`; if the device is in `first_user`, union with
+that customer, else record it. Then group customers by `find(customer)`, sort each group,
+and sort groups by `(-len, first name)`.
+
+**Complexity:** O(n α(n)) for the unions plus O(n log n) for sorting.
+
+**Pitfalls:** linking only consecutive transactions; forgetting a customer with several
+entries (add every customer, even one with no shared device); a recursive `find` or DFS on
+a long chain (`RecursionError` in Python); returning sets (not JSON-like, unordered).
+""",
+        """
+**Idea:** a card is just another key. Union through `("device", id)` and `("card", id)` keys
+in the same loop; the tuple keeps a device `"123"` apart from a card `"123"`.
+
+**Steps:** extend `parse` to return an optional card; loop over both keys. `largest_ring`
+is `max(len(ring) for ring in groups, default=0)`.
+
+**Complexity:** unchanged.
+
+**Pitfalls:** grouping by device and by card separately and returning the larger of the two
+answers (misses rings that mix both links); one dict for devices and cards together with
+raw ids (false links).
+""",
+        """
+**Idea:** group exactly as before, then score each ring: average the risk factors of the
+members whose risk isn't 0.
+
+**Steps:** a dict `risk[customer]` from each line (last entry wins). For each ring, the
+non-zero risks; skip the ring if none; else `round(sum / count, 2)`. Sort descending.
+
+**Complexity:** O(n log n).
+
+**Pitfalls:** removing zero-risk customers before grouping (a removed customer can be the
+only link between two halves of a ring); dividing by the ring's original size; dividing by
+zero when every member is removed; sorting rings by size instead of by risk.
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = fraud_rings(["A:d1", "B:d2", "C:d3", "D:d2", "B:d3"])
+        """, [["B", "C", "D"], ["A"]], label="example from the statement"),
+        T(1, """
+            result = fraud_rings(["A:d1", "A:d2", "B:d2", "X:d9", "X:d9"])
+        """, [["A", "B"], ["X"]], label="customers with several entries"),
+        T(1, """
+            result = fraud_rings(["A:d1", "B:d2", "C:d3", "D:d4", "B:d1", "C:d4", "D:d2"])
+        """, [["A", "B", "C", "D"]], label="links that only join up later (A-B, B-D, D-C)"),
+        T(1, """
+            result = fraud_rings(["Z:z", "Y:y", "M:m", "N:m", "K:k", "L:k"])
+        """, [["K", "L"], ["M", "N"], ["Y"], ["Z"]], label="order: largest first, ties by first name"),
+        T(1, """
+            result = fraud_rings([])
+        """, [], label="no transactions"),
+        T(1, """
+            logs = []
+            for i in range(50_000):          # c0-c1 share d1, c1-c2 share d2, ...: one long chain
+                logs += [f"c{i}:d{i}", f"c{i}:d{i + 1}"]
+            rings = fraud_rings(logs)
+            result = [len(rings), len(rings[0]), rings[0][:3]]
+        """, [1, 50_000, ["c0", "c1", "c10"]], label="100,000 transactions in one 50,000-long chain", time_limit_ms=4000),
+        T(2, """
+            t = ["A:d1:123", "B:d2:456", "C:d3:123", "D:d2:789", "E:d2:456"]
+            result = [largest_ring(t), fraud_rings(t)]
+        """, [3, [["B", "D", "E"], ["A", "C"]]], label="example from the statement"),
+        T(2, """
+            result = largest_ring(["A:d1:123", "B:d2:456", "C:d3:123", "D:d2:789", "E:d2:123"])
+        """, 5, label="the reported example: E's card 123 links {A, C} and {B, D, E} into one ring"),
+        T(2, """
+            t = ["A:d1:c1", "B:d2:c1", "C:d2:c2", "D:d3:c9"]
+            result = [largest_ring(t), fraud_rings(t)]
+        """, [3, [["A", "B", "C"], ["D"]]], label="mixed links: A-B by card, B-C by device"),
+        T(2, """
+            t = ["A:7:100", "B:100:8"]
+            result = [largest_ring(t), fraud_rings(t)]
+        """, [1, [["A"], ["B"]]], label="device '100' and card '100' are different things"),
+        T(2, """
+            result = largest_ring([])
+        """, 0, label="no transactions"),
+        T(2, """
+            logs = [f"c{i}:d{i % 30_000}:k{(i * 7) % 45_000}" for i in range(100_000)]
+            rings = fraud_rings(logs)
+            result = [largest_ring(logs), len(rings), rings[-1]]
+        """, [7, 15_000, ["c14999", "c29999", "c44999", "c59999", "c74999", "c89999"]], label="100,000 transactions", time_limit_ms=4000),
+        T(3, """
+            result = ring_risks(["A:d1:123:90", "B:d2:456:50", "C:d3:123:0", "D:d2:789:100", "E:d2:456:30"])
+        """, [90.0, 60.0], label="example from the statement"),
+        T(3, """
+            result = ring_risks(["A:d1:c1:10", "B:d1:c2:0", "C:d2:c2:20"])
+        """, [15.0], label="a removed customer still links the ring (removal is after grouping)"),
+        T(3, """
+            result = ring_risks(["A:d1:c1:0", "B:d1:c2:0", "C:d9:c9:40"])
+        """, [40.0], label="a ring with only zero-risk members has no risk"),
+        T(3, """
+            result = ring_risks(["A:d1:c1:10", "B:d1:c2:10", "C:d1:c3:15", "D:d5:c5:2.5"])
+        """, [11.67, 2.5], label="averages rounded to 2 places; decimal risk factors"),
+        T(3, """
+            result = ring_risks(["A:d1:c1:50", "B:d2:c2:20", "A:d3:c3:70"])
+        """, [70.0, 20.0], label="a customer's last entry gives their risk factor"),
+        T(3, "import random\n" + RINGS_BRUTE + textwrap.dedent('''
+            rng = random.Random(5)
+            ok = True
+            for _ in range(300):
+                n = rng.randint(1, 12)
+                logs = [f"{rng.choice('ABCDEFGH')}:d{rng.randint(1, 8)}:{rng.randint(1, 8)}:{rng.choice([0, 0, 10, 25, 40, 99])}"
+                        for _ in range(n)]
+                rings, risks = _brute(logs)
+                ok = ok and sorted(fraud_rings(logs)) == rings and ring_risks(logs) == risks
+            result = ok
+        '''), True, label="randomized against merging rings by brute force"),
+        T(3, """
+            logs = [f"c{i % 60_000}:d{i % 25_000}:k{(i * 13) % 40_000}:{i % 7}" for i in range(100_000)]
+            risks = ring_risks(logs)
+            result = [len(risks), risks[:3], risks[-1]]
+        """, [5000, [3.8, 3.8, 3.8], 3.2], label="100,000 transactions", time_limit_ms=4000),
+    ],
+}
+
+PROBLEMS.append(RINGS)
