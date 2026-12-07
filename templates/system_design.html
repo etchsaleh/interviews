@@ -11,6 +11,7 @@
   {% endif %}
 
   {% for p in prompts %}
+  {% set L = p.labels or labels %}
   <section class="sd-prompt" id="sd-{{ p.id }}" data-id="{{ p.id }}">
     <div class="sd-head">
       <h3>{{ loop.index }}. {{ p.title }} <span class="badge {{ 'easy' if p.level == 'Warm-up' else ('hard' if p.level in ('Stretch', 'Applied AI') else 'medium') }}">{{ p.level }}</span></h3>
@@ -19,27 +20,27 @@
 
     <div class="sd-mock">
       <div class="timer">
-        <span class="clock">00:00</span><span class="muted small">/ {{ labels.minutes }}:00</span>
-        <button class="ghost small-btn sd-toggle">▶ Start {{ labels.minutes }}-min mock</button>
+        <span class="clock">00:00</span><span class="muted small">/ {{ L.minutes }}:00</span>
+        <button class="ghost small-btn sd-toggle">▶ Start {{ L.minutes }}-min mock</button>
         <button class="ghost small-btn sd-reset" title="Reset timer">↺</button>
       </div>
-      <textarea class="sd-notes" rows="6" placeholder="{{ labels.placeholder }}"></textarea>
+      <textarea class="sd-notes" rows="6" placeholder="{{ L.placeholder }}"></textarea>
     </div>
 
     <details>
-      <summary>{{ labels.clarify }}</summary>
+      <summary>{{ L.clarify }}</summary>
       <ul>{% for q in p.clarify %}<li>{{ q }}</li>{% endfor %}</ul>
     </details>
     <details>
-      <summary>{{ labels.requirements }}</summary>
+      <summary>{{ L.requirements }}</summary>
       {{ p.requirements|md }}
     </details>
     <details>
-      <summary>{{ labels.design }}</summary>
+      <summary>{{ L.design }}</summary>
       {{ p.design|md }}
     </details>
     <details>
-      <summary>{{ labels.tradeoffs }}</summary>
+      <summary>{{ L.tradeoffs }}</summary>
       <ul>{% for t in p.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
     </details>
   </section>

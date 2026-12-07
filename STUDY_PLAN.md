@@ -174,29 +174,52 @@ prioritised; what "ownership" means on the team; how they use AI tooling interna
 
 ## Optional: Google L4
 
-**What the loop looks like** (from candidate reports in 2025–26; confirm the details with your recruiter):
+**What the loop looks like** (from candidate reports in 2025–26; ask your recruiter which rounds
+**you** have, they'll tell you):
 
 | Stage | What happens |
 |---|---|
-| Phone screen (1–2 × 45 min) | One algorithm problem, usually medium, almost always with a follow-up ("what's the bottleneck in real time?", "now ignore the k largest") |
-| Onsite (3–4 × 45 min) | 2–3 coding rounds, medium to hard, one problem plus follow-ups each; 1 Googleyness & Leadership round. L4 usually has no system design round |
-| Environment | A plain shared doc: no highlighting, no autocomplete, no running code. You trace your own examples and write test cases out loud |
-| Topics reported most | Graphs (BFS, topological sort, shortest paths, union-find), DP, trees, intervals and heaps, binary search on the answer, design-a-data-structure |
+| Phone screen (1–2 × 45 min) | One algorithm problem, usually a reworked medium, almost always with a follow-up |
+| Onsite (3–4 × 45 min) | 2–3 coding rounds: one main problem plus follow-ups each; 1 Googleyness & Leadership round |
+| Solution Design (some L4 loops since Sep 2026, 60 min) | APIs, data model, how sub-systems fit, prioritisation and testing. Narrower than classic system design. See [System Design](/system-design) |
+| No dedicated LLD round | Some coding problems feel like small class design (Snapshot Array, Message Gate) |
+| Environment | Round 1 is usually a **Google Doc**: no highlighting, no autocomplete, no running code; you may have to write your own tree-node class. This trips up more people than the algorithms |
 
-Some US L4 loops have also reported a pilot AI-assisted code-comprehension round (fix and extend an existing codebase); ask your recruiter whether yours has one. The [Real-world](/problem/rw-log-triage) and [Multi-part](/problem/mp-durable-cache) sets are good practice for it.
+**Topics, by how often they show up:**
+
+1. **Graphs, by far the most.** Union-find ("friend connections over time"), BFS/DFS on grids
+   (Number of Islands variants), topological sort (Course Schedule variants). Know Dijkstra.
+2. **Intervals:** meeting-room scheduling.
+3. **Arrays, sliding window, two pointers:** "longest subarray with at most one change".
+4. **Trees, heaps, hashing:** steady background.
+5. **DP:** shows up, but less than graphs.
+
+**Skip** segment trees, Fenwick trees and max-flow: no recent L4 report needed them. Union-find
+and topological sort are the "advanced" topics that come up, so know them cold.
+
+**Follow-ups decide the outcome.** The typical chain: a twist ("now friends can unfriend", "land
+is added one cell at a time"), then K inputs or many queries, then a stream, then data too big
+for memory. One candidate passed after only **discussing** the follow-up well; another was
+rejected for not finishing a union-find follow-up. The multi-part Google problems here follow
+that chain, and their Discussion section covers the stream and memory questions.
 
 **How to practise for it here:**
 
 1. Do Phases 1 and 2 in full: classic patterns matter more for Google than for practical-round companies.
-2. In Phases 3 and 4, swap the Real-world problems for the **Google L4** set, one a day, with **Interview mode and Doc mode on** (no running code until you Submit):
-   [Snapshot Array](/problem/g-snapshot-array), [Timestamped Store](/problem/g-timestamped-store),
-   [Stream Average](/problem/g-stream-average), [Range Overwrite](/problem/g-range-overwrite),
-   [Word Ladder](/problem/g-word-ladder), [Org Chart](/problem/g-org-chart),
-   [Alien Order](/problem/g-alien-order), [Islands Online](/problem/g-islands-online),
-   [Query Segmentation](/problem/g-query-segmentation), [Ski Routes](/problem/g-ski-routes),
-   [Split Workload](/problem/g-split-workload), [Meeting Rooms](/problem/g-meeting-rooms).
-3. Every round: restate and ask about input sizes; walk an example; say the approach **and its complexity** before coding; code; trace one example by hand; list your test cases; then take the follow-up (the next part).
-4. Prepare 5–6 Googleyness stories (ambiguity, disagreement, helping a teammate, a failure, putting users first) in Situation → Action → Result form.
+2. In Phases 3 and 4, swap the Real-world problems for the **Google L4** set, one a day, with
+   **Interview mode and Doc mode on**. Doc mode turns off highlighting, autocomplete and Run,
+   and asks you to **predict one example's output by hand** before you Submit; Submit tells you
+   whether your trace matched your code. Graph rounds first:
+   [Friend Groups Over Time](/problem/g-friend-groups), [Islands Online](/problem/g-islands-online),
+   [Course Plan](/problem/g-course-plan), [Word Ladder](/problem/g-word-ladder),
+   [Alien Order](/problem/g-alien-order), [Meeting Rooms](/problem/g-meeting-rooms),
+   [Longest Healthy Stretch](/problem/g-healthy-stretch), [Warehouse Robot](/problem/g-warehouse-robot)
+   (a custom simulation, the kind you won't find on LeetCode), then the rest of the set.
+3. Every round: **clarify** (some problems are stated loosely on purpose), agree on the approach,
+   code, **dry-run** one example line by line, then state the complexity; then take the follow-up.
+4. Prepare **6–7 STAR stories with numbers** for Googleyness and practise them out loud with the
+   timed scenarios on [Role Prep](/fde#google-googleyness-leadership). Disagreement comes up most.
+   Expect "what would you do differently?" after every story.
 
 ## Optional: applied AI and forward-deployed roles
 

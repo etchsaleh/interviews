@@ -110,3 +110,21 @@ if Z turns out to matter more, I'd switch to W." That sentence is most of the gr
 2. Write your clarifying questions and assumptions in the notes box *before* designing. Say them out loud.
 3. Follow the flow above. Sketch on paper or excalidraw.
 4. When the timer ends, open the reveal sections and compare: which questions did you miss? Which trade-offs did you not mention?
+
+### Google L4: the Solution Design round
+
+Since late 2026 some Google L4 loops include a 60-minute **Solution Design** round. Ask your
+recruiter whether yours does. It is narrower than a classic high-level design: the scale is
+modest, and the interviewer wants **concrete APIs, a data model, how the sub-systems fit
+together, what you'd build first, and how you'd test it**. Sharding and global replication
+rarely come up. Practise with the prompts tagged **Solution Design** below (use the 45-minute
+timer and keep going for the last 15 minutes). A good 60 minutes looks like this:
+
+| Minutes | What you do |
+|---|---|
+| 0–8 | Clarify users, the core flows and what's out of scope. Write the 3–4 must-have flows down. |
+| 8–20 | **APIs**: endpoints or method signatures with request and response fields, errors, idempotency, pagination. |
+| 20–30 | **Data model**: tables or documents, keys, indexes, the one or two queries that matter most. |
+| 30–42 | **How the pieces fit**: walk one request through every component, then one failure (a dependency down, a retry, a duplicate). |
+| 42–50 | **Prioritisation**: what ships in v1, what waits, and why (risk, user value, effort). |
+| 50–60 | **Testing**: unit tests for the tricky logic, integration tests per API, a load or failure test, and the metric you'd watch after launch. |

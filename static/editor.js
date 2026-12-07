@@ -421,6 +421,80 @@ var PracticeEditor = (function () {
     renderParts();
     setupTabs();
 
+    // Doc mode dry run: before Submit, predict by hand what your code returns for one example.
+    // Submit then compares the prediction with what the code really returned.
+    var dryRun = null;
+    function dryRunTest() {
+      var pool = problem.tests.filter(function (t) {
+        return t.example && !(t.input && t.input.generated) && (!nParts || t.part === currentPart());
+      });
+      // The shortest example traces best (examples with a brute-force helper are long).
+      pool.sort(function (a, b) { return inputText(a.input).length - inputText(b.input).length; });
+      return pool[0] || null;
+    }
+    function normalizeRepr(text) {
+      return String(text).replace(/\s+/g, "").replace(/'/g, '"').replace(/\(/g, "[").replace(/\)/g, "]").replace(/,\]/g, "]");
+    }
+    function renderDryRun() {
+      if (!docMode) return;
+      var t = dryRunTest();
+      var box = document.getElementById("dry-run");
+      if (!box) {
+        box = el("div", "dry-run");
+        box.id = "dry-run";
+        var res = document.getElementById("results");
+        res.parentNode.insertBefore(box, res);
+      }
+      box.innerHTML = "";
+      if (!t) { box.hidden = true; return; }
+      box.hidden = false;
+      var slot = "dryrun:" + problem.id + ":" + (nParts ? currentPart() : 0);
+      box.appendChild(el("div", "dry-run-head", "Dry run before you Submit"));
+      box.appendChild(el("p", "muted small", "Trace your own code line by line on this example (not the answer you expect: what your code does) and write what it " +
+        (isScript ? "leaves in result" : "returns") + ". Submit checks your trace."));
+      box.appendChild(codePre("test-code", inputText(t.input)));
+      var input = document.createElement("input");
+      input.type = "text";
+      input.className = "dry-run-input";
+      input.placeholder = "Your prediction, as a Python value";
+      input.spellcheck = false;
+      input.value = store(slot) || "";
+      input.addEventListener("input", function () { store(slot, input.value || null); });
+      box.appendChild(input);
+      var kinds = problem.structures ? [].concat(problem.structures.args || [], problem.structures.result || []) : [];
+      var classes = [];
+      if (kinds.some(function (k) { return k === "list" || k === "cycle"; })) classes.push("ListNode");
+      if (kinds.some(function (k) { return /tree|node/.test(k); })) classes.push("TreeNode");
+      if (classes.length) {
+        box.appendChild(el("p", "muted small", "In Google's doc nothing is predefined: be ready to write the " +
+          classes.join(" and ") + " class yourself (fields and constructor) at the top."));
+      }
+      dryRun = { test: t, input: input };
+    }
+    renderDryRun();
+    function reportDryRun(report) {
+      if (!dryRun) return null;
+      var key = JSON.stringify(dryRun.test.input);
+      var c = report.cases.filter(function (x) { return JSON.stringify(x.input) === key; })[0];
+      if (!c) return null;
+      var guess = dryRun.input.value.trim();
+      var actual = c.error ? null : pyRepr(c.actual);
+      var box = el("div", "dry-run-result");
+      if (!guess) {
+        box.className += " miss";
+        box.textContent = "No dry-run prediction written. In the real round, trace one example by hand before you say you're done.";
+      } else if (actual !== null && normalizeRepr(guess) === normalizeRepr(actual)) {
+        box.className += " hit";
+        box.textContent = "Dry run ✓ You predicted " + guess + " and your code returned exactly that.";
+      } else {
+        box.className += " miss";
+        box.textContent = "Dry run ✗ You predicted " + guess + ", but your code " +
+          (c.error ? "raised an error" : "returned " + shortRepr(c.actual)) +
+          ". Your mental model of the code and the code disagree: re-trace it line by line and find the first line where they part.";
+      }
+      return box;
+    }
+
     var editor = createEditor(document.getElementById("code"), run);
     editor.set(store(key) || problem.starter);
     if (docMode && editor.cm) {
@@ -698,6 +772,11 @@ var PracticeEditor = (function () {
           if (next && part < nParts) next.scrollIntoView({ behavior: "smooth", block: "start" });
         } else if (counts && allPassed) {
           finishProblem(summary, report);
+        }
+        if (docMode && submit) {
+          var dry = reportDryRun(report);
+          if (dry) results.appendChild(dry);
+          renderDryRun();  // the next part may have its own example
         }
         if (report.stdout) results.appendChild(block("stdout (module level)", report.stdout));
         renderUserTests(report.user_tests);

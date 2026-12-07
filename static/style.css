@@ -864,3 +864,13 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 .track-redo, .track-mock { border-style: dashed; }
 .track-mock { border-color: var(--accent); border-style: solid; background: var(--accent-soft); }
 .nowrap { white-space: nowrap; }
+
+/* Doc mode dry run: predict the output by hand, Submit checks it */
+.dry-run { margin: 10px 16px 0; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: 10px; }
+.dry-run-head { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+.dry-run .test-code { margin: 6px 0; max-height: 160px; overflow: auto; }
+.dry-run-input { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: 13px; padding: 6px 8px;
+  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); }
+.dry-run-result { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.dry-run-result.hit { background: var(--pass-bg); color: var(--pass); }
+.dry-run-result.miss { background: var(--fail-bg); color: var(--fail); }

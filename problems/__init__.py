@@ -14,6 +14,7 @@ from problems.google_b import PROBLEMS as GOOGLE_B
 from problems.google_c import PROBLEMS as GOOGLE_C
 from problems.google_d import PROBLEMS as GOOGLE_D
 from problems.google_e import PROBLEMS as GOOGLE_E
+from problems.google_f import PROBLEMS as GOOGLE_F
 from problems.multipart import PROBLEMS as MULTIPART
 from problems.patterns_a import PROBLEMS as PATTERNS_A
 from problems.patterns_b import PROBLEMS as PATTERNS_B
@@ -42,7 +43,7 @@ CATEGORY_NOTES = {
     "APIs": "refresher — GET/POST, params, reading JSON. Don't over-index here",
 }
 
-ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + GOOGLE_A + GOOGLE_B + GOOGLE_C + GOOGLE_D + GOOGLE_E + PATTERNS_A + PATTERNS_B + PATTERNS_C + ALGORITHMS + FOCUS + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
+ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + GOOGLE_A + GOOGLE_B + GOOGLE_C + GOOGLE_D + GOOGLE_E + GOOGLE_F + PATTERNS_A + PATTERNS_B + PATTERNS_C + ALGORITHMS + FOCUS + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
 BY_ID = {p["id"]: p for p in ALL_PROBLEMS}
 for problem_id, editorial in {**EDITORIALS, **AI_EDITORIALS, **MP_EDITORIALS, **RW_EDITORIALS}.items():
     BY_ID[problem_id]["editorial"] = editorial  # a string, or one string per part for multi-part problems

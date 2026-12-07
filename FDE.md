@@ -124,6 +124,30 @@ function ApplicationList() {
 - Week 1 is baseline and data access. Shadow mode before live. Weekly demos.
 - Keep a written in/out list and a risk log. Make trade-offs the client's decision, with your recommendation.
 
+## Google: Googleyness & Leadership
+
+This round can sink an otherwise strong loop: candidates have reported strong coding feedback and
+still got a no-hire from the behavioural interviewer. Treat it like a coding round and practise it
+out loud.
+
+**Asked most often** (from 2026 L4 reports): a **disagreement or conflict** (by far the most
+common), your **proudest or most challenging project**, **why Google**, a **mistake or critical
+feedback**, **too much work at once** (prioritisation), and **mentoring** or helping a teammate.
+
+**Prepare 6–7 STAR stories** (Situation, Task, Action, Result), each about 2 minutes:
+
+- **Numbers in every Result:** latency down 40%, 3 teams unblocked, on-call pages from 12 a week to 2.
+- **"I", not "we", in the Action:** what *you* decided, said and built.
+- **Expect "what would you do differently?"** after every story. Have a real answer ready (not
+  "nothing"): earlier alignment, a smaller first release, asking for help sooner.
+- **One story can serve several questions:** a migration you led can be your challenging project,
+  a disagreement and a prioritisation story. Map your stories to the six questions on paper.
+- **Googleyness signals:** comfort with ambiguity, putting users first, valuing others' views,
+  doing the right thing when it's inconvenient, and bias to action.
+
+The **Googleyness** scenarios at the bottom of this page are timed practice: answer out loud in
+5 minutes, then open the follow-ups and answer those too.
+
 ## Behavioural stories to prepare (STAR, ~2 minutes each)
 
 - Built something **from zero with a customer**, where the spec changed as you learned.

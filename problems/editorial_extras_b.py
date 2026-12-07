@@ -747,4 +747,95 @@ alternatives' counts, so `{a,b}` repeated 100 times is 2¹⁰⁰ without listing
                   "re-parsing. Lazily stream names with generators (`itertools.product`) instead of "
                   "building the list. Ranges like `{1..20}`: one more token in the parser.",
     },
+    "g-friend-groups": {
+        "spot": "\"are these two connected (yet)?\" or \"when does everything become one group?\" "
+                "with edges only ever **added** is **union-find**. Removals you know in advance: "
+                "run time backwards so they become additions.",
+        "brute": "after every log, BFS the whole friendship graph to count groups: O(L · (n + L)). "
+                 "For queries, a BFS per query on the edges up to its time.",
+        "walk": """on `n = 4`, logs `[(20, 0, 1), (5, 2, 3), (30, 1, 2), (40, 0, 3)]` sorted by time:
+
+```
+time  union   merged?   groups
+5     2-3     yes       3      {0} {1} {2,3}
+20    0-1     yes       2      {0,1} {2,3}
+30    1-2     yes       1      -> answer 30
+```
+
+Unfriending, on friendships `0-1, 1-2, 2-0, 2-3` and unfriends `[2-3, 0-1, 1-2]`, backwards:
+start with only `2-0` (never removed): groups 3 -> record 3 (after the last unfriend), add
+1-2 -> record 2, add 0-1 -> record 2, add 2-3. Reversed: `[2, 2, 3]`.""",
+        "follow": "live mixed friend/unfriend events: a fully dynamic connectivity structure is "
+                  "out of scope at L4; say \"offline divide and conquer over time, or rebuild "
+                  "periodically\". Streams: the union-find holds O(n), independent of how many logs "
+                  "arrive. Too big for one machine: shard by person, merge components in rounds "
+                  "(label propagation), or keep union-find on the edge stream with a compact "
+                  "parent array.",
+    },
+    "g-course-plan": {
+        "spot": "\"X must happen before Y\" over many items is a **DAG**: order it with "
+                "**topological sort**. \"Fewest rounds\" is the number of Kahn levels; \"earliest "
+                "finish with durations\" is the longest weighted path, computed in that order.",
+        "brute": "repeatedly scan all courses for one whose prerequisites are done: O(n²) and slow "
+                 "for 100,000 courses. A DFS from every course to find the longest chain without "
+                 "memoisation is exponential.",
+        "walk": """on prerequisites `0->1, 0->2, 1->3, 2->3`, durations `[3, 2, 5, 1]`:
+
+```
+term 1   {0}         0 runs 0..3
+term 2   {1, 2}      1 runs 3..5, 2 runs 3..8
+term 3   {3}         3 starts at max(5, 8) = 8, runs 8..9
+```
+
+Order `[0, 1, 2, 3]`, 3 terms, finish time 9.""",
+        "follow": "at most k courses per term is NP-hard in general (LeetCode 1494 has n <= 15: "
+                  "bitmask DP). Rejecting a prerequisite that would create a cycle: check whether "
+                  "`later` can already reach `before` with a DFS before adding the edge. "
+                  "Lexicographically smallest order: a min-heap instead of the queue.",
+    },
+    "g-healthy-stretch": {
+        "spot": "\"longest contiguous stretch with at most k bad items\" is a **sliding window**: "
+                "grow on the right, shrink from the left once the window holds k + 1 bad items. "
+                "For a stream with O(k) memory, remember only **where** the bad items are.",
+        "brute": "every start and end, counting zeros: O(n²) for 1,000,000 checks, about 5 × 10¹¹ "
+                 "steps. Trying \"flip each zero\" and measuring the run is O(n · zeros).",
+        "walk": """on `[1, 1, 0, 1, 1, 1, 0, 1]`, k = 1 (`zeros` holds the window's zero positions):
+
+```
+i  check  zeros   left  window  best
+0  1      []      0     0..0    1
+2  0      [2]     0     0..2    3
+5  1      [2]     0     0..5    6
+6  0      [6]     3     3..6    6     second zero: left = 2 + 1
+7  1      [6]     3     3..7    6
+```""",
+        "follow": "any values instead of 0/1 (LeetCode 424): the window is valid while "
+                  "`size - count of its most common value <= k`. A last-24-hours version also "
+                  "expires old minutes from the left. Distributed: each slice returns its length, "
+                  "its prefix and suffix runs (with up to k excuses), and its best; combine "
+                  "neighbours like a segment-tree merge.",
+    },
+    "g-warehouse-robot": {
+        "spot": "a custom **simulation** with a huge repeat count: simulate carefully, then "
+                "notice the system has finitely many **states** (position and direction), so it must "
+                "cycle. Store when each state was first seen and skip whole cycles.",
+        "brute": "run the program `times` times: fine for 10 runs, never finishes for 10¹⁸.",
+        "walk": """on `["...", ".R.", "..."]` with program `FR` (state at the start of each run):
+
+```
+run  state           F moves to   R turns to
+0    (1, 1, north)   (0, 1)       east
+1    (0, 1, east)    (0, 2)       south
+2    (0, 2, south)   (1, 2)       west
+3    (1, 2, west)    (1, 1)       north
+4    (1, 1, north)   seen at run 0: cycle of 4 runs
+```
+
+`times = 10**18`: `(10**18 - 4) % 4 = 0` more runs, so the robot ends at `[1, 1]`. It visited
+4 cells.""",
+        "follow": "on an infinite floor with no shelves, the robot is bounded exactly when it's "
+                  "back at the start **or** not facing north after one run (LeetCode 1041). For "
+                  "huge programs and grids, precompute each state's next state and use binary "
+                  "lifting (jump 2^j runs) instead of storing a long history.",
+    },
 }

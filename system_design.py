@@ -378,4 +378,100 @@ PROMPTS = [
             "Logging everything (debuggability) vs data minimisation for the client's privacy rules.",
         ],
     },
+    {
+        "id": "sd-room-booking",
+        "title": "Meeting-room booking for an office",
+        "level": "Solution Design",
+        "brief": "Our offices have about 2,000 meeting rooms across 30 buildings. Employees should be able to find a free room and book it. Design the solution: APIs, data, how it fits together, what you'd build first, and how you'd test it.",
+        "clarify": [
+            "Who books: any employee, or only for themselves? Do assistants book for others?",
+            "What do people search by: time, building, floor, capacity, equipment (video, whiteboard)?",
+            "Recurring meetings? How far ahead can people book? Maximum length?",
+            "Does it integrate with an existing calendar system, or is it the source of truth?",
+            "What happens to no-shows: auto-release after 10 minutes?",
+            "Peak load: everyone booking Monday at 9:00? Roughly how many bookings a day?",
+        ],
+        "requirements": """
+- **Must have:** search free rooms for a time range with filters; book (no double bookings, ever); cancel; see my bookings.
+- **Should have:** recurring bookings; check-in with auto-release; calendar invites.
+- **Scale:** 2,000 rooms, ~50k employees, maybe 30k bookings a day: one regional database is plenty. Correctness (no double booking) matters far more than throughput.
+""",
+        "design": """
+- **APIs:** `GET /rooms/available?start&end&building&min_capacity&features` → rooms; `POST /bookings {room_id, start, end, title, idempotency_key}` → `201 booking` or `409 conflict`; `DELETE /bookings/{id}`; `GET /users/me/bookings?from&to` (paginated); `POST /bookings/{id}/check-in`.
+- **Data:** `rooms(id, building, floor, capacity, features[])`; `bookings(id, room_id, organizer_id, start, end, status, series_id)` with an index on `(room_id, start)`. Store times in UTC; show the building's time zone.
+- **No double bookings:** an exclusion constraint on `(room_id, time range)` for active bookings (Postgres `EXCLUDE USING gist`), or a transaction that locks the room's row and checks overlap (`start < new_end AND end > new_start`). Return 409 with alternatives.
+- **How it fits:** web/mobile client → booking API (stateless) → Postgres. A calendar sync worker consumes booking events from a queue and writes invites; a scheduler releases unchecked-in bookings. Search reads a replica; a short cache on room metadata.
+- **Recurring:** store the rule plus materialised occurrences for the next N months, so conflicts are checked per occurrence; report which occurrences failed.
+- **v1 vs later:** v1 = search, book, cancel, my bookings, the overlap guarantee. Later: recurrence, check-in, calendar sync, analytics on room usage.
+- **Testing:** unit tests for the overlap check (touching intervals `[9, 10)` and `[10, 11)` don't conflict; time zones; DST); a concurrency test firing 50 parallel bookings for one slot and asserting exactly one succeeds; API contract tests for 409 and idempotent retries; a load test of Monday 9:00.
+""",
+        "tradeoffs": [
+            "Database constraint (simple, bulletproof) vs application-level locking (portable, easier to get wrong).",
+            "Materialising recurring occurrences (easy conflict checks, more rows) vs expanding rules on the fly.",
+            "Being the source of truth vs syncing with an external calendar (who wins on conflict?).",
+            "Holding a room for 2 minutes while the user fills the form vs first-come-first-served at submit.",
+        ],
+    },
+    {
+        "id": "sd-feature-flags",
+        "title": "Feature flags with gradual rollout",
+        "level": "Solution Design",
+        "brief": "Teams want to turn features on for a percentage of users, for specific customers, or by country, and switch them off instantly if something breaks. Design the flag service and how apps use it.",
+        "clarify": [
+            "Which clients: backend services, web, mobile apps? Which languages?",
+            "How fast must a change take effect: seconds, or is a minute fine? What about the kill switch?",
+            "Targeting rules: percentage, user or customer lists, attributes like country or plan?",
+            "Must a user see the same variant every time (sticky)? Across devices?",
+            "Who can change flags, and do we need an audit log and approvals for production?",
+            "What happens if the flag service is down?",
+        ],
+        "requirements": """
+- **Must have:** create and edit flags with rules; evaluate a flag for a user consistently; kill switch within seconds; audit log.
+- **Non-functional:** flag evaluation is on the hot path of every request, so it must be **local and sub-millisecond**; the service being down must never take apps down.
+""",
+        "design": """
+- **APIs (admin):** `PUT /flags/{key} {rules, default, description}` with optimistic concurrency (`version`); `GET /flags/{key}/history`. **SDK:** `is_enabled(flag_key, context) -> bool` and `variant(flag_key, context) -> str`, evaluated in-process.
+- **Data:** `flags(key, version, default, rules_json, updated_by, updated_at)`; `flag_history(key, version, diff, actor, at)`. Rules are an ordered list: first match wins (`customer in [...]` → on; `country == "DE"` → off; `percentage 10%`).
+- **Consistent percentages:** `bucket = hash(flag_key + user_id) % 100`; enabled if `bucket < percent`. Raising 10% → 20% keeps the first 10% enabled.
+- **How it fits:** admin UI → flag API → database; every change publishes the full flag config (versioned) to a config store / CDN; SDKs poll every ~10 s or hold a streaming connection, and keep the last good config in memory and on disk. Kill switch = publish immediately and push.
+- **Failure:** SDK uses the cached config; with nothing cached, it uses the code's default. Never block a request on the flag service.
+- **v1 vs later:** v1 = boolean flags, percentage plus allow-lists, server SDK for one language, audit log. Later: multivariate experiments with analytics, mobile SDKs, approval workflows, stale-flag cleanup.
+- **Testing:** unit tests for rule evaluation order and bucketing (distribution within 1% over 1M ids; stability when percent increases); SDK tests with the server unreachable; an end-to-end test that a kill switch reaches a running service within N seconds.
+""",
+        "tradeoffs": [
+            "Evaluate in the SDK (fast, works offline, rules ship to clients) vs a server call per evaluation (simple, private rules, latency).",
+            "Polling (simple, delay) vs streaming (instant, connection management).",
+            "Hashing by user (sticky per user) vs by request (smoother percentages, inconsistent UX).",
+        ],
+    },
+    {
+        "id": "sd-doc-comments",
+        "title": "Comments on shared documents",
+        "level": "Solution Design",
+        "brief": "Add comments to a document editor: people select text, start a thread, reply, @-mention colleagues and resolve threads. Design the comments feature end to end.",
+        "clarify": [
+            "Comments anchor to a text range. What happens to the anchor when the text is edited or deleted?",
+            "Who can comment: anyone who can view, or only editors? Are there external users?",
+            "Notifications: email, in-app, both? Batched or instant?",
+            "Real-time: must others see a new comment instantly while the doc is open?",
+            "How many comments can a big document have (thousands?) and how many concurrent viewers?",
+        ],
+        "requirements": """
+- **Must have:** create a thread on a range, reply, edit or delete my comment, resolve and reopen, list threads for a doc; permissions follow the document's sharing.
+- **Should have:** @-mentions with notifications; live updates for open viewers; anchors that survive edits.
+""",
+        "design": """
+- **APIs:** `POST /docs/{doc_id}/threads {anchor, body}`; `POST /threads/{id}/comments {body}`; `PATCH /comments/{id}`; `POST /threads/{id}/resolve`; `GET /docs/{doc_id}/threads?status=open&cursor=` (paginated). Every call checks the doc's ACL first.
+- **Data:** `threads(id, doc_id, anchor_start, anchor_end, anchor_text, status, created_by)`; `comments(id, thread_id, author_id, body, created_at, edited_at, deleted)`; `mentions(comment_id, user_id)`. Index `threads(doc_id, status)`.
+- **Anchors:** store positions relative to the editor's document model (e.g. character ids in the CRDT/OT model, not plain offsets) so edits shift them; if the text is deleted, the thread becomes \"orphaned\" and shows the quoted original.
+- **How it fits:** editor client → comments API → database; on write, publish an event. The realtime gateway (the same channel as document edits) fans it out to open viewers. A notification worker consumes the event, resolves mentions and permissions, and sends in-app or batched email.
+- **v1 vs later:** v1 = threads, replies, resolve, ACL checks, polling refresh. Later: live push, mentions and email, anchors that track edits, reactions.
+- **Testing:** permission tests (a viewer without comment rights gets 403; a revoked user stops getting notifications); anchor tests for insert before, inside and across the range, and deletion; idempotent retries on create; a test that a mention of someone without access doesn't leak the comment.
+""",
+        "tradeoffs": [
+            "Anchoring by offsets (simple, breaks on edits) vs by the editor's internal ids (robust, couples to the editor model).",
+            "Separate comments service vs inside the document service (independent scaling vs one ACL source).",
+            "Instant notifications (responsive, noisy) vs batched digests.",
+        ],
+    },
 ]

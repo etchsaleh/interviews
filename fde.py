@@ -277,3 +277,173 @@ A one-page spec, written live and read back:
         ],
     },
 ]
+
+BQ_LABELS = {
+    "minutes": 5,
+    "clarify": "Follow-ups they'll ask",
+    "requirements": "What they're assessing",
+    "design": "A strong answer",
+    "tradeoffs": "Pitfalls",
+    "placeholder": "Your story: situation, task, action (what you did), result with numbers, what you'd do differently… (saved in this browser)",
+}
+
+GOOGLEYNESS = [
+    {
+        "id": "g-disagreement",
+        "title": "A disagreement with a colleague",
+        "level": "Googleyness",
+        "brief": "Tell me about a time you strongly disagreed with a teammate or your manager on a technical decision. What happened?",
+        "clarify": [
+            "How did you make sure you understood their point of view?",
+            "What data did you use? Did anyone change their mind?",
+            "What if the decision had gone against you: how did you (or would you) commit to it?",
+            "What would you do differently?",
+        ],
+        "requirements": """
+- You disagree **respectfully and with evidence**, not by escalating or going around people.
+- You **listen**: you can state the other side's best argument.
+- You **disagree and commit** once a decision is made, and the relationship survives.
+""",
+        "design": """
+- **Situation (20 s):** the decision, why it mattered, who was involved.
+- **Action (60–90 s):** you asked why they preferred their option; you proposed a way to decide (a prototype, a benchmark, a design doc with both options); you brought data; you kept it about the problem, not the person.
+- **Result (20 s):** what was decided, a number (e.g. \"the benchmark showed 3x write amplification, we went with the queue, p99 halved\"), and the relationship afterwards.
+- **Reflection:** what you learned about raising disagreement earlier or more openly.
+""",
+        "tradeoffs": [
+            "A story where you were simply right and they were wrong: tell one where you learned something too.",
+            "Escalating to a manager as the first step.",
+            "No resolution or no result: the interviewer needs an ending.",
+        ],
+    },
+    {
+        "id": "g-challenging-project",
+        "title": "Your most challenging project",
+        "level": "Googleyness",
+        "brief": "Tell me about the project you're proudest of, or the most challenging one you've worked on.",
+        "clarify": [
+            "What was the hardest technical decision, and what were the alternatives?",
+            "What was your part, specifically, versus the team's?",
+            "What went wrong along the way?",
+            "If you started it again tomorrow, what would you change?",
+        ],
+        "requirements": """
+- **Scope and ownership** appropriate for L4: you drove a meaningful piece end to end.
+- You can go **technically deep** when asked, and explain trade-offs simply.
+- **Impact** you can measure.
+""",
+        "design": """
+- Pick a project where **you** made the key calls. Name the constraint that made it hard (scale, deadline, legacy system, ambiguity).
+- Walk through 2–3 decisions you made and why; mention one thing that failed and how you recovered.
+- End with numbers: users, latency, cost, incidents, revenue, time saved.
+""",
+        "tradeoffs": [
+            "Describing the system instead of your actions.",
+            "A project too large to explain in 2 minutes: zoom in on your part.",
+            "No numbers at the end.",
+        ],
+    },
+    {
+        "id": "g-why-google",
+        "title": "Why Google?",
+        "level": "Googleyness",
+        "brief": "Why do you want to work at Google, and why this kind of role?",
+        "clarify": [
+            "Which product or team interests you most, and why?",
+            "What do you expect to be different from your current job?",
+            "Where do you want to be in a few years?",
+        ],
+        "requirements": """
+- **Genuine, specific** motivation, connected to your experience.
+- You understand what the work looks like and you'd thrive in it.
+""",
+        "design": """
+- Two or three specific reasons: a product you use and would improve; the scale or kind of engineering problems; learning from a strong engineering culture (code review, design docs).
+- Tie each to something you've done: \"I built X at Y scale and want to work on it at Z\".
+- Keep it under 90 seconds.
+""",
+        "tradeoffs": [
+            "Generic praise (\"it's a great company\", perks, prestige).",
+            "Talking only about what Google gives you, nothing about what you bring.",
+        ],
+    },
+    {
+        "id": "g-mistake-feedback",
+        "title": "A mistake, or critical feedback",
+        "level": "Googleyness",
+        "brief": "Tell me about a time you made a mistake at work, or received critical feedback. What did you do?",
+        "clarify": [
+            "How did you find out, and how quickly did you tell others?",
+            "What changed in how you work afterwards?",
+            "Has it come up again since?",
+        ],
+        "requirements": """
+- **Ownership** without excuses or blaming others.
+- You **fixed** the immediate problem and the **root cause** (a process, a test, a habit).
+- **Growth:** concrete evidence you changed.
+""",
+        "design": """
+- A real mistake with real consequences (an outage, a missed deadline, a bad estimate), not a disguised strength.
+- Action: you raised it fast, mitigated, then fixed the cause (a test, an alert, a review step, a checklist).
+- Result: the impact contained, plus what you've done differently since, with a later example.
+""",
+        "tradeoffs": [
+            "\"I work too hard\" style non-answers.",
+            "Blaming the process or another team.",
+            "No change afterwards.",
+        ],
+    },
+    {
+        "id": "g-too-much-work",
+        "title": "Too much work at once",
+        "level": "Googleyness",
+        "brief": "Tell me about a time you had more work than you could finish. How did you prioritise?",
+        "clarify": [
+            "How did you decide what to drop or delay?",
+            "Who did you tell, and how did they react?",
+            "What did you say no to?",
+            "What would you do differently?",
+        ],
+        "requirements": """
+- A **clear way to prioritise** (user impact, deadlines, risk, effort), not just working longer.
+- **Communication**: you made trade-offs visible to stakeholders early.
+""",
+        "design": """
+- List the competing work briefly; explain the criteria you used; say what you cut, delegated or renegotiated.
+- Show the conversation: \"I went to my manager with the list and a recommendation; we moved the dashboard to next sprint\".
+- Result: the important thing shipped (with a number), and nothing was dropped silently.
+""",
+        "tradeoffs": [
+            "The answer is \"I worked weekends\".",
+            "Dropping work without telling anyone.",
+        ],
+    },
+    {
+        "id": "g-mentoring",
+        "title": "Helping or mentoring a teammate",
+        "level": "Googleyness",
+        "brief": "Tell me about a time you helped a teammate grow, or mentored someone.",
+        "clarify": [
+            "How did you adapt to how they learn?",
+            "How did you know it worked?",
+            "What did you learn from them?",
+        ],
+        "requirements": """
+- You **invest in others** and raise the team's level, not only your own output.
+- You give feedback kindly and specifically.
+""",
+        "design": """
+- A specific person and goal (onboarding a new hire, someone's first design doc, a struggling teammate).
+- What you did over time: pairing, reviews with explanations, letting them own something and backing them up.
+- Result: their outcome (shipped X alone, promoted, ramp-up from 3 months to 6 weeks) and the team effect.
+""",
+        "tradeoffs": [
+            "One-off help (\"I answered their question\") presented as mentoring.",
+            "Taking credit for their result.",
+        ],
+    },
+]
+for _scenario in GOOGLEYNESS:
+    _scenario["labels"] = BQ_LABELS
+
+SCENARIOS += GOOGLEYNESS
