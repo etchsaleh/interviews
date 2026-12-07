@@ -233,7 +233,8 @@ that chain, and their Discussion section covers the stream and memory questions.
 Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, where you write the
 whole program: read commands from **stdin**, print one line per command. The algorithms are
 easy; points come from handling every rule exactly, in every part. Practise on
-[Datacenter Region Router](/problem/stripe-region-router), a reported OA question.
+[Datacenter Region Router](/problem/stripe-region-router) and
+[Merchant Error Alerts](/problem/stripe-merchant-alerts), two reported OA questions.
 
 1. **Read every part's statement first** (when the platform shows them), so part 1's data model
    already fits part 3.
@@ -243,7 +244,8 @@ easy; points come from handling every rule exactly, in every part. Practise on
 4. **Read all input at once** (`sys.stdin.read().splitlines()`), collect outputs, write once.
 5. **Test with the samples before submitting**: paste them as input and compare line by line.
 6. Python traps for Java developers: `round()` rounds halves to even (use `math.floor(x + 0.5)`
-   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`.
+   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`, and status codes
+   sorted as strings put `"1000"` before `"404"`.
 
 ## Optional: applied AI and forward-deployed roles
 

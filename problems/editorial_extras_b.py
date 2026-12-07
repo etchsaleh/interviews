@@ -861,4 +861,26 @@ ROUTE 0 0                     candidates: ap-south-1 (full) -> no room      NONE
                   "hidden tests most likely encode and leave a comment. Scaling routing: bucket "
                   "regions by a coarse lat/lon grid or geohash and search outward.",
     },
+    "stripe-merchant-alerts": {
+        "spot": "**per-key sliding window + alert state machine.** \"In the last 30 seconds\" with a "
+                "stream of timestamped events means a deque per key with running totals; \"no "
+                "duplicate while active\" and \"resolve\" mean a set of active alerts per merchant.",
+        "brute": "for every log, rescan all earlier logs of that merchant with timestamps in "
+                 "`[T-29, T]` and recount: O(n^2), but a perfect checker for random tests (the "
+                 "randomized test does exactly this). The deque makes each log added and expired once.",
+        "walk": """on the part 3 example (`[T-29, T]` per merchant):
+
+```
+log                  merchant1 window      merchant2 window      events
+10,merchant1,500,6   500x6                 -                     10 TRIGGER merchant1 500
+16,merchant2,500,6   500x6                 500x6                 16 TRIGGER merchant2 500
+45,merchant1,200,1   [16,45]: 200x1        500x6                 45 RESOLVE merchant1 500
+45,merchant2,200,1   200x1                 [16,45]: 500x6 200x1  still 6*100 > 1: stays active
+```""",
+        "follow": "OA strategy: put the condition in one `breached(code)` helper so part 2 is a "
+                  "one-line change and part 3 reuses it; keep codes as ints for the sort; compare "
+                  "the 1% in integers. Production follow-ups: late events (a watermark, emit after "
+                  "it passes), noisy alerts (minimum volume, different trigger and resolve "
+                  "thresholds), and memory (evict merchants whose deque is empty).",
+    },
 }

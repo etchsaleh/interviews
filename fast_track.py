@@ -92,6 +92,7 @@ PRIORITY = [
 PRACTICAL_PRIORITY = [
     ("two-sum", 1, "hashing"),
     ("stripe-region-router", 3, "Stripe OA: stdin command processor"),
+    ("stripe-merchant-alerts", 3, "Stripe OA: sliding-window alerts"),
     ("rw-log-triage", 3, "parsing and aggregation"),
     ("merge-intervals", 1, "intervals"),
     ("top-k-frequent", 1, "counting and heaps"),
