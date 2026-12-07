@@ -228,6 +228,23 @@ that chain, and their Discussion section covers the stream and memory questions.
    escalate only after, then bridge to a real story. There are model answers on
    [Role Prep](/fde#hypothetical-questions-what-would-you-do-if).
 
+## Optional: Stripe online assessment
+
+Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, where you write the
+whole program: read commands from **stdin**, print one line per command. The algorithms are
+easy; points come from handling every rule exactly, in every part. Practise on
+[Datacenter Region Router](/problem/stripe-region-router), a reported OA question.
+
+1. **Read every part's statement first** (when the platform shows them), so part 1's data model
+   already fits part 3.
+2. **Parse -> validate -> mutate.** Never change state before all checks pass. Malformed lines
+   print the error output; they must never crash the program.
+3. **One handler per command**, dispatched from a dict, so each new part is a small addition.
+4. **Read all input at once** (`sys.stdin.read().splitlines()`), collect outputs, write once.
+5. **Test with the samples before submitting**: paste them as input and compare line by line.
+6. Python traps for Java developers: `round()` rounds halves to even (use `math.floor(x + 0.5)`
+   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`.
+
 ## Optional: applied AI and forward-deployed roles
 
 For AI product engineer or forward-deployed roles (Brain Co. is one example), add this on top
