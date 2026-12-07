@@ -37,6 +37,7 @@ SECTIONS = {
     "Numbers & Decimal": "18-numbers-math-statistics-decimal-random",
     "Errors & context managers": "19-errors-and-context-managers",
     "Fix the bug": "23-idioms-checklist",
+    "Stripe OA speed": "sorting-real-records",
 }
 TARGETS = (60, 120, 180)
 

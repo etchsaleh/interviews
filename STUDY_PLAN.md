@@ -248,6 +248,24 @@ question reads stdin: the last two are plain functions.
 6. Python traps for Java developers: `round()` rounds halves to even (use `math.floor(x + 0.5)`
    for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`, and status codes
    sorted as strings put `"1000"` before `"404"`.
+7. **Passing every test case beats clean code.** Scoring is the hidden tests; nobody grades
+   style. Write the straightforward version first, submit, then tidy only if time is left.
+8. **Googling is allowed, but you may not paste more than 4 lines of code at once.** So the
+   idioms must be in your fingers, not in a search tab. Drill them until each takes seconds:
+   [Stripe OA speed drills](/drills?section=Stripe%20OA%20speed) (split, `zip`, loops, sorting
+   nested JSON with a `lambda` key, `cmp_to_key`) and the *Stripe OA traps* quiz topic.
+
+```python
+key, _, value = pair.partition("=")                      # split on the first "=" only
+_, method, path, msg = line.split(" ", 3)                 # fixed fields, then free text
+[b - a for a, b in zip(ts, ts[1:])]                       # consecutive pairs
+[sum(col) for col in zip(*rows)]                          # rows -> columns
+for i, (name, cents) in enumerate(zip(names, amounts), start=1): ...
+sorted(rows, key=lambda r: (r["customer"]["country"], -r["amount"]["value"], r["id"]))
+sorted(rows, key=lambda r: (r.get("meta", {}).get("p") is None, r.get("meta", {}).get("p") or 0))
+sorted(items, key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))  # Comparator
+sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))    # count down, name up
+```
 
 ## Optional: applied AI and forward-deployed roles
 

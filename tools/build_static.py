@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 from pathlib import Path
+from urllib.parse import unquote_plus
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -61,6 +62,8 @@ def rewrite_links(html):
         path, _, anchor = url.partition("#")
         if path == "/drills?track=fast":
             new = "#drills-fast"
+        elif path.startswith("/drills?section="):
+            new = "#drills-" + slug(unquote_plus(path[len("/drills?section="):]))
         elif path in ("", "/reference", "/plan", "/system-design", "/fde", "/core") and anchor:
             new = "#" + anchor
         elif path.startswith("/problem/"):
