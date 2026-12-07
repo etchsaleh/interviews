@@ -18,6 +18,10 @@ drive the plan:
 - **Spaced and mixed.** Drills and quiz questions come back on a schedule, and the redo queue
   brings old problems back from a blank editor. Re-solving something days later is what
   makes it stick.
+- **Patterns over problems (80/20).** About twenty templates cover most problems. The
+  [80/20 pattern map](/core) lists them with how to spot each one, the template, an anchor
+  problem and transfer problems, and has a drill for recognising which pattern a problem
+  needs. Mastering a pattern means solving its anchor and one transfer problem.
 - **Feedback on every run.** The Pythonic review flags Java habits, the editorial shows the
   intended approach, and the timer tells you whether you're fast enough yet.
 

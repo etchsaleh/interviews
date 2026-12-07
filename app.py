@@ -28,6 +28,7 @@ from runner import example_indices, run_solution
 import fast_track
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
+import core_patterns
 
 app = Flask(__name__)
 app.register_blueprint(mock_api.bp)
@@ -175,6 +176,24 @@ def track_page():
     data = {"problems": problems, "tracks": tracks, "url": url_for("problem_page", problem_id="__ID__")}
     return render_template("track.html", data=data, reading=fast_track.READING, loops=fast_track.LOOPS,
                            days_choices=fast_track.DAYS_CHOICES, minutes_choices=fast_track.MINUTES_CHOICES)
+
+
+@app.get("/core")
+def core_page():
+    patterns = []
+    for p in core_patterns.PATTERNS:
+        problems = [{"id": pid, "title": BY_ID[pid]["title"], "role": "anchor" if i == 0 else "transfer"}
+                    for i, pid in enumerate([p["anchor"], *p["transfer"]])]
+        patterns.append({**p, "problems": problems,
+                         "template_html": str(render_markdown("```python\n" + p["template"].strip() + "\n```")),
+                         "signals_html": [str(render_markdown(x)) for x in p["signals"]],
+                         "gotcha_html": str(render_markdown(p["gotcha"]))})
+    names = {p["id"]: p["name"] for p in core_patterns.PATTERNS}
+    data = {"patterns": [{"id": p["id"], "tier": p["tier"], "anchor": p["anchor"], "transfer": p["transfer"]}
+                         for p in core_patterns.PATTERNS],
+            "names": names, "spot": core_patterns.SPOT}
+    return render_template("core.html", patterns=patterns, tiers=core_patterns.TIERS, data=data,
+                           total_solves=sum(len(p["solves"]) for p in core_patterns.PATTERNS))
 
 
 @app.get("/plan")

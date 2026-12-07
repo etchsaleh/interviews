@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}80/20 Patterns · PyPractice{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>The 80/20 pattern map</h1>
+  <p>Most interview problems are one of about twenty patterns in disguise. These {{ patterns|length }} templates
+     solve the {{ total_solves }} well-known problems listed under them, and most of the reworded and custom
+     ones you'll meet. Learn the pattern, not the problem.</p>
+  <p class="muted small">For each pattern: read how to spot it, write the template from memory, then open it and
+     compare. Solve the <b>anchor</b> problem, then one <b>transfer</b> problem without looking anything up. The
+     pattern counts as mastered once both are solved. Work top to bottom: tier 1 first.</p>
+</section>
+
+<section class="dash">
+  <h2>Your coverage</h2>
+  <div class="core-summary" id="core-summary"></div>
+</section>
+
+<section class="dash" id="spot">
+  <h2>Spot the pattern <span class="muted">recognising the pattern is most of the work</span></h2>
+  <div class="core-spot">
+    <p class="core-spot-prompt" id="spot-prompt"></p>
+    <div class="core-spot-options" id="spot-options"></div>
+    <p class="core-spot-feedback" id="spot-feedback" hidden></p>
+    <div class="core-spot-foot">
+      <span class="muted small" id="spot-score"></span>
+      <button class="ghost small-btn" id="spot-next" type="button">Next →</button>
+    </div>
+  </div>
+</section>
+
+{% for tier, label in tiers.items() %}
+<section class="dash">
+  <h2>{{ label }}</h2>
+  {% for p in patterns if p.tier == tier %}
+  <article class="core-card" id="core-{{ p.id }}" data-id="{{ p.id }}">
+    <header class="core-head">
+      <h3>{{ p.name }}</h3>
+      <span class="core-status" data-status></span>
+    </header>
+    <div class="core-grid">
+      <div>
+        <div class="core-label">Spot it when</div>
+        <ul class="core-signals">{% for s in p.signals_html %}<li>{{ s|safe }}</li>{% endfor %}</ul>
+        <div class="core-label">Practise it here</div>
+        <ul class="core-problems">
+          {% for q in p.problems %}
+          <li class="core-problem" data-id="{{ q.id }}"><span class="core-check" aria-hidden="true"></span>
+            <a href="{{ url_for('problem_page', problem_id=q.id) }}">{{ q.title }}</a>
+            <span class="muted small">{{ 'anchor: learn it here' if q.role == 'anchor' else 'transfer' }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      <div>
+        <details class="core-template">
+          <summary>Template <span class="muted small">(write it from memory first, then open and compare)</span></summary>
+          <div class="prose">{{ p.template_html|safe }}</div>
+        </details>
+        <p class="small"><b>Cost:</b> {{ p.complexity }}</p>
+        <div class="small core-gotcha"><b>Watch out:</b> {{ p.gotcha_html|safe }}</div>
+      </div>
+    </div>
+    <details class="core-solves">
+      <summary>The same template solves {{ p.solves|length }} well-known problems</summary>
+      <p>{% for s in p.solves %}<span class="tag">{{ s }}</span>{% endfor %}</p>
+    </details>
+  </article>
+  {% endfor %}
+</section>
+{% endfor %}
+<script type="application/json" id="core-data">{{ data|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='progress.js') }}"></script>
+<script src="{{ url_for('static', filename='core.js') }}"></script>
+{% endblock %}

@@ -39,9 +39,9 @@ CDN_SCRIPTS = [
 ]
 GLOBAL_JS = ["static/highlight.js", "static/timer.js", "static/progress.js", "static/pydocs.js", "static/pycomplete.js", "static/editor.js",
              "static/mobile.js", "web/local.js", "web/spa.js"]
-PAGE_JS = ["drills.js", "dashboard.js", "track.js"]  # page scripts, run each time their page is shown
+PAGE_JS = ["drills.js", "dashboard.js", "track.js", "core.js"]  # page scripts, run each time their page is shown
 
-ROUTE_NAMES = {"/": "problems", "/track": "track", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan",
+ROUTE_NAMES = {"/": "problems", "/track": "track", "/core": "core", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan",
                "/system-design": "system-design", "/fde": "role-prep", "/reference": "reference",
                "/playground": "playground"}
 
@@ -61,7 +61,7 @@ def rewrite_links(html):
         path, _, anchor = url.partition("#")
         if path == "/drills?track=fast":
             new = "#drills-fast"
-        elif path in ("", "/reference", "/plan", "/system-design", "/fde") and anchor:
+        elif path in ("", "/reference", "/plan", "/system-design", "/fde", "/core") and anchor:
             new = "#" + anchor
         elif path.startswith("/problem/"):
             new = "#p-" + path[len("/problem/"):]
@@ -127,7 +127,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css):
     client = app.test_client()
 
     routes, anchors = {}, {}
-    nav = {"track": "track", "problems": "problems", "quiz": "quiz", "progress": "progress", "plan": "plan",
+    nav = {"track": "track", "core": "core", "problems": "problems", "quiz": "quiz", "progress": "progress", "plan": "plan",
            "system-design": "system-design", "role-prep": "role-prep", "reference": "reference",
            "playground": "playground", "drills": "drills"}
     shell_html = None
@@ -155,7 +155,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css):
             routes["problems"]["html"] = re.sub(
                 r'(<tr data-id="%s".*?</a>)' % re.escape(problem["id"]), label, routes["problems"]["html"], count=1, flags=re.S)
 
-    for name in ("reference", "plan", "system-design", "role-prep"):
+    for name in ("reference", "plan", "system-design", "role-prep", "core"):
         for anchor in re.findall(r'id="([^"]+)"', routes[name]["html"]):
             anchors.setdefault(anchor, name)
 
