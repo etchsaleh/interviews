@@ -223,7 +223,10 @@ that chain, and their Discussion section covers the stream and memory questions.
    code, **dry-run** one example line by line, then state the complexity; then take the follow-up.
 4. Prepare **6–7 STAR stories with numbers** for Googleyness and practise them out loud with the
    timed scenarios on [Role Prep](/fde#google-googleyness-leadership). Disagreement comes up most.
-   Expect "what would you do differently?" after every story.
+   Expect "what would you do differently?" after every story. Many questions are **hypotheticals**
+   ("your teammate keeps missing deadlines, what do you do?"): clarify, go to the person first,
+   escalate only after, then bridge to a real story. There are model answers on
+   [Role Prep](/fde#hypothetical-questions-what-would-you-do-if).
 
 ## Optional: applied AI and forward-deployed roles
 

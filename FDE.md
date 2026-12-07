@@ -148,6 +148,41 @@ feedback**, **too much work at once** (prioritisation), and **mentoring** or hel
 The **Googleyness** scenarios at the bottom of this page are timed practice: answer out loud in
 5 minutes, then open the follow-ups and answer those too.
 
+### Hypothetical questions ("what would you do if...")
+
+Many reported Googleyness questions are **hypotheticals**, not "tell me about a time": "a
+teammate keeps missing deadlines and it's affecting you", "you disagree with your lead's design",
+"a teammate won't collaborate", "someone on a four-person project takes the credit". They're
+often stated loosely on purpose. STAR doesn't fit them directly; this order does:
+
+1. **Clarify before answering.** Ask one or two questions ("Is this new for them? Do they know
+   it's blocking me?"). Asking before assuming is part of what's scored.
+2. **Go to the person first,** privately, with curiosity rather than a verdict: "I noticed X.
+   Is something getting in the way?"
+3. **Keep the shared goal in front:** offer concrete options (split the work, pair, smaller
+   milestones) and unblock yourself meanwhile.
+4. **Follow up.** Check that it actually changed.
+5. **Escalate only after that,** transparently: tell the person first, frame it as getting
+   support, and bring facts. The exceptions are safety, security, data loss or harassment:
+   those go up straight away.
+6. **Bridge to a real story:** "I'd do X. I actually did something like that when..." Then
+   give a 30–60 second STAR version. Your 3–4 strongest stories should each be able to back up
+   several hypotheticals.
+
+The **Googleyness: hypothetical** scenarios below have a model answer each, plus the clarifying
+questions to ask and the red flags. Read the model answer **after** answering out loud, then
+redo it with your own story in the bridge.
+
+**Where these questions come from.** The full candidate-report lists are on sites this app
+can't quote directly, so every scenario is labelled either "reported by candidates" (it appears
+in candidate write-ups or compilations) or "common in prep guides" (same theme, wording from
+guides). Worth reading in full:
+[FastPrep: Google BQ / Googleyness questions from 79 experiences](https://www.fastprep.io/experience/2023-2026-google-new-grad-swe-bq-googleyness-all-reported-questions-from-79-expe-nv4gvenost),
+[LeetCode: Googlyness frequently asked questions](https://leetcode.com/discuss/post/5963463/googlyness-frequently-asked-questions-by-55sh/),
+[LeetCode: L4 India Googleyness round](https://leetcode.com/discuss/post/6839162/google-l4-india-onsite-googleyness-round-4hxo/),
+[IGotAnOffer: Google hypothetical questions](https://igotanoffer.com/en/advice/google-hypothetical-interview-questions),
+[Blind: hypothetical questions at Google](https://www.teamblind.com/post/hypothetical-questions-in-interviews-at-google-0jm81iv0).
+
 ## Behavioural stories to prepare (STAR, ~2 minutes each)
 
 - Built something **from zero with a customer**, where the spec changed as you learned.

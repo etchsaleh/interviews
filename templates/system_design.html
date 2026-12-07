@@ -12,11 +12,12 @@
 
   {% for p in prompts %}
   {% set L = p.labels or labels %}
-  <section class="sd-prompt" id="sd-{{ p.id }}" data-id="{{ p.id }}">
+  <section class="sd-prompt" id="sd-{{ p.id }}" data-id="{{ p.id }}" data-minutes="{{ L.minutes }}">
     <div class="sd-head">
       <h3>{{ loop.index }}. {{ p.title }} <span class="badge {{ 'easy' if p.level == 'Warm-up' else ('hard' if p.level in ('Stretch', 'Applied AI') else 'medium') }}">{{ p.level }}</span></h3>
     </div>
     <blockquote class="brief">“{{ p.brief }}”</blockquote>
+    {% if p.source %}<p class="muted small sd-source">{{ p.source }}</p>{% endif %}
 
     <div class="sd-mock">
       <div class="timer">
@@ -53,6 +54,7 @@
     var id = section.dataset.id;
     var notes = section.querySelector(".sd-notes");
     var toggle = section.querySelector(".sd-toggle");
+    var minutes = +section.dataset.minutes || {{ labels.minutes }};
     try { notes.value = localStorage.getItem({{ store_prefix|tojson }} + "notes:" + id) || ""; } catch (e) {}
     notes.addEventListener("input", function () {
       try { localStorage.setItem({{ store_prefix|tojson }} + "notes:" + id, notes.value); } catch (e) {}
@@ -61,9 +63,9 @@
       key: {{ store_prefix|tojson }} + "timer:" + id,
       clock: section.querySelector(".clock"),
       reset: section.querySelector(".sd-reset"),
-      targetSeconds: {{ labels.minutes }} * 60
+      targetSeconds: minutes * 60
     });
-    function label() { toggle.textContent = timer.running() ? "❚❚ Pause" : (timer.elapsed() > 0 ? "▶ Resume" : "▶ Start {{ labels.minutes }}-min mock"); }
+    function label() { toggle.textContent = timer.running() ? "❚❚ Pause" : (timer.elapsed() > 0 ? "▶ Resume" : "▶ Start " + minutes + "-min mock"); }
     toggle.addEventListener("click", function () { timer.running() ? timer.stop() : timer.start(); label(); });
     section.querySelector(".sd-reset").addEventListener("click", label);
     label();

@@ -447,3 +447,370 @@ for _scenario in GOOGLEYNESS:
     _scenario["labels"] = BQ_LABELS
 
 SCENARIOS += GOOGLEYNESS
+
+HYPO_LABELS = {
+    "minutes": 3,
+    "clarify": "Ask before you answer (it's stated loosely on purpose)",
+    "requirements": "What they're listening for",
+    "design": "A model answer (say it in your own words, with your own story)",
+    "tradeoffs": "Red flags",
+    "placeholder": "Your answer: clarify, go to the person first, options, follow-up, when you'd escalate, then \"I actually did something like this when...\" (saved in this browser)",
+}
+
+REPORTED = "Reported by candidates"
+GUIDES = "Common in prep guides; same theme as reported questions"
+
+HYPOTHETICALS = [
+    {
+        "id": "h-missed-deadlines",
+        "title": "A teammate keeps missing deadlines",
+        "source": REPORTED + " (2026 L4 notes; also in prep guides)",
+        "brief": "Your teammate keeps missing deadlines, and it's starting to block your work. What do you do?",
+        "clarify": [
+            "Is this new for them, or has it always been like this?",
+            "Do they know their delay is blocking me? Have I said so?",
+            "Are the deadlines ones they set themselves, or were they handed to them?",
+            "How close is the deadline the team has committed to someone else?",
+        ],
+        "requirements": """
+- You **go to the person first**, privately, and you're **curious before judging**: there may be a reason (overloaded, unclear task, something personal).
+- You protect the **shared goal** (the project) without making it a blame story.
+- You **escalate only after** talking to them, and you tell them before you do.
+""",
+        "design": """
+\"First I'd make sure it's really a pattern and not a one-off, and that I'm not missing context, for example that they were pulled onto something else.
+
+Then I'd talk to them one-on-one, not in stand-up. I'd start with a question, not a verdict: 'I noticed the API work slipped the last two sprints, and my piece depends on it. Is something getting in the way?' Often it's unclear requirements, too many parallel asks, or something personal.
+
+Depending on what I hear, I'd offer something concrete: split the task so I can start on a stub of their interface, pair on the hard part, or agree on smaller milestones so we see slippage early. I'd also unblock myself in the meantime, for example by mocking their service.
+
+If it keeps happening after that, I'd tell them I think we should involve our manager, framed as getting them support or rebalancing the load, not as a complaint. Then I'd raise it with the manager with facts: dates, impact, what we've tried.
+
+I actually did something close to this when [your story: a dependency that kept slipping, what you asked, what you changed, the result with a number].\"
+""",
+        "tradeoffs": [
+            "Going straight to the manager.",
+            "Quietly doing their work for them (it hides the problem and burns you out).",
+            "Assuming they're lazy before asking.",
+            "Calling them out in a group setting.",
+        ],
+    },
+    {
+        "id": "h-disagree-lead-design",
+        "title": "You disagree with your lead's design",
+        "source": REPORTED + " (2026 L4 notes; disagreement is the most reported theme)",
+        "brief": "Your tech lead proposes a design you think is wrong. What do you do?",
+        "clarify": [
+            "Wrong how: will it fail (correctness, scale, security), or is it just not how I'd do it?",
+            "Has it been decided already, or is it still a proposal?",
+            "How expensive is it to change later if we're wrong?",
+            "Do I have data, or just a hunch?",
+        ],
+        "requirements": """
+- You first try to **understand their reasoning**: they may know constraints you don't.
+- You disagree **with evidence and options**, privately first, then in the open design review.
+- You **disagree and commit** once it's decided, and you escalate only real risks (safety, security, data loss).
+""",
+        "design": """
+\"I'd start by asking my lead to walk me through the reasoning, because there might be a constraint I don't know about: a deadline, a dependency, a past incident.
+
+If I still think there's a problem, I'd separate taste from risk. If it's taste, I'd mention it and let it go. If it's a real risk, I'd bring evidence: a quick benchmark, a failure scenario, or a comparison table of both options with costs. I'd share it with them one-on-one first, so it doesn't feel like an ambush, and suggest we put both options in the design doc for the review.
+
+If the team still picks their design, I commit to it fully. I'd ask that we add a check that would tell us early if my concern was right, like a load test or an alert. The only case where I'd go above them is if it's a safety, security or data-loss issue, and I'd tell them first that I'm doing it.
+
+Something like this happened when [your story: the decision, what data you brought, what was decided, how it turned out].\"
+""",
+        "tradeoffs": [
+            "\"I'd just do it my way.\"",
+            "Silently going along, then saying \"I told you so\" later.",
+            "Escalating a matter of taste.",
+            "Arguing from opinion with no data or alternatives.",
+        ],
+    },
+    {
+        "id": "h-wont-collaborate",
+        "title": "A teammate won't collaborate",
+        "source": REPORTED + " (new-grad and early-career reports: \"what would you do if a teammate was not collaborating\")",
+        "brief": "You're paired with someone on a project, and they refuse to collaborate: they work alone, ignore your messages and don't share their plans. What would you do?",
+        "clarify": [
+            "Is this about me specifically, or how they work with everyone?",
+            "Is the split of work clear? Do they know what I need from them?",
+            "Are they new, remote or in another time zone?",
+        ],
+        "requirements": """
+- Empathy and curiosity: you look for the **reason** before deciding it's attitude.
+- You make collaboration **easy** for them (clear interfaces, fewer meetings, written plans).
+- You keep the project moving and escalate as a last step.
+""",
+        "design": """
+\"I'd ask for a short one-on-one and ask how they like to work. Some people want long focused blocks and find constant pings disruptive. Some are new and unsure. Some think the work is already clearly split.
+
+Then I'd propose a light structure that suits them: write the plan and the interfaces between our parts down once, agree on one short sync a week or async updates, and split ownership so each of us has a clear piece. If they were ignoring messages because they're overloaded, I'd raise the load with our manager together with them.
+
+If nothing changes and it puts the project at risk, I'd tell them I'm going to ask our manager to help clarify ownership, and then do that, sticking to facts about the project.
+
+I had a version of this when [your story].\"
+""",
+        "tradeoffs": [
+            "Labelling them \"difficult\" in the answer.",
+            "Working around them silently until the deadline.",
+            "Escalating before ever talking to them.",
+        ],
+    },
+    {
+        "id": "h-credit",
+        "title": "Someone takes more credit than they earned",
+        "source": REPORTED + " (early-career reports: a four-person project where one person claimed more credit)",
+        "brief": "On a four-person project, one teammate presents the work to leadership as mostly theirs. What do you do?",
+        "clarify": [
+            "Was it deliberate, or did they just say \"I\" out of habit, or was it a short summary?",
+            "Does it affect anyone's review or promotion, or is it a one-off demo?",
+            "How do the other two teammates feel?",
+        ],
+        "requirements": """
+- Calm and **fair**, not territorial: the team's success matters more than your name on a slide.
+- Direct, **private** conversation; visible credit fixed through normal channels (docs, demos, launch notes).
+""",
+        "design": """
+\"First I'd check my own reaction: maybe it was a quick summary and they meant the team. I'd talk to them privately and say it neutrally: 'In the review it sounded like the pipeline was mostly your work. Was that intentional? It matters for the three of us, especially with reviews coming up.'
+
+Usually that fixes it, and they'll correct it in the next update. Going forward, I'd make contributions visible by default: a design doc with owners per section, launch notes that name everyone, and demos where each person presents their part. That helps everybody, not just me.
+
+If it kept happening and started affecting performance reviews, I'd raise it with our manager, focused on making sure everyone's work is recognised, not on punishing anyone.
+
+[Your story: a time you made someone else's work visible, or fixed attribution.]\"
+""",
+        "tradeoffs": [
+            "Confronting them in front of leadership.",
+            "Making it about your own recognition only.",
+            "Doing nothing and staying resentful.",
+        ],
+    },
+    {
+        "id": "h-unhappy-with-your-work",
+        "title": "A teammate isn't satisfied with your work",
+        "source": REPORTED + " (LeetCode L4 report: a teammate not satisfied with your work)",
+        "brief": "A senior teammate tells you they're not happy with the quality of your recent code. How do you respond?",
+        "clarify": [
+            "What specifically: correctness, readability, tests, missing edge cases, speed?",
+            "Is this one change, or a pattern they've seen?",
+            "What does \"good\" look like to them? Is there a team standard I'm missing?",
+        ],
+        "requirements": """
+- You take feedback **without getting defensive**, you ask for specifics, and you act on it.
+- **Intellectual humility**, plus a concrete change and a follow-up.
+""",
+        "design": """
+\"I'd thank them, because it's easier to say nothing, and ask for specific examples so I understand exactly what they mean.
+
+If I agree, I'd fix the examples they mentioned and change how I work: for example, adding a self-review checklist, writing tests first for tricky logic, or asking them to review my next design before I write the code. A few weeks later I'd ask them whether they've seen a difference.
+
+If I partly disagree, say they want a different style, I'd ask whether there's a team standard, and if not, suggest we agree on one so it's not a matter of personal taste.
+
+I got feedback like this when [your story: the feedback, what you changed, the evidence it improved].\"
+""",
+        "tradeoffs": [
+            "Defending the code line by line.",
+            "Agreeing politely and changing nothing.",
+            "No follow-up to check that it got better.",
+        ],
+    },
+    {
+        "id": "h-unknown-problem",
+        "title": "A problem nobody on the team knows",
+        "source": REPORTED + " (listed by prep guides that compile reports: \"a new problem no one is familiar with\")",
+        "brief": "You're handed a problem that nobody on your team has dealt with before, with a deadline. How do you approach it?",
+        "clarify": [
+            "What does success look like, and who decides?",
+            "Is the deadline fixed, and what's the cost of missing it?",
+            "Who outside the team might have solved something similar?",
+        ],
+        "requirements": """
+- **Comfort with ambiguity** and **bias to action**: you break it down and start learning fast.
+- You know when to ask for help, and you keep stakeholders informed.
+""",
+        "design": """
+\"I'd start by pinning down the goal and how we'll know we're done, in writing, with whoever asked for it.
+
+Then I'd spend a short, time-boxed burst learning: internal docs, design docs from other teams, and asking around. At a company this size, someone has usually solved something close. I'd build the smallest prototype that tests the riskiest assumption first.
+
+I'd share a short plan with options and risks after the first few days, so nobody is surprised later, and give updates on a fixed rhythm. If the deadline looks at risk, I'd say so early, with a smaller scope that could still ship.
+
+When [your story: unfamiliar domain or tech, how you ramped up, what shipped].\"
+""",
+        "tradeoffs": [
+            "Waiting for someone to give you a full spec.",
+            "Disappearing for two weeks to \"research\".",
+            "Never asking for help.",
+        ],
+    },
+    {
+        "id": "h-conflicting-priorities",
+        "title": "Two stakeholders want different things",
+        "source": GUIDES + " (conflicting priorities)",
+        "brief": "Two senior stakeholders each tell you their request is the top priority, and you can't do both this quarter. What do you do?",
+        "clarify": [
+            "What does each request achieve, for whom, and by when?",
+            "Do they know about each other's request?",
+            "Who owns the team's priorities, my manager or a PM?",
+        ],
+        "requirements": """
+- You make the trade-off **visible** instead of silently choosing or trying to do both badly.
+- You bring **data** and a recommendation, and let the right owner decide.
+""",
+        "design": """
+\"I wouldn't pick a winner myself, and I wouldn't try to do both badly. I'd write down both requests side by side: impact, users affected, deadline, effort, and what slips if we do each one first. Often there's a partial option, like a smaller version of one that unblocks them for now.
+
+Then I'd take that to whoever owns our priorities, my manager or the PM, with a recommendation, and ideally get both stakeholders in one conversation so they hear the trade-off from each other rather than through me. Once it's decided, I'd tell the stakeholder whose request waits, with a date.
+
+[Your story: competing requests and how the decision got made.]\"
+""",
+        "tradeoffs": [
+            "Saying yes to both.",
+            "Deciding by who's more senior or louder.",
+            "Letting one request slip without telling them.",
+        ],
+    },
+    {
+        "id": "h-bug-before-launch",
+        "title": "A serious bug right before launch",
+        "source": GUIDES + " (doing the right thing under pressure)",
+        "brief": "The day before a big launch, you find a bug that could corrupt some users' data in a rare case. Your manager really wants to launch on time. What do you do?",
+        "clarify": [
+            "How rare, and how bad: can the data be recovered?",
+            "Can we detect it if it happens?",
+            "Can we fix it quickly, or turn the affected path off?",
+        ],
+        "requirements": """
+- **Users first** and **doing the right thing**: you don't hide it.
+- You come with **options**, not just a problem, and the decision is made with full information.
+""",
+        "design": """
+\"I'd tell my manager right away, the same day, with what I know: how to reproduce it, how many users could be affected, and whether the damage can be undone.
+
+I'd come with options: a quick fix plus a targeted test if it's small; launching with the affected feature behind a flag or limited to a group that can't hit the bug; or delaying by a day or two. I'd give my recommendation. For data corruption, I'd push for not exposing users to it, but the decision belongs to the launch owner, and they need the full picture to make it.
+
+Afterwards, I'd add the missing test and look at why it wasn't caught earlier.
+
+[Your story: a time you raised a problem at an inconvenient moment.]\"
+""",
+        "tradeoffs": [
+            "Staying quiet to protect the date.",
+            "Bringing the problem with no options.",
+            "Fixing it alone, unreviewed, the night before.",
+        ],
+    },
+    {
+        "id": "h-new-teammate",
+        "title": "A new teammate is struggling",
+        "source": GUIDES + " (mentoring and helping others)",
+        "brief": "A new teammate keeps asking you questions, and it's slowing down your own work. They seem to be struggling. What do you do?",
+        "clarify": [
+            "What kinds of questions: about the codebase, the tools, or the problem itself?",
+            "Do they have a formal mentor or an onboarding plan?",
+            "How much slack do I have this sprint?",
+        ],
+        "requirements": """
+- You **help generously** while protecting your own focus in a structured way.
+- You help them get **self-sufficient**, not dependent on you.
+""",
+        "design": """
+\"Their questions mean they want to do well, so I'd help. I'd also make it sustainable: suggest a daily 20-minute slot where they bring a batch of questions, and point them to where answers live as we go, so next time they can find them.
+
+I'd turn the most common questions into a short onboarding doc, which helps the next new person too, and give them a small, well-scoped task they can own end to end. If they're still struggling after a few weeks, I'd mention it to our manager so they get proper support, framed as helping them.
+
+[Your story: someone you helped ramp up, and the result.]\"
+""",
+        "tradeoffs": [
+            "Brushing them off.",
+            "Doing their tasks for them.",
+            "Complaining to the manager before helping.",
+        ],
+    },
+    {
+        "id": "h-you-will-miss-deadline",
+        "title": "You're going to miss your own deadline",
+        "source": GUIDES + " (missed or shifting deadlines)",
+        "brief": "Halfway through, you realise you won't finish your part by the date you committed to. What do you do?",
+        "clarify": [
+            "How far off: days or weeks?",
+            "Who depends on the date, and how hard is it?",
+            "What's causing it: scope growth, an underestimate, or a blocker?",
+        ],
+        "requirements": """
+- **Ownership** and **early, honest communication**, with options.
+- You learn from it: you change how you estimate.
+""",
+        "design": """
+\"As soon as I'm confident it'll slip, I tell the people who depend on it. Early bad news is useful; late bad news is a surprise.
+
+I'd bring a new realistic date and options: what can ship on the original date if we cut scope, what needs help from someone else, and what it costs to keep the full scope. Then I'd agree on the plan with my manager and the people affected.
+
+Afterwards, I'd look at why my estimate was off and adjust, for example by breaking work into smaller pieces with their own check-ins, or adding a buffer for integration.
+
+[Your story: a slip you flagged early, and how it turned out.]\"
+""",
+        "tradeoffs": [
+            "Working nights silently and hoping.",
+            "Telling people on the day of the deadline.",
+            "Blaming others for the slip.",
+        ],
+    },
+    {
+        "id": "h-excluded-in-meeting",
+        "title": "A colleague is talked over in meetings",
+        "source": GUIDES + " (inclusion and valuing others' views)",
+        "brief": "In design meetings, one quieter colleague keeps getting talked over and their ideas ignored. What would you do?",
+        "clarify": [
+            "Does it happen to them in particular, or to several people?",
+            "Who usually runs these meetings?",
+        ],
+        "requirements": """
+- You notice and act on **inclusion**: everyone's ideas get heard.
+- You act in the moment, in small ways, and you also check in with the person privately.
+""",
+        "design": """
+\"In the meeting, I'd make space without making a scene: 'I think Priya was about to make a point on caching. Priya?', or credit their idea when it comes back up: 'That builds on what Priya suggested.'
+
+Afterwards, I'd check in with them privately: ask how they feel about the meetings and whether they'd like support. Some people prefer to write their ideas down first, so I'd suggest sharing an agenda or doc before design meetings so everyone can comment. If the pattern continues, I'd mention it to whoever runs the meeting, as a suggestion for how we run reviews.
+
+[Your story, if you have one: a time you amplified someone's idea or changed how a meeting worked.]\"
+""",
+        "tradeoffs": [
+            "\"It's not my business.\"",
+            "Embarrassing the person who interrupts in front of everyone.",
+            "Speaking for the colleague without asking what they want.",
+        ],
+    },
+    {
+        "id": "h-team-picks-other-option",
+        "title": "The team picks the option you argued against",
+        "source": GUIDES + " (disagree and commit)",
+        "brief": "After a long debate, the team goes with the approach you argued against, and you're asked to build it. How do you handle it?",
+        "clarify": [
+            "Was my concern heard and recorded?",
+            "Is there a point where we could still change course cheaply?",
+        ],
+        "requirements": """
+- You **commit fully** to a decision you didn't want; no passive resistance.
+- You agree on a **signal** that would tell the team early if the concern turns out to be real.
+""",
+        "design": """
+\"Once the decision is made, it's my project too, and I'll build it as well as I would my own idea. I'd make sure my concern is written down in the design doc with a concrete signal, like 'if p99 goes above 300 ms at 2x load, revisit', and then build it properly, including the monitoring for that signal.
+
+If the signal fires, I'd bring it back with data, not with 'I told you so'. If it doesn't, I've learned something about my own judgement.
+
+[Your story: a decision you disagreed with, and how you supported it.]\"
+""",
+        "tradeoffs": [
+            "Building it half-heartedly.",
+            "Re-opening the debate in every meeting.",
+            "\"I'd escalate until they agree.\"",
+        ],
+    },
+]
+for _scenario in HYPOTHETICALS:
+    _scenario["labels"] = HYPO_LABELS
+    _scenario["level"] = "Googleyness: hypothetical"
+
+SCENARIOS += HYPOTHETICALS

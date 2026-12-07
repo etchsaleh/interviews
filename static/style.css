@@ -909,3 +909,7 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 .core-template pre { font-size: 12.5px; overflow-x: auto; }
 .core-gotcha p { display: inline; margin: 0; }
 .core-solves .tag { margin: 0 6px 6px 0; display: inline-block; }
+
+/* Mock timers on the System Design / Role Prep pages: the start button has a text label */
+.sd-mock .timer .sd-toggle { width: auto; padding: 0 10px; }
+.sd-source { margin: -4px 0 0; }
