@@ -235,11 +235,12 @@ whole program: read commands from **stdin**, print one line per command. The alg
 easy; points come from handling every rule exactly, in every part. Practise on
 [Datacenter Region Router](/problem/stripe-region-router),
 [Incident Monitor](/problem/stripe-merchant-alerts),
-[Fraud Rings](/problem/stripe-fraud-rings) and
-[Card Range Obfuscation](/problem/stripe-card-ranges) and
-[Chat Billing Calculation](/problem/stripe-chat-billing), five reported OA questions. Not every
-reported question reads stdin: Incident Monitor, Fraud Rings and Chat Billing are plain
-functions.
+[Fraud Rings](/problem/stripe-fraud-rings),
+[Card Range Obfuscation](/problem/stripe-card-ranges),
+[Chat Billing Calculation](/problem/stripe-chat-billing) and
+[Deployment Window Scheduler](/problem/stripe-deploy-windows), six reported OA questions. Not every
+reported question reads stdin: only the Region Router and Card Range Obfuscation do; the
+others are plain functions.
 
 1. **Read every part's statement first** (when the platform shows them), so part 1's data model
    already fits part 3.

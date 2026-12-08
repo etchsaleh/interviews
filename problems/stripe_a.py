@@ -1807,3 +1807,305 @@ rounding the fee before adding (rounding errors add up); float allowances like
 }
 
 PROBLEMS.append(BILLING)
+
+
+# ============================================================ deployment window scheduler
+DEPLOY_SOLUTION = '''WEEK = 10_080   # minutes; 0 is Monday 00:00, intervals are half-open [start, end)
+
+
+def merge(intervals: list[tuple[int, int]]) -> list[list[int]]:
+    """Sorted union; overlapping or touching intervals become one."""
+    merged = []
+    for start, end in sorted(intervals):
+        if start >= end:
+            continue
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
+
+
+def subtract(allowed: list[list[int]], freeze: list[list[int]]) -> list[list[int]]:
+    """allowed minus freeze; both merged and sorted. Two pointers, O(a + f)."""
+    result, j = [], 0
+    for start, end in allowed:
+        while j < len(freeze) and freeze[j][1] <= start:
+            j += 1
+        k = j
+        while k < len(freeze) and freeze[k][0] < end:
+            if freeze[k][0] > start:
+                result.append([start, freeze[k][0]])
+            start = max(start, freeze[k][1])
+            k += 1
+        if start < end:
+            result.append([start, end])
+    return result
+
+
+def deployable(rows: list[tuple[int, int, str]]) -> list[list[int]]:
+    allowed = merge([(s, e) for s, e, kind in rows if kind == "allowed"])
+    freeze = merge([(s, e) for s, e, kind in rows if kind == "freeze"])
+    return merge(subtract(allowed, freeze))     # merge joins touching output pieces
+
+
+def part1(lines: list[str]) -> list[list[int]]:
+    fields = (line.split(",") for line in lines)
+    return deployable([(int(start), int(end), kind.strip()) for start, end, kind in fields])
+
+
+def part2(lines: list[str]) -> list[list[int]]:
+    now, lead, min_len, k = (int(f) for f in lines[0].split(","))
+    utc = [(int(start) - int(offset), int(end) - int(offset), kind.strip())     # UTC = local - offset
+           for start, end, kind, offset in (line.split(",") for line in lines[1:])]
+    rows = [(start + week * WEEK, end + week * WEEK, kind)                      # unroll the week:
+            for start, end, kind in utc for week in range(-1, 4)]               # last .. 3 ahead
+    cutoff = now + lead
+    horizon = cutoff + WEEK                     # look one week ahead of the cutoff
+    windows = []
+    for start, end in deployable(rows):
+        start, end = max(start, cutoff), min(end, horizon)
+        while start + min_len <= end and len(windows) < k:
+            windows.append([start, start + min_len])
+            start += min_len
+    return windows
+
+
+def deployment_windows(part: str, input_csv: list[str]) -> list[list[int]]:
+    lines = [line for line in input_csv if line.strip()]
+    return part1(lines) if part == "part1" else part2(lines)
+'''
+
+DEPLOY_BRUTE = '''
+def _brute(lines):
+    now, lead, m, k = (int(f) for f in lines[0].split(","))
+    rows = [(int(s), int(e), kind, int(o)) for s, e, kind, o in (l.split(",") for l in lines[1:])]
+    def ok(t):
+        hits = {kind for s, e, kind, o in rows if s <= (t + o) % 10080 < e}
+        return "allowed" in hits and "freeze" not in hits
+    cutoff = now + lead
+    out, t = [], cutoff
+    while t < cutoff + 10080 and len(out) < k:
+        if ok(t):
+            run = t
+            while t < cutoff + 10080 and ok(t):
+                t += 1
+            while run + m <= t and len(out) < k:
+                out.append([run, run + m]); run += m
+        else:
+            t += 1
+    return out
+'''
+
+DEPLOY = {
+    "id": "stripe-deploy-windows",
+    "title": "Deployment Window Scheduler",
+    "difficulty": "Hard",
+    "category": "Stripe",
+    "tags": ["intervals", "merge intervals", "two pointers", "time zones", "circular", "parsing"],
+    "entry": "deployment_windows",
+    "mode": "script",
+    "target_minutes": 75,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment (one HackerRank problem, two parts, around 11 tests).
+Built from a description of the question, not its verbatim statement: rules it leaves open are
+pinned below and marked **(our convention)**.*
+
+Find when deployments are allowed over a **recurring week**. Time is minutes in the week: `0` is
+Monday 00:00 and `10079` is Sunday 23:59 (`10080` minutes a week). Every interval is
+**half-open**, `[start, end)`.
+
+```python
+def deployment_windows(part: str, input_csv: list[str]) -> list[list[int]]: ...
+```
+
+`part` is `"part1"` or `"part2"`, and some OA sessions run both parts' tests from the start, so
+route on it from your first line.
+
+**Part 1:** each row is `start,end,type` with `type` `allowed` or `freeze`. A minute is
+**deployable** if it lies in at least one `allowed` interval and in no `freeze` interval. Return
+every continuous deployable interval as `[start, end]`, sorted by start. Merge overlapping or
+touching intervals (allowed, freeze and output alike). Part 1 intervals lie within
+`[0, 10080]`; don't wrap across the week **(our convention)**.
+
+```python
+deployment_windows("part1", ["540,600,allowed", "570,585,freeze"])
+# [[540, 570], [585, 600]]
+```
+""",
+    "parts": [
+        {
+            "title": "Allowed minus freeze",
+            "description": """
+Up to 100,000 rows, in any order.
+""",
+        },
+        {
+            "title": "Time zones, cutoff, fixed-length windows",
+            "description": """
+The first row is now `utc_now,lead_time_minutes,min_continuous_minutes,k`. Each later row is
+`start,end,type,timezone_offset_minutes`, with `start` and `end` **local** minutes in
+`[0, 10080]` and the offset between `-1440` and `1440`.
+
+1. **Convert to UTC:** `utc = local - timezone_offset_minutes`. This can push an endpoint
+   below `0` or past `10080`.
+2. **The week recurs**, so a converted interval continues into the neighbouring week:
+   keep it continuous across the week boundary (don't take `% 10080` of each endpoint).
+3. **Cutoff:** nothing may start before `cutoff = utc_now + lead_time_minutes`; clip windows
+   that start earlier. Search the week from the cutoff, `[cutoff, cutoff + 10080)`
+   **(our convention)**.
+4. **Fixed-length windows:** cut each continuous deployable interval, from its (clipped)
+   start, into consecutive windows of exactly `min_continuous_minutes`, dropping a shorter
+   remainder. A stretch exactly `min_continuous_minutes` long counts. Return the first `k`
+   windows by start time.
+5. **Coordinates (our convention):** UTC minutes from **this** week's Monday 00:00 UTC, so a
+   window next week has values of `10080` or more.
+
+```python
+deployment_windows("part2", ["9000,0,60,3", "0,180,allowed,120"])
+# [[9960, 10020], [10020, 10080], [10080, 10140]]
+```
+
+Local Monday 00:00–03:00 at UTC+2 is UTC Sunday 22:00 to Monday 01:00: the minutes
+`[9960, 10140)`, one continuous stretch across the week boundary.
+""",
+        },
+    ],
+    "discussion": [
+        "A minority variant truncates windows at 10080 and requires a clipped window to be strictly longer than min_continuous_minutes. Which lines of your code change?",
+        "Your statement says to return windows in 'the requested coordinate system'. What would you ask the interviewer, and how would you convert (start % 10080)?",
+        "Why expand to several weeks rather than splitting every interval at the week boundary? What breaks if you take % 10080 of each endpoint first?",
+        "Real time zones have daylight saving. Why does a fixed offset per interval stop being enough?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- Python's `%` is always non-negative for a positive divisor: `-60 % 10080 == 10020` (Java's
+  `%` gives `-60`; use `Math.floorMod`).
+- Intervals as `[start, end]` lists sort with `sorted(...)`: by start, then end.
+- Merge touching half-open intervals with `start <= last_end` (`<`, if touching ones should stay apart).
+- `(int(f) for f in line.split(","))` unpacks numeric fields; `line.split(",")` then `.strip()`.
+- Write `merge`, `subtract` and `intersect` as separate small functions: you'll reuse them.
+""",
+    "starter": '''def deployment_windows(part: str, input_csv: list[str]) -> list[list[int]]:
+    if part == "part1":
+        pass
+    else:
+        pass
+''',
+    "solution": DEPLOY_SOLUTION,
+    "editorial": [
+        """
+**Idea:** merge the allowed intervals, merge the freeze intervals, subtract, then merge the
+result once more so touching pieces join.
+
+**Steps:** `merge`: sort, and extend the last interval while `start <= last_end`. `subtract`:
+for each allowed interval, walk the freezes that overlap it with a pointer: the part before a
+freeze is output, then `start = max(start, freeze_end)`; whatever remains is output.
+
+**Complexity:** O(n log n) for the sorts; the subtraction is linear.
+
+**Pitfalls:** treating `[100, 200)` and `[200, 300)` as a gap (they touch); dropping an allowed
+interval after its first freeze instead of continuing; a freeze that covers several allowed
+intervals (the pointer must not skip past it); empty pieces when a freeze starts exactly at
+`start`.
+""",
+        """
+**Idea:** convert to UTC, then **unroll** the recurring week: add each interval in several
+week-shifted copies (`± 10080`) so wraps become ordinary overlaps. Run part 1's merge and
+subtract on the unrolled timeline, clip to `[cutoff, cutoff + 10080)`, and cut each piece into
+`min_continuous`-long windows until you have `k`.
+
+**Steps:** for each row, `s, e = start - offset, end - offset`; add `(s + w * 10080, e + w *
+10080)` for `w` in -1..3 (enough for any cutoff within two weeks). `deployable(...)`. For each
+piece: `start = max(start, cutoff)`, `end = min(end, horizon)`; `while start + m <= end`: emit
+`[start, start + m]`, `start += m`.
+
+**Complexity:** O(n log n) on 5n rows.
+
+**Pitfalls:** the offset sign (`UTC = local - offset`: UTC+2 subtracts 120); `% 10080` on each
+endpoint (splits a wrapping interval and can make `start > end`); one week of copies is not
+enough when the cutoff is next week; an allowed interval in one zone and a freeze in another
+(convert both before subtracting); `start + m < end` (drops a window that exactly fits).
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = deployment_windows("part1", ["540,600,allowed", "570,585,freeze"])
+        """, [[540, 570], [585, 600]], label="example: a freeze splits an allowed interval"),
+        T(1, """
+            result = deployment_windows("part1", ["100,200,allowed", "0,100,allowed", "150,180,allowed"])
+        """, [[0, 200]], label="touching and nested allowed intervals merge"),
+        T(1, """
+            result = deployment_windows("part1", ["100,200,allowed", "50,100,freeze", "200,300,freeze",
+                                                  "300,400,allowed", "250,450,freeze", "5000,6000,freeze"])
+        """, [[100, 200]], label="freezes touching an edge, covering a window, outside everything"),
+        T(1, """
+            result = deployment_windows("part1", ["0,1000,allowed", "100,200,freeze", "200,300,freeze",
+                                                  "250,400,freeze", "900,1000,freeze"])
+        """, [[0, 100], [400, 900]], label="overlapping and touching freezes"),
+        T(1, """
+            result = deployment_windows("part1", ["10000,10080,allowed", "0,60,allowed", "30,60,freeze", "40,40,freeze"])
+        """, [[0, 30], [10000, 10080]], label="ends at 10080; no wrap in part 1"),
+        T(1, """
+            rows = []
+            for i in range(100_000):
+                s = (i * 7919) % 10000
+                rows.append(f"{s},{s + 20},allowed")
+                if i % 50 == 0:
+                    rows.append(f"{(i * 104729) % 10050},{(i * 104729) % 10050 + 3},freeze")
+            out = deployment_windows("part1", rows)
+            result = [len(out), out[:2], out[-1]]
+        """, [201, [[3, 50], [53, 100]], [10003, 10019]], label="102,000 rows", time_limit_ms=4000),
+        T(2, """
+            result = deployment_windows("part2", ["0,0,30,10", "540,600,allowed,0", "570,585,freeze,0"])
+        """, [[540, 570]], label="offset 0: part 1's pieces; [585, 600) is shorter than 30"),
+        T(2, """
+            result = deployment_windows("part2", ["0,0,60,5", "540,660,allowed,120"])
+        """, [[420, 480], [480, 540]], label="positive offset: UTC+2 is 120 minutes earlier in UTC"),
+        T(2, """
+            result = deployment_windows("part2", ["9000,0,60,3", "0,180,allowed,120"])
+        """, [[9960, 10020], [10020, 10080], [10080, 10140]],
+           label="example: continuous across the week boundary; next week is >= 10080"),
+        T(2, """
+            result = deployment_windows("part2", ["0,0,60,5", "10000,10080,allowed,-120"])
+        """, [[40, 100]], label="negative offset: local Sunday night is UTC Monday early"),
+        T(2, """
+            result = deployment_windows("part2", ["500,50,60,5", "540,700,allowed,0"])
+        """, [[550, 610], [610, 670]], label="cutoff clips the window's start"),
+        T(2, """
+            result = deployment_windows("part2", ["10000,200,120,2", "0,600,allowed,0"])
+        """, [[10200, 10320], [10320, 10440]], label="cutoff in next week"),
+        T(2, """
+            result = deployment_windows("part2", ["0,0,840,2", "0,10080,allowed,0", "540,1020,freeze,-300"])
+        """, [[0, 840], [1320, 2160]], label="freeze in another time zone; always-allowed week"),
+        T(2, """
+            result = [deployment_windows("part2", ["0,0,60,3", "100,160,allowed,0", "200,259,allowed,0", "300,600,allowed,0"]),
+                      deployment_windows("part2", ["0,0,60,0", "100,160,allowed,0"])]
+        """, [[[100, 160], [300, 360], [360, 420]], []], label="exactly min length counts; shorter dropped; k limit; k = 0"),
+        T(2, "import random\n" + DEPLOY_BRUTE + textwrap.dedent('''
+            rng = random.Random(4)
+            ok = True
+            for _ in range(40):
+                lines = [f"{rng.randint(0, 10079)},{rng.randint(0, 400)},{rng.randint(1, 200)},{rng.randint(0, 12)}"]
+                for _ in range(rng.randint(1, 6)):
+                    s = rng.randint(0, 10000)
+                    e = rng.randint(s + 1, min(10080, s + 3000))
+                    kind = rng.choice(["allowed", "allowed", "freeze"])
+                    lines.append(f"{s},{e},{kind},{rng.choice([-1440, -300, 0, 60, 330, 1440])}")
+                ok = ok and deployment_windows("part2", lines) == _brute(lines)
+            result = ok
+        '''), True, label="randomized against checking every minute"),
+        T(2, """
+            rows = ["5000,30,45,100000"]
+            for i in range(20_000):
+                s = (i * 7919) % 10000
+                rows.append(f"{s},{s + 60},{'freeze' if i % 200 == 0 else 'allowed'},{(i % 49 - 24) * 60}")
+            out = deployment_windows("part2", rows)
+            result = [len(out), out[:2], out[-1]]
+        """, [74, [[5060, 5105], [5105, 5150]], [14585, 14630]], label="20,000 rows (100,000 after unrolling)", time_limit_ms=4000),
+    ],
+}
+
+PROBLEMS.append(DEPLOY)

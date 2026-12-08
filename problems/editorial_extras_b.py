@@ -950,4 +950,25 @@ fixed  2         20100   10100    2/4    750     20000 / 10000        1 in, 1 ou
                   "submitting. Real billing: prorate by days, version price tables, and make "
                   "the run idempotent (an invoice id per user and month).",
     },
+    "stripe-deploy-windows": {
+        "spot": "**interval algebra on a circular timeline.** Union of allowed minus union of "
+                "freeze is merge + subtract. \"Recurring week\" plus time-zone shifts means "
+                "wrap-around: unroll the circle into several copies instead of special-casing it.",
+        "brute": "check every minute of the week (10,080 of them) against every row: fine for "
+                 "a handful of rows and the randomized checker here, too slow at 100,000 rows. "
+                 "Interval endpoints are all that matter.",
+        "walk": """part 2 example: `9000,0,60,3` and `0,180,allowed,120`
+
+```
+local [0, 180) at UTC+2      -> UTC [-120, 60)
+copies (-1..3 weeks)          -> ..., [-120, 60), [9960, 10140), [20040, 20220), ...
+cutoff 9000, horizon 19080    -> [9960, 10140) is the only piece inside
+cut into 60-minute windows    -> [9960, 10020], [10020, 10080], [10080, 10140]   (k = 3)
+```""",
+        "follow": "OA strategy: route on `part` first; write `merge` and `subtract` as tested "
+                  "helpers before any time-zone code; then convert with `utc = local - offset` "
+                  "and unroll. Before coding part 2, write down your answers to the open "
+                  "conventions (coordinates past 10080, `<=` vs `<` on the minimum length) and "
+                  "keep each in one line so you can flip it if a test fails.",
+    },
 }
