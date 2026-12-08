@@ -330,6 +330,8 @@ var PracticeEditor = (function () {
     var isClass = problem.mode === "class";
     var isScript = problem.mode === "script";
     var nParts = problem.parts.length;
+    var progressEl = document.getElementById("part-progress");
+    var allParts = !!(progressEl && progressEl.dataset.allParts);
     var unlockKey = "unlocked:" + problem.id;
     var peekKey = "peeked:" + problem.id;
     var roundKey = "round:" + problem.id;
@@ -404,15 +406,20 @@ var PracticeEditor = (function () {
       var level = unlocked();
       document.querySelectorAll(".part").forEach(function (section) {
         var n = +section.dataset.part;
-        section.hidden = n > level;
+        // OA-style problems show every part's statement up front; editorials and discussion still unlock.
+        var statement = allParts && n <= nParts && !!section.closest("#tab-desc");
+        section.hidden = n > level && !statement;
         var status = section.querySelector(".part-status");
         if (status) {
           var split = store("split:" + problem.id + ":" + n);
-          status.textContent = n < level ? "✓" + (split ? " " + PracticeTimer.format(+split) : "") : "";
+          status.textContent = n < level ? "✓" + (split ? " " + PracticeTimer.format(+split) : "")
+            : allParts && n === level ? "· tests running now" : "";
         }
       });
       var done = level > nParts;
-      document.getElementById("part-locked").hidden = done;
+      var locked = document.getElementById("part-locked");
+      locked.hidden = done;
+      if (allParts) locked.textContent = "All parts are shown up front, as in the OA. Each part's tests run once every earlier test passes.";
       document.getElementById("part-progress").textContent = done
         ? "All " + nParts + " parts complete"
         : "Part " + level + " of " + nParts + (level > 1 ? " · earlier parts' tests keep running" : "");
@@ -760,7 +767,8 @@ var PracticeEditor = (function () {
           store("split:" + problem.id + ":" + part, String(Math.round(timer.elapsed())));
           store(unlockKey, String(part + 1));
           if (part < nParts) {
-            summary.textContent += " — Part " + (part + 1) + " unlocked. Read it in the Description tab.";
+            summary.textContent += allParts ? " — Part " + (part + 1) + "'s tests now run too."
+              : " — Part " + (part + 1) + " unlocked. Read it in the Description tab.";
           } else {
             finishProblem(summary, report);
             summary.textContent += ". Discussion follow-ups unlocked.";

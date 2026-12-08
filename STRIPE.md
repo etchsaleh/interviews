@@ -11,6 +11,8 @@ pitfalls found while building them.
 
 - **HackerRank, about 60 minutes, one problem in 3–4 cumulative parts.** Each part adds rules
   to the same system; earlier parts' tests keep running, so a later change must not break them.
+  As in the OA, the Stripe problems here show **every part's statement from the start**; each
+  part's tests run once the earlier ones pass, and editorials still unlock part by part.
 - **Some questions are a whole program** that reads commands from **stdin** and prints one line
   per command (Request Routing System, Card Range Obfuscation). Most are a plain function that
   takes a list of strings and returns a list or one string.

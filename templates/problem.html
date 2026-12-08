@@ -28,7 +28,7 @@
   <div class="tab-panel prose" id="tab-desc">
     {{ problem.description|md }}
     {% if problem.parts %}
-      <div class="part-progress" id="part-progress"></div>
+      <div class="part-progress" id="part-progress"{% if problem.category == "Stripe" %} data-all-parts="1"{% endif %}></div>
       {% for part in problem.parts %}
       <section class="part" data-part="{{ loop.index }}" hidden>
         <h2>Part {{ loop.index }}: {{ part.title }} <span class="part-status"></span></h2>
