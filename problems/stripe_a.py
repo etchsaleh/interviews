@@ -498,11 +498,11 @@ class MerchantWindow:
         return failures >= MIN_FAILURES and failures * 100 > self.successes
 
 
-def get_alerts(transactions: list[str]) -> list[str]:
+def detect_incidents(logs: list[str]) -> list[str]:
     windows: dict[str, MerchantWindow] = defaultdict(MerchantWindow)
     active: dict[str, set[int]] = defaultdict(set)       # merchant -> codes with an open alert
     events = []
-    for line in transactions:
+    for line in logs:
         timestamp, merchant, code, count = (part.strip() for part in line.split(","))
         timestamp, code, count = int(timestamp), int(code), int(count)
         window = windows[merchant]
@@ -542,44 +542,54 @@ def _brute(lines):
 
 ALERTS = {
     "id": "stripe-merchant-alerts",
-    "title": "Merchant Error Alerts",
+    "title": "Incident Monitor",
     "difficulty": "Medium",
     "category": "Stripe",
     "tags": ["sliding window", "hash map", "deque", "sorting", "state machine", "parsing"],
-    "entry": "get_alerts",
+    "entry": "detect_incidents",
     "mode": "script",
     "target_minutes": 60,
     "timeout": 30,
     "description": """
-*Reported from a Stripe online assessment.*
+*The Stripe online assessment "Incident Monitor", from the reported statement.*
 
-You get a list of transaction logs, in timestamp order, and return the list of alerts they
-cause. Each log is a string `timestamp,merchant_id,status_code,count`: `count` transactions for
-that merchant finished with that status code at that second. Status `200` is a success;
-**every other code is an error**.
-
-All checks use a **30-second sliding window**: for a log at time `T`, the window holds that
-merchant's logs with timestamps in `[T - 29, T]`, up to and including the current log.
+At Stripe we monitor millions of transactions hourly. Analyse a list of transaction logs,
+detect error spikes, and emit alert events when an incident is likely in progress.
 
 ```python
-def get_alerts(transactions: list[str]) -> list[str]: ...
+def detect_incidents(logs: list[str]) -> list[str]: ...
 ```
 
-Each alert is `timestamp,event_type,merchant_id,status_code`. Return them sorted by
-`(timestamp, merchant_id, status_code, event_type)`, all ascending (status codes compare as
-numbers). Alerts are per `(merchant_id, status_code)` pair, and an alert that's still **active**
-never triggers again.
+**Input:** each log is `timestamp,merchant_id,status_code,count`:
 
-**Part 1:** trigger when a merchant has **at least 5 failures with the same error code** in
-the window.
+- `timestamp`: an integer number of seconds.
+- `status_code`: `200` (a **successful** transaction), `4xx` such as 400, 404, 429 (client
+  errors) or `5xx` such as 500, 503 (server errors). Every code except 200 is an error.
+- `count`: how many times that outcome was seen for that merchant in that second.
+
+The input is always valid, **sorted by timestamp**, and has no duplicate
+`(timestamp, merchant_id, status_code)` entries.
+
+**Sliding window:** evaluate every log as it arrives, over a **30-second window**: for a log
+at time `T`, the logs with timestamps in `[T - 29, T]`, inclusive on both ends.
+
+**Alerts** belong to a `(merchant_id, status_code)` pair, so a merchant can have several active
+alerts, one per error code. **De-duplication:** while an alert is active (not resolved), don't
+trigger it again, even if its conditions still hold.
+
+**Output:** every alert event, as `timestamp,event_type,merchant_id,status_code`, where
+`event_type` is `TRIGGER` (conditions first met for the pair) or `RESOLVE` (a triggered alert's
+conditions no longer met). Sort by `(timestamp, merchant_id, status_code, event_type)`, all
+ascending, so `RESOLVE` comes before `TRIGGER`.
 
 ```python
-get_alerts(["10,merchant1,500,2", "10,merchant2,500,1", "15,merchant1,500,2",
+detect_incidents(["10,merchant1,500,2", "10,merchant2,500,1", "15,merchant1,500,2",
             "20,merchant1,500,1", "20,merchant2,500,4"])
 # ["20,TRIGGER,merchant1,500", "20,TRIGGER,merchant2,500"]
 ```
 
-On each log, check every error code that merchant has in the window.
+**Part 1:** trigger an alert when a merchant has **at least 5 failures with the same error
+code** in the window. (Check every error code that merchant has in the window.)
 """,
     "parts": [
         {
@@ -594,11 +604,12 @@ Up to 100,000 logs. Without resolution (part 3), a triggered alert stays active.
 An alert now triggers only if **both** hold in the window:
 
 1. at least 5 failures with that error code (part 1), and
-2. those failures are **more than 1%** of the merchant's successful volume (the total `count`
-   of its `200` logs in the same window). With no successes, any failures count as more than 1%.
+2. **impact:** those failures are **more than 1%** of the merchant's successful volume (the
+   total `count` of its `200` logs) in the same window. With no successes, any failures are
+   more than 1%.
 
 ```python
-get_alerts(["10,merchant1,200,600", "12,merchant1,500,6",
+detect_incidents(["10,merchant1,200,600", "12,merchant1,500,6",
             "15,merchant2,200,599", "16,merchant2,500,6"])
 # ["16,TRIGGER,merchant2,500"]        6 / 600 is exactly 1%, not more; 6 / 599 is more
 ```
@@ -615,7 +626,7 @@ arrives at `T` and the window ending at `T` no longer meets the trigger conditio
 processed. Once resolved, it can trigger again.
 
 ```python
-get_alerts(["10,merchant1,500,6", "16,merchant2,500,6",
+detect_incidents(["10,merchant1,500,6", "16,merchant2,500,6",
             "45,merchant1,200,1", "45,merchant2,200,1"])
 # ["10,TRIGGER,merchant1,500", "16,TRIGGER,merchant2,500", "45,RESOLVE,merchant1,500"]
 ```
@@ -623,9 +634,8 @@ get_alerts(["10,merchant1,500,6", "16,merchant2,500,6",
 At 45, merchant1's window `[16, 45]` has no 500s left, so it resolves. merchant2's window
 still holds its six 500s from time 16 (against one success), so its alert stays active.
 
-Logs are processed one at a time in input order. If one log triggers an alert and a later log
-with the same timestamp resolves it, emit both; the required sort puts `RESOLVE` before
-`TRIGGER` at the same timestamp.
+Process logs one at a time in input order. If one log triggers an alert and a later log at the
+same timestamp (another status code) resolves it, emit both; the sort puts `RESOLVE` first.
 """,
         },
     ],
@@ -642,10 +652,10 @@ with the same timestamp resolves it, emit both; the required sort puts `RESOLVE`
 - `HashMap<String, Deque<...>>` → `defaultdict(deque)`; `ArrayDeque.pollFirst()` → `deque.popleft()`.
 - `Counter` returns 0 for missing keys, so `failures[code]` needs no check (but delete codes at 0 if you iterate over it).
 - Sort by several keys at once: tuples compare element by element, so `events.sort()` on
-  `(timestamp, merchant, code, kind)` gives the required order. Keep the code an `int` so `404 < 1000`.
+  `(timestamp, merchant, code, kind)` gives the required order. Convert the code with `int`.
 - Don't iterate over a set while removing from it: loop over `sorted(s)` or `list(s)`.
 """,
-    "starter": '''def get_alerts(transactions: list[str]) -> list[str]:
+    "starter": '''def detect_incidents(logs: list[str]) -> list[str]:
     pass
 ''',
     "solution": ALERTS_SOLUTION,
@@ -701,52 +711,53 @@ over it; forgetting that a resolved alert may trigger again.
     ],
     "tests": [
         T(1, """
-            result = get_alerts(["10,merchant1,500,2", "10,merchant2,500,1", "15,merchant1,500,2",
+            result = detect_incidents(["10,merchant1,500,2", "10,merchant2,500,1", "15,merchant1,500,2",
                                  "20,merchant1,500,1", "20,merchant2,500,4"])
         """, ["20,TRIGGER,merchant1,500", "20,TRIGGER,merchant2,500"], label="example from the statement"),
         T(1, """
-            result = get_alerts([f"{t},m,500,1" for t in range(1, 9)])
+            result = detect_incidents([f"{t},m,500,1" for t in range(1, 9)])
         """, ["5,TRIGGER,m,500"], label="no duplicate trigger while the alert is active"),
         T(1, """
-            result = get_alerts(["0,m,500,4", "0,n,500,4", "29,m,500,1", "30,n,500,1"])
+            result = detect_incidents(["0,m,500,4", "0,n,500,4", "29,m,500,1", "30,n,500,1"])
         """, ["29,TRIGGER,m,500"], label="window edge: [T-29, T] includes T-29, not T-30"),
         T(1, """
-            result = get_alerts(["1,m,500,3", "2,m,503,3", "3,m,200,1", "4,m,404,4"])
+            result = detect_incidents(["1,m,500,3", "2,m,503,3", "3,m,200,1", "4,m,404,4"])
         """, [], label="different error codes don't add up; 200s aren't failures"),
         T(1, """
-            result = get_alerts(["6,c,1000,9", "7,b,503,5", "7,a,503,5", "7,a,500,5", "7,b,404,5"])
-        """, ["6,TRIGGER,c,1000", "7,TRIGGER,a,500", "7,TRIGGER,a,503", "7,TRIGGER,b,404", "7,TRIGGER,b,503"],
-           label="sorted by timestamp, merchant, then code as a number"),
+            result = detect_incidents(["6,c,429,9", "7,b,503,5", "7,a,503,5", "7,a,500,5", "7,b,404,5"])
+        """, ["6,TRIGGER,c,429", "7,TRIGGER,a,500", "7,TRIGGER,a,503", "7,TRIGGER,b,404", "7,TRIGGER,b,503"],
+           label="sorted by timestamp, merchant, then code"),
         T(1, """
-            # 100 merchants in turn, each logging 10 times a second for 100 seconds
-            logs = [f"{i // 10},m{i // 1000},{500 + (i // 1000) % 3},1" for i in range(100_000)]
-            out = get_alerts(logs)
+            # 100 merchants in turn, each logging 10 error codes a second for 100 seconds
+            codes = (400, 401, 403, 404, 409, 429, 500, 502, 503, 504)
+            logs = [f"{i // 10},m{i // 1000},{codes[i % 10]},1" for i in range(100_000)]
+            out = detect_incidents(logs)
             result = [len(out), out[:2], out[-1]]
-        """, [100, ["0,TRIGGER,m0,500", "100,TRIGGER,m1,501"], "9900,TRIGGER,m99,500"], label="100,000 logs", time_limit_ms=4000),
+        """, [1000, ["4,TRIGGER,m0,400", "4,TRIGGER,m0,401"], "9904,TRIGGER,m99,504"], label="100,000 logs", time_limit_ms=4000),
         T(2, """
-            result = get_alerts(["10,merchant1,200,600", "12,merchant1,500,6",
+            result = detect_incidents(["10,merchant1,200,600", "12,merchant1,500,6",
                                  "15,merchant2,200,599", "16,merchant2,500,6"])
         """, ["16,TRIGGER,merchant2,500"], label="example from the statement: exactly 1% isn't enough"),
         T(2, """
-            result = get_alerts(["0,m,200,1000", "30,m,500,5",
+            result = detect_incidents(["0,m,200,1000", "30,m,500,5",
                                  "40,n,200,1000", "50,n,500,10", "55,n,500,1"])
         """, ["30,TRIGGER,m,500", "55,TRIGGER,n,500"],
            label="successes outside the window don't count; 10 per 1000 is 1%, 11 is more"),
         T(2, """
-            result = get_alerts(["1,m,200,499", "2,m,500,5", "3,n,200,500", "4,n,500,5"])
+            result = detect_incidents(["1,m,200,499", "2,m,500,5", "3,n,200,500", "4,n,500,5"])
         """, ["2,TRIGGER,m,500"], label="5 failures vs 499 and 500 successes"),
         T(3, """
-            result = get_alerts(["10,merchant1,500,6", "16,merchant2,500,6",
+            result = detect_incidents(["10,merchant1,500,6", "16,merchant2,500,6",
                                  "45,merchant1,200,1", "45,merchant2,200,1"])
         """, ["10,TRIGGER,merchant1,500", "16,TRIGGER,merchant2,500", "45,RESOLVE,merchant1,500"],
            label="example from the statement"),
         T(3, """
-            result = get_alerts(["0,m,500,5", "40,m,500,5",
+            result = detect_incidents(["0,m,500,5", "40,m,500,5",
                                  "50,n,500,5", "81,n,200,1", "82,n,500,5"])
         """, ["0,TRIGGER,m,500", "50,TRIGGER,n,500", "81,RESOLVE,n,500", "82,TRIGGER,n,500"],
            label="still breached by newer failures: no resolve; resolve, then trigger again"),
         T(3, """
-            result = get_alerts(["0,k,500,5", "1,k,200,1000", "5,p,500,5", "5,p,200,1000",
+            result = detect_incidents(["0,k,500,5", "1,k,200,1000", "5,p,500,5", "5,p,200,1000",
                                  "6,q,500,5", "6,q,503,5", "7,q,200,600"])
         """, ["0,TRIGGER,k,500", "1,RESOLVE,k,500", "5,RESOLVE,p,500", "5,TRIGGER,p,500",
               "6,TRIGGER,q,500", "6,TRIGGER,q,503", "7,RESOLVE,q,500", "7,RESOLVE,q,503"],
@@ -755,17 +766,20 @@ over it; forgetting that a resolved alert may trigger again.
             rng = random.Random(3)
             ok = True
             for _ in range(300):
-                t, logs = 0, []
+                t, logs, seen = 0, [], set()
                 for _ in range(rng.randint(1, 25)):
                     t += rng.choice([0, 0, 1, 5, 12, 31])
-                    code = rng.choice([200, 200, 500, 503])
-                    logs.append(f"{t},{rng.choice('ab')},{code},{rng.randint(1, 4) if code != 200 else rng.randint(1, 600)}")
-                ok = ok and get_alerts(logs) == _brute(logs)
+                    code, merchant = rng.choice([200, 200, 500, 503]), rng.choice("ab")
+                    if (t, merchant, code) in seen:      # no duplicate (timestamp, merchant, code)
+                        continue
+                    seen.add((t, merchant, code))
+                    logs.append(f"{t},{merchant},{code},{rng.randint(1, 4) if code != 200 else rng.randint(1, 600)}")
+                ok = ok and detect_incidents(logs) == _brute(logs)
             result = ok
         '''), True, label="randomized against recomputing every window from scratch"),
         T(3, """
             logs = [f"{t},m{t % 50},{(200, 500, 503)[t % 3]},{(t * 7) % 5 + 1}" for t in range(100_000)]
-            out = get_alerts(logs)
+            out = detect_incidents(logs)
             result = [len(out), sum(e.split(",")[1] == "RESOLVE" for e in out), out[:2]]
         """, [26661, 13327, ["2,TRIGGER,m2,503", "7,TRIGGER,m7,500"]], label="100,000 logs with triggers and resolves", time_limit_ms=4000),
     ],

@@ -234,10 +234,10 @@ Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, w
 whole program: read commands from **stdin**, print one line per command. The algorithms are
 easy; points come from handling every rule exactly, in every part. Practise on
 [Datacenter Region Router](/problem/stripe-region-router),
-[Merchant Error Alerts](/problem/stripe-merchant-alerts),
+[Incident Monitor](/problem/stripe-merchant-alerts),
 [Fraud Rings](/problem/stripe-fraud-rings) and
 [Card Range Obfuscation](/problem/stripe-card-ranges), four reported OA questions. Not every
-reported question reads stdin: Merchant Error Alerts and Fraud Rings are plain functions.
+reported question reads stdin: Incident Monitor and Fraud Rings are plain functions.
 
 1. **Read every part's statement first** (when the platform shows them), so part 1's data model
    already fits part 3.
@@ -247,8 +247,8 @@ reported question reads stdin: Merchant Error Alerts and Fraud Rings are plain f
 4. **Read all input at once** (`sys.stdin.read().splitlines()`), collect outputs, write once.
 5. **Test with the samples before submitting**: paste them as input and compare line by line.
 6. Python traps for Java developers: `round()` rounds halves to even (use `math.floor(x + 0.5)`
-   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`, and status codes
-   sorted as strings put `"1000"` before `"404"`.
+   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`, and numbers
+   left as strings sort as text (`"10" < "9"`).
 7. **Passing every test case beats clean code.** Scoring is the hidden tests; nobody grades
    style. Write the straightforward version first, submit, then tidy only if time is left.
 8. **Googling is allowed, but you may not paste more than 4 lines of code at once.** So the
