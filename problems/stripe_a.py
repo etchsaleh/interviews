@@ -2112,3 +2112,761 @@ enough when the cutoff is next week; an allowed interval in one zone and a freez
 }
 
 PROBLEMS.append(DEPLOY)
+
+
+# ============================================================ split tender payments
+TENDER_SOLUTION = '''import bisect
+from collections import defaultdict
+from dataclasses import dataclass
+from fractions import Fraction
+
+NEVER = float("inf")   # valid_before of a card that doesn't expire
+
+
+@dataclass
+class GiftCard:
+    card_id: str
+    balance: int
+    valid_before: float
+
+
+class SplitTender:
+    def __init__(self, surcharge_rates: list[str]):
+        ranges = []
+        for entry in surcharge_rates:
+            zips, rate = entry.split(":")
+            low, high = zips.split("-")
+            ranges.append((int(low), int(high), Fraction(rate)))   # Fraction("0.05"): exact
+        ranges.sort()
+        self.range_starts = [low for low, _, _ in ranges]
+        self.ranges = ranges
+        self.cards: dict[str, list[GiftCard]] = defaultdict(list)  # customer -> cards
+        self.charges: dict[str, tuple[str, int]] = {}             # charge -> (customer, card total)
+
+    def rate_for(self, zip_code: str) -> Fraction:
+        z = int(zip_code)
+        i = bisect.bisect_right(self.range_starts, z) - 1
+        if i >= 0 and z <= self.ranges[i][1]:
+            return self.ranges[i][2]
+        return Fraction(0)
+
+    def add_gift_card(self, customer: str, card_id: str, amount: int, valid_before: float) -> str:
+        self.cards[customer].append(GiftCard(card_id, amount, valid_before))
+        return ""
+
+    def charge(self, now: int, charge_id: str, customer: str, amount: int, zip_code: str) -> str:
+        valid = [card for card in self.cards[customer] if now < card.valid_before]
+        self.cards[customer] = valid                     # expired balances are gone for good
+        used = {}
+        remaining = amount
+        for card in sorted(valid, key=lambda c: (c.valid_before, c.card_id)):
+            if remaining == 0:
+                break
+            take = min(card.balance, remaining)
+            if take:
+                card.balance -= take
+                remaining -= take
+                used[card.card_id] = take
+        card_total = int(remaining * (1 + self.rate_for(zip_code)))   # surcharge: card part only
+        self.charges[charge_id] = (customer, card_total)
+        return ",".join([str(card_total)] + [f"{cid}:{amt}" for cid, amt in sorted(used.items())])
+
+    def refund(self, charge_id: str, amount: int) -> str:
+        customer, card_total = self.charges[charge_id]
+        to_card = min(amount, card_total)
+        store_credit = amount - to_card
+        if store_credit:
+            self.add_gift_card(customer, f"REFUND_{charge_id}", store_credit, NEVER)
+        return f"{to_card},{store_credit}"
+
+
+def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]:
+    tender = SplitTender(surcharge_rates)
+    out = []
+    for event in events:
+        fields = event.split(",")
+        kind = fields[1]
+        if kind == "ADD_GIFTCARD":
+            _, _, customer, card_id, amount, *rest = fields
+            valid_before = int(rest[0]) if rest and rest[0] else NEVER
+            out.append(tender.add_gift_card(customer, card_id, int(amount), valid_before))
+        elif kind == "CHARGE":
+            now, _, charge_id, customer, amount, zip_code = fields
+            out.append(tender.charge(int(now), charge_id, customer, int(amount), zip_code))
+        else:
+            _, _, charge_id, amount = fields
+            out.append(tender.refund(charge_id, int(amount)))
+    return out
+'''
+
+TENDER = {
+    "id": "stripe-split-tender",
+    "title": "Split Tender Payments",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["simulation", "hash map", "sorting", "money", "parsing", "binary search"],
+    "entry": "process_events",
+    "mode": "script",
+    "target_minutes": 60,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment (four cumulative parts).*
+
+Stripe Terminal merchants let a customer pay one purchase with several payment methods, e.g.
+$40 from a gift card and $60 from a credit card. Process a chronological stream of events:
+each charge takes from the customer's **gift cards first**, and the rest goes to the credit card.
+
+```python
+def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]: ...
+```
+
+Events, one per line:
+
+```text
+timestamp,ADD_GIFTCARD,customer_id,card_id,amount,valid_before
+timestamp,CHARGE,charge_id,customer_id,amount,zip_code
+timestamp,REFUND,charge_id,refund_amount
+```
+
+Return **one string per event**. A `CHARGE` returns `CC_CHARGE_AMOUNT,GIFT_CARD_ID:AMOUNT_USED,...`,
+or just the credit-card amount if no gift card was debited. Other events return `""` unless a
+part says otherwise. Amounts are non-negative integers in cents.
+
+Guarantees: events are well-formed and chronological; `charge_id` and `card_id` values are
+unique; every `REFUND` names an earlier `CHARGE`, at most once; ZIP codes are 5-digit strings.
+
+**Part 1:** `ADD_GIFTCARD` adds to the customer's gift-card balance (each customer has at most
+one card in this part). A `CHARGE` uses the gift card first: if it covers the amount, the credit
+card pays 0; otherwise the whole gift-card balance is used and the rest goes to the credit card.
+`surcharge_rates` is empty until part 3.
+
+```python
+process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,ADD_GIFTCARD,cust2,gc2,2000,15",
+                "3,CHARGE,chg1,cust2,3000,10000", "4,CHARGE,chg2,cust1,3000,10000"], [])
+# ["", "", "1000,gc2:2000", "0,gc1:3000"]
+```
+""",
+    "parts": [
+        {
+            "title": "Basic split",
+            "description": """
+Up to 100,000 events.
+""",
+        },
+        {
+            "title": "Several cards, expiration",
+            "description": """
+Each card has its own balance, and a customer can hold several. A card is valid at time `T`
+only if **`T < valid_before`**; from then on it's expired and its balance is gone for good.
+
+- Use valid cards in order of **earliest expiration**, emptying each before the next; ties by
+  the smaller `card_id`. Cards with **no expiration** go after all expiring ones (an
+  `ADD_GIFTCARD` with an empty `valid_before` field is one; **our convention**).
+- In the output, list the debited cards **sorted by `card_id`** (plain string order), not in
+  the order they were used.
+
+```python
+process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,ADD_GIFTCARD,cust1,gc2,4000,5",
+                "3,CHARGE,chg1,cust1,6000,10000", "11,CHARGE,chg2,cust1,1000,10000"], [])
+# ["", "", "0,gc1:2000,gc2:4000", "1000"]        gc2 (expires at 5) is used first
+```
+""",
+        },
+        {
+            "title": "ZIP surcharges",
+            "description": """
+`surcharge_rates` holds non-overlapping, inclusive ZIP ranges `start_zip-end_zip:rate`, e.g.
+`90000-99999:0.05` for 5%. After the split, look up the charge's ZIP (rate 0 if it's in no
+range) and surcharge **only the credit-card portion**: `CC = portion + portion × rate`. Gift
+cards are never surcharged. The result is always a whole number of cents.
+
+```python
+process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,CHARGE,chg1,cust1,15000,90210"],
+               ["80000-89999:0.02", "90000-99999:0.05"])
+# ["", "10500,gc1:5000"]        (15000 - 5000) * 1.05
+```
+""",
+        },
+        {
+            "title": "Refunds",
+            "description": """
+`refund_amount` is the total returned, surcharge included; it never exceeds what was paid.
+
+- Refund to the **credit card first**, up to what that charge actually put on it (surcharge
+  included).
+- The rest becomes store credit: a new gift card `REFUND_{charge_id}` for the same customer,
+  with **no expiration**, usable by later charges like any other non-expiring card.
+- A `REFUND` returns `CC_REFUND,GC_REFUND`.
+
+```python
+process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,CHARGE,chg1,cust1,15000,90210",
+                "3,REFUND,chg1,12000"], ["90000-99999:0.05"])
+# ["", "10500,gc1:5000", "10500,1500"]
+```
+""",
+        },
+    ],
+    "discussion": [
+        "Uppercase IDs sort before lowercase ones (`REFUND_chg_1` < `gc_2`). Would you sort case-insensitively in production? Why does the OA's plain sort matter here?",
+        "A refund goes to the card first, then store credit. When would a merchant want the opposite, and how would you make the policy configurable?",
+        "Floats for `0.05` and `10000 * 1.05`: what can go wrong, and why are `Fraction` / `Decimal` / integer basis points safer?",
+        "Millions of customers with thousands of cards each: how would you avoid re-sorting a customer's cards on every charge?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `Fraction("0.05")` is exactly 1/20; `10000 * (1 + Fraction("0.05"))` is exactly `10500`.
+  With floats, `10000 * 1.05` is `10500.000000000002`, and `int()` of a value just below a
+  whole number truncates wrongly.
+- Sort by several keys: `sorted(cards, key=lambda c: (c.valid_before, c.card_id))`;
+  `float("inf")` sorts after every int, handy for "never expires".
+- Plain string sort is by code point: `"REFUND_x" < "gc_1"` because `"R" < "g"`.
+- `bisect.bisect_right(starts, z) - 1` finds the range that could contain `z`.
+- `_, _, customer, card_id, amount, *rest = fields` unpacks a line with an optional tail.
+""",
+    "starter": '''def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]:
+    pass
+''',
+    "solution": TENDER_SOLUTION,
+    "editorial": [
+        """
+**Idea:** a dict from customer to gift-card balance. A charge takes `min(balance, amount)`
+from the card and the rest goes to the credit card.
+
+**Steps:** split each event on commas and dispatch on the second field. `ADD_GIFTCARD`: record
+the card and its balance; return `""`. `CHARGE`: `used = min(balance, amount)`; output
+`f"{amount - used},{card}:{used}"`, or just `f"{amount}"` if `used` is 0.
+
+**Complexity:** O(1) per event.
+
+**Pitfalls:** printing `gc1:0` for an empty card; forgetting the `""` for non-charge events
+(one output per event); using another customer's card.
+""",
+        """
+**Idea:** a list of cards per customer. On a charge, drop expired cards (`now >=
+valid_before`), sort the rest by `(valid_before, card_id)` with "never" as infinity, and drain
+them in that order. Print the debits sorted by `card_id`.
+
+**Steps:** `valid = [c for c in cards if now < c.valid_before]`; loop over
+`sorted(valid, key=...)` taking `min(c.balance, remaining)`; record `used[card_id]`; output
+`[cc] + [f"{cid}:{amt}" for cid, amt in sorted(used.items())]`.
+
+**Complexity:** O(c log c) per charge for c cards of that customer.
+
+**Pitfalls:** `<=` instead of `<` (a card at exactly `valid_before` is expired); printing in
+use order; letting an expired balance come back; case-insensitive sorting (the OA uses plain
+string order).
+""",
+        """
+**Idea:** split first, then surcharge only what's left for the credit card.
+
+**Steps:** parse each range into `(low, high, Fraction(rate))`; for a charge, find the range
+containing the ZIP (a scan, or `bisect` on sorted starts); `cc = int(portion * (1 + rate))`.
+
+**Complexity:** O(log m) per lookup with `bisect` for m ranges.
+
+**Pitfalls:** surcharging the whole amount; comparing ZIPs as numbers vs strings (both work
+for 5-digit strings, but be consistent); float rates giving `10499` after `int()`;
+exclusive range ends (they're inclusive).
+""",
+        """
+**Idea:** remember each charge's customer and its credit-card total (with surcharge). A refund
+sends `min(refund, card_total)` to the card and the rest to a new non-expiring card.
+
+**Steps:** `charges[charge_id] = (customer, cc)` in `charge`. `refund`: `to_card = min(amount,
+cc)`, `store = amount - to_card`; add `GiftCard(f"REFUND_{charge_id}", store, inf)`; return
+`f"{to_card},{store}"`.
+
+**Complexity:** O(1) per refund.
+
+**Pitfalls:** capping at the pre-surcharge portion; giving the store credit an expiration;
+using the refund card before expiring cards (it goes last, being non-expiring); printing it
+in use order rather than sorted (`REFUND_chg_1` sorts before `gc_2`).
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,ADD_GIFTCARD,cust2,gc2,2000,15",
+                                     "3,CHARGE,chg1,cust2,3000,10000", "4,CHARGE,chg2,cust1,3000,10000"], [])
+        """, ["", "", "1000,gc2:2000", "0,gc1:3000"], label="example from the statement"),
+        T(1, """
+            result = process_events(["1,CHARGE,c1,alice,2500,10000", "2,ADD_GIFTCARD,bob,gb,900,100",
+                                     "3,CHARGE,c2,alice,100,10000", "4,CHARGE,c3,bob,900,10000",
+                                     "5,CHARGE,c4,bob,50,10000"], [])
+        """, ["2500", "", "100", "0,gb:900", "50"],
+           label="no card: credit card only; exact cover; an emptied card isn't printed"),
+        T(1, """
+            result = process_events(["1,ADD_GIFTCARD,u,g,3000,50", "2,CHARGE,a,u,1000,10000",
+                                     "3,CHARGE,b,u,1500,10000", "4,CHARGE,c,u,1000,10000"], [])
+        """, ["", "0,g:1000", "0,g:1500", "500,g:500"], label="one card drained over several charges"),
+        T(1, """
+            events = [f"{i},ADD_GIFTCARD,cust{i},gc{i},{(i * 9973) % 2_000_000},{10**9}" for i in range(500)]
+            events += [f"{500 + i},CHARGE,ch{i},cust{(i * 7) % 500},{(i * 53) % 1500},10000" for i in range(99_500)]
+            out = process_events(events, [])
+            result = [len(out), out[500], out[501], out[-1], sum(o.startswith("0,") for o in out)]
+        """, [100000, "0", "0,gc7:53", "0,gc493:947", 94996], label="100,000 events", time_limit_ms=6000),
+        T(2, """
+            result = process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,ADD_GIFTCARD,cust1,gc2,4000,5",
+                                     "3,CHARGE,chg1,cust1,6000,10000", "11,CHARGE,chg2,cust1,1000,10000"], [])
+        """, ["", "", "0,gc1:2000,gc2:4000", "1000"], label="example from the statement"),
+        T(2, """
+            result = process_events(["1,ADD_GIFTCARD,u,soon,500,10", "2,ADD_GIFTCARD,u,later,500,20",
+                                     "10,CHARGE,a,u,700,10000", "20,CHARGE,b,u,100,10000"], [])
+        """, ["", "", "200,later:500", "100"],
+           label="at exactly valid_before a card is expired, and its balance is lost"),
+        T(2, """
+            result = process_events(["1,ADD_GIFTCARD,u,zeta,100,9", "2,ADD_GIFTCARD,u,Beta,100,9",
+                                     "3,ADD_GIFTCARD,u,alpha,100,9", "4,CHARGE,a,u,150,10000"], [])
+        """, ["", "", "", "0,Beta:100,alpha:50"],
+           label="same expiry: smaller card_id first ('B' < 'a'); output sorted by card_id"),
+        T(2, """
+            result = process_events(["1,ADD_GIFTCARD,u,forever,1000,", "2,ADD_GIFTCARD,u,yearly,300,500",
+                                     "3,ADD_GIFTCARD,u,daily,200,40", "4,CHARGE,a,u,600,10000"], [])
+        """, ["", "", "", "0,daily:200,forever:100,yearly:300"],
+           label="no expiration (empty valid_before, our convention) is used last"),
+        T(3, """
+            result = process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,CHARGE,chg1,cust1,15000,90210"],
+                                    ["80000-89999:0.02", "90000-99999:0.05"])
+        """, ["", "10500,gc1:5000"], label="example from the statement"),
+        T(3, """
+            result = process_events(["1,CHARGE,a,u,10000,80000", "2,CHARGE,b,u,10000,89999",
+                                     "3,CHARGE,c,u,10000,90000", "4,CHARGE,d,u,10000,79999",
+                                     "5,ADD_GIFTCARD,u,g,20000,99", "6,CHARGE,e,u,20000,99999"],
+                                    ["90000-99999:0.05", "80000-89999:0.02"])
+        """, ["10200", "10200", "10500", "10000", "", "0,g:20000"],
+           label="inclusive range ends; no range: rate 0; fully gift-card paid: no surcharge"),
+        T(3, """
+            result = process_events(["1,CHARGE,a,u,100,01234", "2,CHARGE,b,u,10000,00500"],
+                                    ["00000-00999:0.1", "01000-01999:0.15"])
+        """, ["115", "11000"], label="ZIPs with leading zeros; 100 * 1.15 is 114.99999999999999 as a float"),
+        T(4, """
+            result = process_events(["1,ADD_GIFTCARD,cust1,gc1,5000,10", "2,CHARGE,chg1,cust1,15000,90210",
+                                     "3,REFUND,chg1,12000"], ["90000-99999:0.05"])
+        """, ["", "10500,gc1:5000", "10500,1500"], label="example from the statement"),
+        T(4, """
+            result = process_events(["1,ADD_GIFTCARD,cust_1,gc_1,10000,10", "2,CHARGE,chg_1,cust_1,20000,15000",
+                                     "3,REFUND,chg_1,21000", "15,CHARGE,chg_2,cust_1,5000,15000",
+                                     "16,ADD_GIFTCARD,cust_1,gc_2,3000,20", "17,CHARGE,chg_3,cust_1,9000,15000"],
+                                    ["10000-20000:0.10"])
+        """, ["", "11000,gc_1:10000", "11000,10000", "0,REFUND_chg_1:5000", "",
+              "1100,REFUND_chg_1:5000,gc_2:3000"], label="example: the refund card is reused, after expiring cards"),
+        T(4, """
+            result = process_events(["1,CHARGE,a,u,4000,10000", "2,REFUND,a,4000", "3,CHARGE,b,u,100,10000",
+                                     "4,CHARGE,c,v,4000,10000", "5,REFUND,c,1000"], [])
+        """, ["4000", "4000,0", "100", "4000", "1000,0"],
+           label="refund entirely to the card: no store credit to use later"),
+        T(4, """
+            result = process_events(["1,ADD_GIFTCARD,u,g,1000,100", "2,CHARGE,a,u,800,10000", "3,REFUND,a,800",
+                                     "4,ADD_GIFTCARD,w,x,5,100", "5,CHARGE,b,w,5,10000", "6,REFUND,b,5",
+                                     "7,CHARGE,c,u,1000,10000"], [])
+        """, ["", "0,g:800", "0,800", "", "0,x:5", "0,5", "0,REFUND_a:800,g:200"],
+           label="a gift-card-only charge refunds entirely as store credit"),
+    ],
+}
+
+PROBLEMS.append(TENDER)
+
+
+# ============================================================ financial account ledger
+LEDGER_SOLUTION = '''import heapq
+from collections import defaultdict
+
+CUTOFF_HOUR = {"WIRE": 17, "ACH": 20}
+ACH_DAILY_LIMIT = 5_000_000
+ACH_WEEKLY_LIMIT = 10_000_000
+
+
+def is_weekend(day: int) -> bool:
+    return day % 7 in (6, 0)            # day 1 is Monday
+
+
+def next_business_day(day: int) -> int:
+    """The first business day strictly after `day`."""
+    day += 1
+    while is_weekend(day):
+        day += 1
+    return day
+
+
+def parse_time(text: str) -> tuple[int, int]:
+    day, _, hour = text.partition(",")   # "5" or "5,16"
+    return int(day), int(hour or 0)
+
+
+def effective_day(method: str, day: int, hour: int) -> int:
+    if method == "STABLECOIN":
+        return day                       # no cutoffs, no weekends
+    if is_weekend(day) or hour >= CUTOFF_HOUR[method]:
+        return next_business_day(day)
+    return day
+
+
+def settlement_day(method: str, effective: int) -> int:
+    return next_business_day(effective) if method == "ACH" else effective
+
+
+class Ledger:
+    def __init__(self) -> None:
+        self.balances: dict[str, int] = {}                  # settled balance per account
+        self.pending: list[tuple[int, int, str, int]] = []  # (settle day, seq, account, amount)
+        self.seq = 0
+        self.ach_by_day: dict[tuple[str, int], int] = defaultdict(int)
+        self.ach_by_week: dict[tuple[str, int], int] = defaultdict(int)
+
+    def init(self, account: str, balance: int) -> None:
+        self.balances.setdefault(account, balance)          # only the first INIT counts
+
+    def fund(self, day: int, hour: int, account: str, method: str, amount: int) -> None:
+        if account not in self.balances:
+            return
+        effective = effective_day(method, day, hour)
+        if method == "ACH":
+            day_key, week_key = (account, effective), (account, (effective - 1) // 7)
+            if (self.ach_by_day[day_key] + amount > ACH_DAILY_LIMIT
+                    or self.ach_by_week[week_key] + amount > ACH_WEEKLY_LIMIT):
+                return                                      # rejected: uses no limit
+            self.ach_by_day[day_key] += amount
+            self.ach_by_week[week_key] += amount
+        self.seq += 1
+        heapq.heappush(self.pending, (settlement_day(method, effective), self.seq, account, amount))
+
+    def balance(self, day: int, account: str) -> str:
+        while self.pending and self.pending[0][0] <= day:   # settle everything due by today
+            _, _, settled_account, amount = heapq.heappop(self.pending)
+            self.balances[settled_account] += amount
+        return str(self.balances[account]) if account in self.balances else "FAILURE"
+
+
+def process_ledger(commands: list[str]) -> str:
+    ledger = Ledger()
+    results = []
+    for command in commands:
+        parts = command.split()
+        if parts[0] == "INIT":
+            ledger.init(parts[1], int(parts[-1]))           # also accepts INIT acct USD 100
+        elif parts[0] == "FUND":
+            day, hour = parse_time(parts[1])
+            ledger.fund(day, hour, parts[2], parts[3], int(parts[4]))
+        elif parts[0] == "BALANCE":
+            day, _ = parse_time(parts[1])
+            results.append(ledger.balance(day, parts[2]))
+    return ",".join(results)
+'''
+
+LEDGER_BRUTE = '''
+def _brute(commands):
+    balances, funds, achs, out = {}, [], [], []
+    weekend = lambda d: d % 7 in (6, 0)
+    for c in commands:
+        p = c.split()
+        if p[0] == "INIT":
+            balances.setdefault(p[1], int(p[-1]))
+            continue
+        d, _, h = p[1].partition(",")
+        d, h = int(d), int(h or 0)
+        if p[0] == "FUND":
+            acct, method, amount = p[2], p[3], int(p[4])
+            if acct not in balances:
+                continue
+            e = d
+            if method != "STABLECOIN" and (weekend(e) or h >= {"WIRE": 17, "ACH": 20}[method]):
+                e += 1
+                while weekend(e):
+                    e += 1
+            s = e
+            if method == "ACH":
+                used_day = sum(a for ac, ed, a in achs if ac == acct and ed == e)
+                used_week = sum(a for ac, ed, a in achs if ac == acct and (ed - 1) // 7 == (e - 1) // 7)
+                if used_day + amount > 5_000_000 or used_week + amount > 10_000_000:
+                    continue
+                achs.append((acct, e, amount))
+                s += 1
+                while weekend(s):
+                    s += 1
+            funds.append((acct, s, amount))
+        else:
+            acct = p[2]
+            out.append(str(balances[acct] + sum(a for ac, s, a in funds if ac == acct and s <= d))
+                       if acct in balances else "FAILURE")
+    return ",".join(out)
+'''
+
+LEDGER = {
+    "id": "stripe-ledger",
+    "title": "Financial Account Ledger",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["simulation", "heap", "hash map", "calendar rules", "parsing"],
+    "entry": "process_ledger",
+    "mode": "script",
+    "target_minutes": 60,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment (four cumulative parts, about an hour).*
+
+Process funding requests for financial accounts and answer balance queries.
+
+```python
+def process_ledger(commands: list[str]) -> str: ...
+```
+
+Return the `BALANCE` results **in query order, joined by commas** (`""` if there are none).
+Amounts are in minor units (cents).
+
+```text
+INIT <account_id> <starting_balance>
+FUND <day> <account_id> <method> <amount>
+BALANCE <day> <account_id>
+```
+
+Guarantees: 1–1000 well-formed commands; account ids have no spaces; every `INIT` comes before
+the timestamped commands, and only an account's **first** `INIT` counts; starting balances are
+non-negative and funding amounts positive.
+
+**Part 1:** `INIT` creates an account whose starting balance is settled at once. `FUND` adds a
+funding request (ignore it if the account doesn't exist). **WIRE** settles on the submission
+day; **ACH** settles one day later. `BALANCE` returns the starting balance plus the funds from
+**earlier** commands that have settled by that day, or `FAILURE` for an unknown account.
+Commands are chronological, and same-day commands keep their input order. In this part every
+day is a weekday and no ACH settlement crosses a weekend; day 1 is Monday.
+
+```python
+process_ledger(["INIT acct_1 10000", "FUND 1 acct_1 WIRE 5000", "FUND 1 acct_1 ACH 3000",
+                "BALANCE 1 acct_1", "BALANCE 2 acct_1"])
+# "15000,18000"
+```
+
+One report shows `INIT acct_1 USD 100` (with a currency) in an example; the reference here
+accepts both forms by reading the balance from the last field.
+""",
+    "parts": [
+        {
+            "title": "Funding with settlement",
+            "description": """
+Up to 1,000 commands.
+""",
+        },
+        {
+            "title": "Business days",
+            "description": """
+Days 6 and 7 of each week are Saturday and Sunday: day `d` is a weekend day when
+`d % 7 == 6` or `d % 7 == 0`.
+
+- **WIRE** settles on its submission day, but a weekend submission settles the following Monday.
+- **ACH** settles **one business day** after submission. A weekend submission counts as
+  submitted the following Monday, then gets the one-business-day delay.
+- New method **STABLECOIN** settles on its submission day, weekends included.
+
+```python
+process_ledger(["INIT acct_1 0", "FUND 5 acct_1 WIRE 5000", "BALANCE 5 acct_1",
+                "FUND 6 acct_1 STABLECOIN 1000", "BALANCE 6 acct_1", "FUND 6 acct_1 ACH 2000",
+                "BALANCE 8 acct_1", "BALANCE 9 acct_1"])
+# "5000,6000,6000,8000"        the Saturday ACH counts as Monday (8) and settles Tuesday (9)
+```
+""",
+        },
+        {
+            "title": "Cutoff times",
+            "description": """
+Timestamps can now be `day,hour` (hours 0–23), as in `FUND 1,16 acct_1 WIRE 5000`; a bare `day`
+still works and means hour 0. Timestamps are strictly increasing.
+
+- Cutoffs: **WIRE 17**, **ACH 20**. A weekday submission **before** the cutoff uses that day;
+  **at or after** it, the next business day.
+- Weekend WIRE and ACH submissions use the following Monday at any hour. STABLECOIN ignores
+  cutoffs and weekends.
+- Apply part 2's settlement rules to this **effective** day.
+- Settlement is by calendar day: funds settling on day `d` are visible to later `BALANCE`
+  commands on day `d` at any hour, but never to a command before the `FUND` itself.
+
+```python
+process_ledger(["INIT acct_1 0", "FUND 1,16 acct_1 WIRE 5000", "FUND 1,17 acct_1 WIRE 3000",
+                "BALANCE 1,18 acct_1", "BALANCE 2,0 acct_1"])
+# "5000,8000"
+```
+""",
+        },
+        {
+            "title": "ACH limits",
+            "description": """
+ACH requests have per-account limits: **5,000,000 per effective business day** and
+**10,000,000 per week** (days 1–7 are week 1, 8–14 week 2, ...). Count each request on its
+**effective** submission day (after the cutoff and weekend adjustment).
+
+Reject the **whole** request if either limit would be exceeded (reaching a limit exactly is
+fine). A rejected request never settles and uses neither limit. WIRE and STABLECOIN have no
+limits.
+
+```python
+process_ledger(["INIT acct_1 0", "FUND 1,10 acct_1 ACH 5000000", "FUND 1,11 acct_1 ACH 1000",
+                "FUND 1,21 acct_1 ACH 4000000", "BALANCE 2,0 acct_1", "BALANCE 3,0 acct_1",
+                "FUND 3,10 acct_1 ACH 2000000", "BALANCE 4,0 acct_1"])
+# "5000000,9000000,9000000"
+```
+
+The 1,000 ACH is over day 1's limit; the 21:00 request counts on day 2; the day-3 request would
+take week 1 to 11,000,000.
+""",
+        },
+    ],
+    "discussion": [
+        "Real calendars have holidays. How would you change `next_business_day`, and where would the holiday list come from?",
+        "Why keep pending funds in a heap keyed by settlement day instead of re-scanning every request on each BALANCE? When would the scan be fine?",
+        "A rejected ACH request is silently dropped here. What should a real API return, and should a retry the next day go through automatically?",
+        "Two FUND commands arrive at the same timestamp from different servers. What ordering guarantees do you need for the limits to be correct?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `"5,16".partition(",")` gives `("5", ",", "16")`; `"5".partition(",")` gives `("5", "", "")`,
+  so `int(hour or 0)` handles both timestamp forms.
+- `dict.setdefault(k, v)` sets only if `k` is missing: "first INIT wins" in one call.
+- `PriorityQueue<long[]>` → `heapq` with tuples `(settle_day, seq, account, amount)`; the
+  sequence number breaks ties so tuples never compare further.
+- `defaultdict(int)` keyed by tuples `(account, day)` / `(account, week)` for the limits.
+- Python's `%` is never negative for positive divisors, so `d % 7 in (6, 0)` is safe.
+""",
+    "starter": '''def process_ledger(commands: list[str]) -> str:
+    pass
+''',
+    "solution": LEDGER_SOLUTION,
+    "editorial": [
+        """
+**Idea:** keep each account's settled balance plus a list of pending funds with their
+settlement day. A `BALANCE` on day `d` first settles everything due by `d`.
+
+**Steps:** `INIT`: `balances.setdefault(acct, amount)`. `FUND`: skip unknown accounts; settle
+day = `day` for WIRE, `day + 1` for ACH; push `(settle_day, seq, acct, amount)` on a heap.
+`BALANCE`: pop while the top is due by `day`, crediting balances; append the balance or
+`FAILURE`. Return `",".join(results)`.
+
+**Complexity:** O(n log n).
+
+**Pitfalls:** counting funds submitted after the query; a second `INIT` overwriting the first;
+crediting funds for an unknown account; returning a list instead of one string.
+""",
+        """
+**Idea:** two small helpers do all the calendar work: `is_weekend(d)` and
+`next_business_day(d)` (the first business day strictly after `d`).
+
+**Steps:** WIRE: `effective = d` on weekdays, `next_business_day(d)` on weekends; settle
+on `effective`. ACH: same effective day, settle on `next_business_day(effective)`.
+STABLECOIN: settle on `d`.
+
+**Complexity:** O(1) per request (at most two weekend days to skip).
+
+**Pitfalls:** ACH on Friday settling Saturday; a Saturday ACH settling Monday instead of
+Tuesday; `d % 7 == 6 or d % 7 == 7` (never true: Sunday is `0`).
+""",
+        """
+**Idea:** compute an **effective submission day** first: weekend or at/after the cutoff →
+`next_business_day(day)`. Settlement uses part 2's rules on that day. Balances still compare
+whole days.
+
+**Steps:** parse `day,hour` with `partition`, hour 0 if missing. STABLECOIN skips the
+adjustment. `BALANCE` ignores the hour (settlement is by day).
+
+**Complexity:** unchanged.
+
+**Pitfalls:** `hour > cutoff` (at the cutoff is already late); applying the cutoff on
+weekends twice (Saturday 21:00 is still Monday, not Tuesday); comparing hours for
+settlement visibility; breaking whole-day inputs from parts 1–2.
+""",
+        """
+**Idea:** two counters per account: ACH accepted per effective day and per week
+(`(effective - 1) // 7`). Check both before changing either.
+
+**Steps:** in `fund` for ACH: if `day_total + amount > 5_000_000` or `week_total + amount >
+10_000_000`, return without scheduling; otherwise add to both and schedule.
+
+**Complexity:** O(1) per check.
+
+**Pitfalls:** counting on the calendar day instead of the effective day; `>=` (reaching the
+limit exactly is allowed); incrementing one counter before the other check fails; weeks as
+`day // 7` (day 7, Sunday, would be week 1 instead of week 0).
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = process_ledger(["INIT acct_1 10000", "FUND 1 acct_1 WIRE 5000", "FUND 1 acct_1 ACH 3000",
+                                     "BALANCE 1 acct_1", "BALANCE 2 acct_1"])
+        """, "15000,18000", label="example from the statement"),
+        T(1, """
+            result = process_ledger(["INIT a 100", "INIT a 999", "INIT b USD 50", "FUND 1 ghost WIRE 5",
+                                     "BALANCE 1 ghost", "BALANCE 1 a", "FUND 1 a WIRE 10", "BALANCE 1 a",
+                                     "BALANCE 2 b"])
+        """, "FAILURE,100,110,50",
+           label="first INIT wins; unknown accounts; a query sees only earlier commands"),
+        T(1, """
+            result = process_ledger(["INIT a 0", "FUND 2 a ACH 7", "FUND 3 a ACH 11", "BALANCE 3 a",
+                                     "BALANCE 4 a", "FUND 4 a WIRE 1"])
+        """, "7,18", label="ACH settles the next day"),
+        T(1, """
+            result = process_ledger(["INIT a 5", "FUND 1 a WIRE 5"])
+        """, "", label="no BALANCE: empty string"),
+        T(2, """
+            result = process_ledger(["INIT acct_1 0", "FUND 5 acct_1 WIRE 5000", "BALANCE 5 acct_1",
+                                     "FUND 6 acct_1 STABLECOIN 1000", "BALANCE 6 acct_1", "FUND 6 acct_1 ACH 2000",
+                                     "BALANCE 8 acct_1", "BALANCE 9 acct_1"])
+        """, "5000,6000,6000,8000", label="example from the statement"),
+        T(2, """
+            result = process_ledger(["INIT a 0", "FUND 5 a ACH 1", "FUND 6 a WIRE 10", "FUND 7 a STABLECOIN 100",
+                                     "FUND 7 a ACH 1000", "BALANCE 7 a", "BALANCE 8 a", "BALANCE 9 a",
+                                     "FUND 13 a WIRE 10000", "BALANCE 14 a", "BALANCE 15 a"])
+        """, "100,111,1111,1111,11111",
+           label="Friday ACH -> Monday; weekend WIRE -> Monday; Sunday ACH -> Tuesday; week 2"),
+        T(3, """
+            result = process_ledger(["INIT acct_1 0", "FUND 1,16 acct_1 WIRE 5000", "FUND 1,17 acct_1 WIRE 3000",
+                                     "BALANCE 1,18 acct_1", "BALANCE 2,0 acct_1"])
+        """, "5000,8000", label="example from the statement"),
+        T(3, """
+            result = process_ledger(["INIT a 0", "FUND 5,19 a ACH 1", "FUND 5,20 a ACH 10", "FUND 5,22 a WIRE 100",
+                                     "FUND 6,3 a WIRE 1000", "FUND 6,23 a STABLECOIN 10000", "BALANCE 6,23 a",
+                                     "BALANCE 8,1 a", "BALANCE 9,0 a"])
+        """, "10000,11101,11111",
+           label="Friday before/at cutoff; weekend at any hour -> Monday; STABLECOIN ignores both"),
+        T(3, """
+            result = process_ledger(["INIT a 0", "BALANCE 2,8 a", "FUND 2,9 a WIRE 50", "BALANCE 2,10 a",
+                                     "FUND 3 a ACH 5", "BALANCE 3,1 a", "BALANCE 4 a"])
+        """, "0,50,50,55", label="same-day visibility; a bare day is hour 0"),
+        T(4, """
+            result = process_ledger(["INIT acct_1 0", "FUND 1,10 acct_1 ACH 5000000", "FUND 1,11 acct_1 ACH 1000",
+                                     "FUND 1,21 acct_1 ACH 4000000", "BALANCE 2,0 acct_1", "BALANCE 3,0 acct_1",
+                                     "FUND 3,10 acct_1 ACH 2000000", "BALANCE 4,0 acct_1"])
+        """, "5000000,9000000,9000000", label="example from the statement"),
+        T(4, """
+            result = process_ledger(["INIT a 0", "INIT b 0",
+                                     "FUND 1,1 a ACH 5000000", "FUND 2,1 a ACH 5000000", "FUND 3,1 a ACH 1",
+                                     "FUND 3,2 b ACH 5000000", "FUND 3,3 a WIRE 7", "FUND 3,4 a STABLECOIN 9000000",
+                                     "FUND 6,1 a ACH 3000000", "FUND 8,1 a ACH 2000000", "BALANCE 10,0 a",
+                                     "BALANCE 10,0 b"])
+        """, "24000007,5000000",
+           label="exactly at the limits is fine; weekly limit; accounts separate; Saturday ACH counts on Monday"),
+        T(4, """
+            result = process_ledger(["INIT a 0", "FUND 1,1 a ACH 4000000", "FUND 1,2 a ACH 2000000",
+                                     "FUND 1,3 a ACH 1000000", "FUND 1,4 a ACH 1", "BALANCE 2,5 a"])
+        """, "5000000", label="a rejected request uses no limit"),
+        T(4, "import random\n" + LEDGER_BRUTE + textwrap.dedent('''
+            rng = random.Random(8)
+            ok = True
+            for _ in range(200):
+                commands = ["INIT a 0", "INIT b 100"]
+                day, hour = 1, 0
+                for _ in range(rng.randint(1, 30)):
+                    hour += rng.randint(1, 8)
+                    if hour > 23:
+                        day, hour = day + rng.randint(1, 3), rng.randint(0, 5)
+                    ts = f"{day},{hour}" if rng.random() < 0.8 else str(day) if hour == 0 else f"{day},{hour}"
+                    acct = rng.choice("abc")
+                    if rng.random() < 0.6:
+                        method = rng.choice(["ACH", "ACH", "WIRE", "STABLECOIN"])
+                        commands.append(f"FUND {ts} {acct} {method} {rng.choice([1, 500, 1000000, 2500000, 5000000])}")
+                    else:
+                        commands.append(f"BALANCE {ts} {acct}")
+                ok = ok and process_ledger(commands) == _brute(commands)
+            result = ok
+        '''), True, label="randomized against recomputing every balance from scratch"),
+    ],
+}
+
+PROBLEMS.append(LEDGER)

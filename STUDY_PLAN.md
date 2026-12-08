@@ -237,8 +237,10 @@ easy; points come from handling every rule exactly, in every part. Practise on
 [Incident Monitor](/problem/stripe-merchant-alerts),
 [Fraud Rings](/problem/stripe-fraud-rings),
 [Card Range Obfuscation](/problem/stripe-card-ranges),
-[Chat Billing Calculation](/problem/stripe-chat-billing) and
-[Deployment Window Scheduler](/problem/stripe-deploy-windows), six reported OA questions. Not every
+[Chat Billing Calculation](/problem/stripe-chat-billing),
+[Deployment Window Scheduler](/problem/stripe-deploy-windows),
+[Split Tender Payments](/problem/stripe-split-tender) and
+[Financial Account Ledger](/problem/stripe-ledger), eight reported OA questions. Not every
 reported question reads stdin: only the Request Routing System and Card Range Obfuscation do; the
 others are plain functions.
 

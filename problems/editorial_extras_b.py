@@ -973,4 +973,45 @@ cut into 60-minute windows    -> [9960, 10020], [10020, 10080], [10080, 10140]  
                   "conventions (coordinates past 10080, `<=` vs `<` on the minimum length) and "
                   "keep each in one line so you can flip it if a test fails.",
     },
+    "stripe-split-tender": {
+        "spot": "**greedy drain in a fixed order** plus a **range lookup**. Gift cards drain "
+                "soonest-expiring first (ties by id); the rest goes on the card with a surcharge "
+                "picked by the card number's range. Exact money (cents, `Fraction` rates) is the hidden test.",
+        "brute": "sort the customer's cards on every charge: fine. Floats are the real trap: "
+                 "`int(100 * (1 + 0.15))` is 114, not 115. Keep rates as `Fraction(rate)` or "
+                 "integer basis points.",
+        "walk": """cards gcA 30 (valid before 50), gcB 100 (no expiry); at time 10 charge 200 on card
+90210, ranges ["90000-99999:0.10"]
+
+```
+valid, sorted by expiry -> gcA 30, gcB 100
+drain                   -> gcA:30, gcB:100, remaining 70
+90210 in 90000-99999    -> 70 * 11/10 = 77
+output                  -> "77,gcA:30,gcB:100"
+```""",
+        "follow": "OA strategy: write `charge` for parts 1-2 with plain loops, then add the "
+                  "surcharge as a separate step. Refunds: card first up to what the card paid, "
+                  "the rest as store credit that never expires. Print with the exact separators "
+                  "from the examples.",
+    },
+    "stripe-ledger": {
+        "spot": "**event simulation with a calendar.** Each FUND gets an effective day "
+                "(weekends, cutoffs) and a settlement day; BALANCE sums what has settled. Two "
+                "helpers, `is_weekend` and `next_business_day`, carry every part.",
+        "brute": "on each BALANCE, re-scan every earlier FUND and add the ones settled by that "
+                 "day: O(n^2), fine for 1,000 commands and used as the randomized checker. A "
+                 "heap keyed by settlement day makes it O(n log n).",
+        "walk": """part 4 example
+
+```
+FUND 1,10 ACH 5,000,000   eff day 1: day 5.0M, week 5.0M   -> accepted, settles day 2
+FUND 1,11 ACH 1,000       day 1 would be 5,001,000          -> rejected
+FUND 1,21 ACH 4,000,000   21 >= 20, eff day 2: week 9.0M    -> accepted, settles day 3
+FUND 3,10 ACH 2,000,000   week would be 11.0M               -> rejected
+BALANCE 2 / 3 / 4         -> 5000000, 9000000, 9000000
+```""",
+        "follow": "OA strategy: write the calendar helpers first and test them on days 5-9 "
+                  "(Friday to Tuesday). Compute the effective day once and use it for "
+                  "settlement and limits alike. Check both limits before updating either.",
+    },
 }

@@ -97,6 +97,8 @@ PRACTICAL_PRIORITY = [
     ("stripe-card-ranges", 3, "Stripe OA: BIN interval gap filling"),
     ("stripe-chat-billing", 3, "Stripe OA: token billing in cents"),
     ("stripe-deploy-windows", 3, "Stripe OA: interval merge/subtract on a recurring week"),
+    ("stripe-split-tender", 3, "Stripe OA: split tender (gift cards, surcharges, refunds)"),
+    ("stripe-ledger", 3, "Stripe OA: ledger settlement with business days and ACH limits"),
     ("rw-log-triage", 3, "parsing and aggregation"),
     ("merge-intervals", 1, "intervals"),
     ("top-k-frequent", 1, "counting and heaps"),
