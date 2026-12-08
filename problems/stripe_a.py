@@ -1111,3 +1111,394 @@ zero when every member is removed; sorting rings by size instead of by risk.
 }
 
 PROBLEMS.append(RINGS)
+
+
+# ============================================================ card range obfuscation (BIN gaps)
+CARDS_SOLUTION = '''import heapq
+
+UNKNOWN = "unknown"
+CARD_LENGTH = 16
+
+
+def bin_range(bin_value: int) -> tuple[int, int]:
+    """All 16-digit card numbers starting with the BIN, as a closed range."""
+    span = 10 ** (CARD_LENGTH - len(str(bin_value)))   # never hard-code 10**10
+    start = bin_value * span
+    return start, start + span - 1
+
+
+def fill_card_ranges(bin_value: int, intervals: list[tuple]) -> list[tuple]:
+    lo, hi = bin_range(bin_value)
+    clipped = []
+    for order, (start, end, brand) in enumerate(intervals):
+        start, end = max(start, lo), min(end, hi)
+        if start <= end:                                   # wholly outside: dropped
+            clipped.append((start, end, order, brand))
+    clipped.sort()
+
+    # Sweep left to right. Among the intervals covering the current point, the one that came
+    # latest in the input wins: a max-heap on input order, with ended intervals removed lazily.
+    pieces = []                                            # [start, end, order, brand]
+    active = []                                            # (-order, end, brand)
+    i, x = 0, lo
+    while x <= hi:
+        while i < len(clipped) and clipped[i][0] <= x:
+            start, end, order, brand = clipped[i]
+            heapq.heappush(active, (-order, end, brand))
+            i += 1
+        while active and active[0][1] < x:
+            heapq.heappop(active)
+        next_start = clipped[i][0] if i < len(clipped) else hi + 1
+        if active:
+            neg_order, end, brand = active[0]
+            order, end = -neg_order, min(end, next_start - 1)
+        else:
+            order, end, brand = None, next_start - 1, UNKNOWN
+        if pieces and order is not None and pieces[-1][2] == order:
+            pieces[-1][1] = end                            # same interval, split by a loser
+        else:
+            pieces.append([x, end, order, brand])
+        x = end + 1
+    return [(start, end, brand) for start, end, _, brand in pieces]
+'''
+
+CARDS_BRUTE = '''
+def _brute(bin_value, intervals, width=60):
+    span = 10 ** (16 - len(str(bin_value)))
+    lo, hi = bin_value * span, bin_value * span + span - 1
+    owner = {}
+    for order, (s, e, b) in enumerate(intervals):
+        for p in range(max(s, lo), min(e, hi) + 1):
+            owner[p] = (order, b)
+    runs = []
+    for p in range(lo, lo + width):
+        key = owner.get(p)
+        if runs and runs[-1][2] == key:
+            runs[-1][1] = p
+        else:
+            runs.append([p, p, key])
+    if runs[-1][2] is None:
+        runs[-1][1] = hi
+    else:
+        runs.append([lo + width, hi, None])
+    return [[s, e, k[1] if k else "unknown"] for s, e, k in runs]
+'''
+
+CARDS = {
+    "id": "stripe-card-ranges",
+    "title": "Card Range Obfuscation",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["intervals", "sorting", "sweep line", "heap", "off-by-one"],
+    "entry": "fill_card_ranges",
+    "mode": "script",
+    "target_minutes": 60,
+    "timeout": 30,
+    "description": """
+*Reported from Stripe online assessments (2024–2026): one problem in 4 parts, about 90 minutes,
+graded on hidden tests.*
+
+A **BIN** (bank identification number) is the start of a card number. A BIN's **range** is every
+16-digit card number that starts with it: BIN `424242` covers `4242420000000000` to
+`4242429999999999`, inclusive. Stripe's card metadata maps sub-ranges of a BIN to card brands,
+but the mapping has gaps, and fraudsters can enumerate card numbers in an unmapped gap. Fill
+every gap with the brand `"unknown"`.
+
+```python
+def fill_card_ranges(bin_value: int, intervals: list[tuple]) -> list[tuple]: ...
+```
+
+Each interval is `(start, end, brand)`: full card numbers, **closed** (`end` is included).
+Return `(start, end, brand)` tuples (lists are fine too) that are sorted, don't overlap, and
+cover the BIN's whole range exactly. Input intervals keep their brand.
+
+**Part 1:** one 6-digit BIN; the intervals are sorted by `start`, don't overlap, and lie inside
+the range. There may be none.
+
+```python
+fill_card_ranges(424242, [(4242420000000000, 4242421000000000, "VISA"),
+                          (4242423000000000, 4242425000000000, "MASTERCARD")])
+# [(4242420000000000, 4242421000000000, "VISA"),
+#  (4242421000000001, 4242422999999999, "unknown"),
+#  (4242423000000000, 4242425000000000, "MASTERCARD"),
+#  (4242425000000001, 4242429999999999, "unknown")]
+```
+
+Intervals that touch (`end + 1 == next start`) have no gap between them. Two neighbouring
+intervals with the same brand stay separate.
+""",
+    "parts": [
+        {
+            "title": "Fill the gaps",
+            "description": """
+Up to 100,000 intervals.
+""",
+        },
+        {
+            "title": "Unsorted input",
+            "description": """
+The intervals now arrive in **any order** (still not overlapping, still inside the range).
+The output must still be sorted by `start`.
+""",
+        },
+        {
+            "title": "Any BIN length, out-of-range intervals",
+            "description": """
+1. The BIN can have **6 or 8 digits** (handle any length from 1 to 15). Card numbers stay
+   16 digits, so BIN `42424242` covers `4242424200000000` to `4242424299999999`.
+2. Intervals may run **past the BIN's range** on either side. Clip them to the range, and drop
+   an interval that lies entirely outside it.
+
+```python
+fill_card_ranges(42424242, [(4242424100000000, 4242424200000099, "AMEX")])
+# [(4242424200000000, 4242424200000099, "AMEX"),
+#  (4242424200000100, 4242424299999999, "unknown")]
+```
+""",
+        },
+        {
+            "title": "Overlapping intervals",
+            "description": """
+Intervals may now **overlap**. Where they do, the interval that comes **later in the input
+list** wins (last writer wins), and the earlier one keeps only the parts it alone covers, which
+can split it in two. Still up to 100,000 intervals, so comparing every pair is too slow.
+
+```python
+fill_card_ranges(424242, [(4242420000000000, 4242420000000999, "VISA"),
+                          (4242420000000300, 4242420000000399, "MASTERCARD")])
+# [(4242420000000000, 4242420000000299, "VISA"),
+#  (4242420000000300, 4242420000000399, "MASTERCARD"),
+#  (4242420000000400, 4242420000000999, "VISA"),
+#  (4242420000001000, 4242429999999999, "unknown")]
+```
+
+The two VISA pieces come from one interval but aren't adjacent, so they stay separate.
+""",
+        },
+    ],
+    "discussion": [
+        "Some versions of this question reject overlapping input instead of resolving it. How would you detect overlaps, and what would you return?",
+        "A reported variant also merges contiguous intervals of the same brand. Where does that step go, and does it change any earlier test?",
+        "The brand table changes daily and serves millions of lookups. How would you answer 'which brand is card number X?' quickly (bisect on the filled starts)?",
+        "Why does leaving gaps in a BIN map help card-testing fraud, and what else would you rate-limit?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- Python ints never overflow, so `bin_value * 10 ** 10` is exact; no `long` needed.
+- `len(str(bin_value))` gives the digit count. `10 ** k` is exponentiation (`^` is XOR).
+- `sorted(intervals)` sorts tuples by `start`, then `end`, then brand.
+- `PriorityQueue` → `heapq` (a min-heap): push `(-order, ...)` for "largest order first".
+  There's no `remove`: leave stale entries and pop them when they reach the top.
+- `enumerate(intervals)` gives each interval its input position, the "later wins" tie-break.
+""",
+    "starter": '''def fill_card_ranges(bin_value: int, intervals: list[tuple]) -> list[tuple]:
+    pass
+''',
+    "solution": CARDS_SOLUTION,
+    "editorial": [
+        """
+**Idea:** walk the sorted intervals with a `cursor`, the first card number not yet covered.
+Before each interval, a gap `[cursor, start - 1]` becomes `"unknown"`; then the interval itself;
+then `cursor = end + 1`. After the loop, `[cursor, bin_end]` is the last gap if it's non-empty.
+
+**Steps:** `span = 10 ** (16 - 6)`; `lo = bin_value * span`; `hi = lo + span - 1`. Loop as
+above. Empty input gives the single interval `(lo, hi, "unknown")` from the after-loop check.
+
+**Complexity:** O(n) time, O(n) output.
+
+**Pitfalls:** `cursor = end` instead of `end + 1` (adds an empty or one-card gap between
+touching intervals); forgetting the gap after the last interval; `hi = lo + span` (one past the
+range); treating `end` as exclusive.
+""",
+        """
+**Idea:** sort first. With no overlaps, sorting by `start` puts the intervals in the order the
+cursor walk needs.
+
+**Steps:** `for start, end, brand in sorted(intervals):` and the same walk.
+
+**Complexity:** O(n log n).
+
+**Pitfalls:** sorting by brand or by end; sorting the output instead of the input (the gaps
+are computed in the wrong order).
+""",
+        """
+**Idea:** compute the span from the BIN's length, and clip before the walk:
+`start = max(start, lo)`, `end = min(end, hi)`, and skip the interval if `start > end`.
+
+**Steps:** `span = 10 ** (16 - len(str(bin_value)))`. Clip, skip, then part 2's walk.
+
+**Complexity:** unchanged.
+
+**Pitfalls:** a hard-coded `10 ** 10` (every 8-digit test fails); clipping only one side;
+keeping an interval that is entirely outside (clipping makes `start > end`).
+""",
+        """
+**Idea:** "later wins" means each point belongs to the **latest** interval covering it. Sweep
+the card numbers left to right, jumping between boundaries. Keep the covering intervals in a
+max-heap by input order; the top owns the current stretch until it ends or a new interval
+starts.
+
+**Steps:** sort the clipped intervals by start, each tagged with its input index. At point
+`x`: push every interval with `start <= x`; pop tops that ended before `x` (lazy deletion);
+the stretch ends at `min(top.end, next_start - 1)`, or at `next_start - 1` as `"unknown"` if the
+heap is empty. If the stretch has the same owner as the previous piece, extend that piece
+(a losing interval ending inside the winner splits it otherwise). Continue from `end + 1`.
+
+**Complexity:** O(n log n): at most 2n + 1 stretches, each with heap operations.
+
+**Pitfalls:** the article this question comes from posts a solution that clips each interval to
+start after the previous one (`if s < cursor: s = cursor`): the **earlier-starting** interval
+wins, not the later one, so it fails a later interval nested inside an earlier one. Painting
+intervals one by one over a list is O(n²) and times out at 100,000.
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242421000000000, "VISA"),
+                (4242423000000000, 4242425000000000, "MASTERCARD")])]
+        """, [[4242420000000000, 4242421000000000, "VISA"],
+              [4242421000000001, 4242422999999999, "unknown"],
+              [4242423000000000, 4242425000000000, "MASTERCARD"],
+              [4242425000000001, 4242429999999999, "unknown"]], label="example from the statement"),
+        T(1, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242424999999999, "VISA"),
+                (4242425000000000, 4242425999999999, "VISA"),
+                (4242426000000000, 4242429999999999, "AMEX")])]
+        """, [[4242420000000000, 4242424999999999, "VISA"],
+              [4242425000000000, 4242425999999999, "VISA"],
+              [4242426000000000, 4242429999999999, "AMEX"]],
+           label="touching intervals: no gap; same-brand neighbours stay separate"),
+        T(1, """
+            result = [list(r) for r in fill_card_ranges(424242, [])]
+        """, [[4242420000000000, 4242429999999999, "unknown"]], label="no intervals"),
+        T(1, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242420000000000, "AMEX"),
+                (4242420000000002, 4242420000000002, "VISA"),
+                (4242429999999999, 4242429999999999, "JCB")])]
+        """, [[4242420000000000, 4242420000000000, "AMEX"],
+              [4242420000000001, 4242420000000001, "unknown"],
+              [4242420000000002, 4242420000000002, "VISA"],
+              [4242420000000003, 4242429999999998, "unknown"],
+              [4242429999999999, 4242429999999999, "JCB"]], label="one-card intervals and gaps, at both ends"),
+        T(1, """
+            lo = 4242420000000000
+            ivs = [(lo + 20 * i + 5, lo + 20 * i + 14, "VISA" if i % 2 else "MC") for i in range(100_000)]
+            out = fill_card_ranges(424242, ivs)
+            result = [len(out), [list(r) for r in out[:3]], list(out[-1])]
+        """, [200001, [[4242420000000000, 4242420000000004, "unknown"], [4242420000000005, 4242420000000014, "MC"], [4242420000000015, 4242420000000024, "unknown"]], [4242420001999995, 4242429999999999, "unknown"]], label="100,000 intervals", time_limit_ms=4000),
+        T(2, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242423000000000, 4242425000000000, "MASTERCARD"),
+                (4242420000000000, 4242421000000000, "VISA")])]
+        """, [[4242420000000000, 4242421000000000, "VISA"],
+              [4242421000000001, 4242422999999999, "unknown"],
+              [4242423000000000, 4242425000000000, "MASTERCARD"],
+              [4242425000000001, 4242429999999999, "unknown"]], label="the example, reversed"),
+        T(2, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242428000000000, 4242429999999999, "DISCOVER"),
+                (4242420000000500, 4242420000000999, "VISA"),
+                (4242421000000000, 4242421999999999, "AMEX")])]
+        """, [[4242420000000000, 4242420000000499, "unknown"],
+              [4242420000000500, 4242420000000999, "VISA"],
+              [4242420000001000, 4242420999999999, "unknown"],
+              [4242421000000000, 4242421999999999, "AMEX"],
+              [4242422000000000, 4242427999999999, "unknown"],
+              [4242428000000000, 4242429999999999, "DISCOVER"]], label="shuffled, gap at the start"),
+        T(2, """
+            import random
+            lo = 4242420000000000
+            ivs = [(lo + 20 * i + 5, lo + 20 * i + 14 + (i % 3) * 5, "B%d" % (i % 4)) for i in range(100_000)]
+            random.Random(1).shuffle(ivs)
+            out = fill_card_ranges(424242, ivs)
+            result = [len(out), [list(r) for r in out[:3]], list(out[-1])]
+        """, [166668, [[4242420000000000, 4242420000000004, "unknown"], [4242420000000005, 4242420000000014, "B0"], [4242420000000015, 4242420000000024, "unknown"]], [4242420001999995, 4242429999999999, "unknown"]], label="100,000 shuffled intervals", time_limit_ms=4000),
+        T(3, """
+            result = [list(r) for r in fill_card_ranges(42424242, [(4242424100000000, 4242424200000099, "AMEX")])]
+        """, [[4242424200000000, 4242424200000099, "AMEX"],
+              [4242424200000100, 4242424299999999, "unknown"]], label="example from the statement: 8-digit BIN, clipped start"),
+        T(3, """
+            result = [list(r) for r in fill_card_ranges(51234567, [
+                (5123456750000000, 5123456750000000, "MC"),
+                (5123456700000000, 5123456709999999, "VISA")])]
+        """, [[5123456700000000, 5123456709999999, "VISA"],
+              [5123456710000000, 5123456749999999, "unknown"],
+              [5123456750000000, 5123456750000000, "MC"],
+              [5123456750000001, 5123456799999999, "unknown"]], label="8-digit BIN: span is 10**8"),
+        T(3, """
+            result = [list(r) for r in fill_card_ranges(4242424, [])]
+        """, [[4242424000000000, 4242424999999999, "unknown"]], label="7-digit BIN: derive the span from the length"),
+        T(3, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242410000000000, 4242419999999999, "VISA"),
+                (4242429000000000, 4242439999999999, "AMEX"),
+                (4242430000000000, 4242430000000005, "MC"),
+                (4242300000000000, 4242420000000000, "JCB")])]
+        """, [[4242420000000000, 4242420000000000, "JCB"],
+              [4242420000000001, 4242428999999999, "unknown"],
+              [4242429000000000, 4242429999999999, "AMEX"]],
+           label="clipped on both sides; intervals entirely outside dropped"),
+        T(4, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242420000000999, "VISA"),
+                (4242420000000300, 4242420000000399, "MASTERCARD")])]
+        """, [[4242420000000000, 4242420000000299, "VISA"],
+              [4242420000000300, 4242420000000399, "MASTERCARD"],
+              [4242420000000400, 4242420000000999, "VISA"],
+              [4242420000001000, 4242429999999999, "unknown"]], label="example from the statement: later interval nested inside"),
+        T(4, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242420000000599, "VISA"),
+                (4242420000000400, 4242420000000799, "MC")])]
+        """, [[4242420000000000, 4242420000000399, "VISA"],
+              [4242420000000400, 4242420000000799, "MC"],
+              [4242420000000800, 4242429999999999, "unknown"]], label="partial overlap: the later one takes the overlap"),
+        T(4, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000003, 4242420000000005, "MC"),
+                (4242420000000000, 4242420000000009, "VISA"),
+                (4242420000000000, 4242420000000009, "AMEX")])]
+        """, [[4242420000000000, 4242420000000009, "AMEX"],
+              [4242420000000010, 4242429999999999, "unknown"]],
+           label="earlier intervals completely covered disappear; duplicates: last one wins"),
+        T(4, """
+            result = [list(r) for r in fill_card_ranges(424242, [
+                (4242420000000000, 4242420000000009, "A"),
+                (4242420000000002, 4242420000000003, "B"),
+                (4242420000000005, 4242420000000009, "C"),
+                (4242420000000000, 4242420000000006, "D")])]
+        """, [[4242420000000000, 4242420000000006, "D"],
+              [4242420000000007, 4242420000000009, "C"],
+              [4242420000000010, 4242429999999999, "unknown"]], label="input order decides, not start"),
+        T(4, "import random\n" + CARDS_BRUTE + textwrap.dedent('''
+            rng = random.Random(11)
+            ok = True
+            for _ in range(400):
+                lo = 42424242 * 10 ** 8
+                ivs = []
+                for _ in range(rng.randint(0, 7)):
+                    s = lo + rng.randint(-5, 45)
+                    ivs.append((s, s + rng.randint(0, 12), rng.choice("VMA")))
+                ok = ok and [list(r) for r in fill_card_ranges(42424242, ivs)] == _brute(42424242, ivs)
+            result = ok
+        '''), True, label="randomized against painting every card number"),
+        T(4, """
+            import random
+            rng = random.Random(2)
+            lo = 4242420000000000
+            ivs = []
+            for i in range(100_000):
+                s = lo + rng.randint(0, 10**9)
+                ivs.append((s, s + rng.randint(0, 10**5), "B%d" % (i % 5)))
+            out = fill_card_ranges(424242, ivs)
+            ok = all(a[1] + 1 == b[0] for a, b in zip(out, out[1:])) and out[0][0] == lo and out[-1][1] == lo + 10**10 - 1
+            result = [len(out), ok, list(out[0]), list(out[-2])]
+        """, [39450, True, [4242420000000000, 4242420000011265, "unknown"], [4242421000060579, 4242421000074679, "B0"]], label="100,000 overlapping intervals", time_limit_ms=6000),
+    ],
+}
+
+PROBLEMS.append(CARDS)

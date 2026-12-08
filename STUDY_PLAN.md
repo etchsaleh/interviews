@@ -234,9 +234,10 @@ Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, w
 whole program: read commands from **stdin**, print one line per command. The algorithms are
 easy; points come from handling every rule exactly, in every part. Practise on
 [Datacenter Region Router](/problem/stripe-region-router),
-[Merchant Error Alerts](/problem/stripe-merchant-alerts) and
-[Fraud Rings](/problem/stripe-fraud-rings), three reported OA questions. Not every reported
-question reads stdin: the last two are plain functions.
+[Merchant Error Alerts](/problem/stripe-merchant-alerts),
+[Fraud Rings](/problem/stripe-fraud-rings) and
+[Card Range Obfuscation](/problem/stripe-card-ranges), four reported OA questions. Not every
+reported question reads stdin: the last three are plain functions.
 
 1. **Read every part's statement first** (when the platform shows them), so part 1's data model
    already fits part 3.

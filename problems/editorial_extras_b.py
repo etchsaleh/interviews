@@ -909,4 +909,27 @@ risks: {A,C} drop C (0) -> 90/1 = 90.0;  {B,D,E} -> 180/3 = 60.0;  sorted -> [90
                   "super-shared keys like a cafe's device (cap users per key), deletions "
                   "(rebuild periodically, or a graph with BFS).",
     },
+    "stripe-card-ranges": {
+        "spot": "**interval gap filling with a cursor.** \"Sorted, non-overlapping, fully covering\" "
+                "output from partial intervals is one pass with `cursor = end + 1`. Part 4's "
+                "\"later wins\" on overlaps turns it into a sweep line with a heap.",
+        "brute": "paint every card number with its brand and read off the runs: correct but "
+                 "the range has 10^10 numbers. On a tiny window it's the randomized checker. "
+                 "Painting intervals over a list one at a time is O(n^2): fine for 1,000, too "
+                 "slow for 100,000.",
+        "walk": """part 4 example (offsets after 4242420000000000):
+
+```
+x     push              heap top (latest)   next start   stretch                 piece
+0     VISA#0 [0,999]    VISA#0              300          [0, 299]                VISA
+300   MC#1 [300,399]    MC#1                none         [300, 399]              MASTERCARD
+400   -                 pop MC (ended) -> VISA#0         [400, 999]              VISA
+1000  -                 pop VISA -> empty                [1000, 9999999999]      unknown
+```""",
+        "follow": "OA strategy: parts 1-3 are the same cursor loop with `span` from "
+                  "`len(str(bin_value))` and clipping; bank those (about 80% of the points) "
+                  "before part 4. Test the edges by hand: touching intervals, one-card "
+                  "intervals, an empty list, intervals entirely outside. Lookups: store the "
+                  "filled starts and `bisect_right(starts, card) - 1`.",
+    },
 }
