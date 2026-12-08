@@ -1558,3 +1558,252 @@ result = ok
 }
 
 PROBLEMS.append(CARDS)
+
+
+# ============================================================ chat billing (payg / fixed / switching)
+BILLING_SOLUTION = '''import math
+from collections import Counter, defaultdict
+from fractions import Fraction
+
+BLOCK = 100                                  # tokens per billed block; partial blocks are free
+INPUT_CENTS, OUTPUT_CENTS = 3, 4             # $0.03 / $0.04 per full block
+FIXED_FEE_CENTS = 1500                       # $15.00 a month
+FIXED_INPUT, FIXED_OUTPUT = 40_000, 20_000   # tokens included in the fixed plan
+
+
+def calculate_monthly_billing(sessions: list[str]) -> list[str]:
+    usage = defaultdict(lambda: [0, 0, 0])   # (user, plan) -> [input, output, sessions]
+    sessions_per_user = Counter()
+    for record in sessions:
+        user, input_tokens, output_tokens, plan = (field.strip() for field in record.split(","))
+        totals = usage[user, plan]
+        totals[0] += int(input_tokens)
+        totals[1] += int(output_tokens)
+        totals[2] += 1
+        sessions_per_user[user] += 1
+
+    spend = defaultdict(Fraction)            # user -> cents, exact (proration makes fractions)
+    for (user, plan), (input_tokens, output_tokens, count) in usage.items():
+        if plan == "fixed":
+            share = Fraction(count, sessions_per_user[user])     # prorate by sessions
+            spend[user] += FIXED_FEE_CENTS * share
+            input_tokens = max(0, input_tokens - FIXED_INPUT * share)
+            output_tokens = max(0, output_tokens - FIXED_OUTPUT * share)
+        # blocks per plan: a plan's tokens are summed before counting full blocks
+        spend[user] += (input_tokens // BLOCK) * INPUT_CENTS + (output_tokens // BLOCK) * OUTPUT_CENTS
+
+    lines = []
+    for user in sorted(sessions_per_user):
+        cents = math.floor(spend[user] + Fraction(1, 2))         # nearest cent, halves up
+        lines.append(f"{user}: ${cents // 100}.{cents % 100:02d}")
+    return lines
+'''
+
+BILLING = {
+    "id": "stripe-chat-billing",
+    "title": "Chat Billing Calculation",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["hash map", "parsing", "money", "integer arithmetic", "sorting"],
+    "entry": "calculate_monthly_billing",
+    "mode": "script",
+    "target_minutes": 45,
+    "timeout": 30,
+    "description": """
+*A Stripe online assessment question, from the reported statement.*
+
+You're building billing for a chat-based AI platform that charges users by token usage. Each
+chat session produces a record `user_id,input_tokens,output_tokens,plan`. You get the records
+for **one month**; a user can appear many times (many sessions).
+
+```python
+def calculate_monthly_billing(sessions: list[str]) -> list[str]: ...
+```
+
+Return each user's total spend for the month as `"user_id: $xx.xx"`, ordered alphabetically by
+`user_id`.
+
+**Part 1: pay as you go** (plan `payg`):
+
+- Input tokens cost **$0.03 per 100 tokens**; output tokens **$0.04 per 100 tokens**.
+- Billing is in **blocks of 100 tokens**, and a partial block isn't charged: 0–99 tokens →
+  0 blocks, 100–199 → 1 block, 200–299 → 2 blocks.
+- Token counts are non-negative integers.
+- A user with no full blocks still appears, with `$0.00`.
+
+```python
+calculate_monthly_billing(["userA,100,120,payg", "userB,150,100,payg", "userB,100,130,payg"])
+# ["userA: $0.07", "userB: $0.14"]
+```
+
+Count blocks on a user's **total** tokens for the plan (this is what part 3's "blocks per plan"
+note and its example require).
+""",
+    "parts": [
+        {
+            "title": "Pay as you go",
+            "description": """
+Up to 100,000 sessions.
+""",
+        },
+        {
+            "title": "Fixed pricing",
+            "description": """
+Add the fixed monthly plan (plan `fixed`):
+
+- A flat fee of **$15.00** a month.
+- It includes **40,000 input tokens** and **20,000 output tokens**.
+- Usage above the included tokens (overage) is charged at the pay-as-you-go rates, in full
+  blocks of 100.
+
+```python
+calculate_monthly_billing(["userA,100,100,payg", "userB,20000,10000,fixed", "userB,25000,12000,fixed"])
+# ["userA: $0.07", "userB: $17.30"]
+```
+
+userB: `15.00 + (5000 * 0.03 / 100) + (2000 * 0.04 / 100)`.
+""",
+        },
+        {
+            "title": "Plan switching",
+            "description": """
+Users can switch plans during the month. If they do, **prorate the fixed fee and the included
+tokens by number of sessions**: with 2 `payg` sessions and 2 `fixed` sessions (4 in total), the
+$15 fee and the fixed allowances are cut by 50%. Token blocks are calculated **per plan** and
+costed separately.
+
+```python
+calculate_monthly_billing(["userA,100,100,payg", "userA,100,100,payg", "userA,20000,10000,fixed",
+                           "userA,100,100,fixed", "userB,100,100,payg"])
+# ["userA: $7.71", "userB: $0.07"]
+```
+
+userA: two payg sessions = $0.14; fee = `15 * (2/4)` = $7.50; allowances `40000 * (2/4)` =
+20,000 and `20000 * (2/4)` = 10,000, so the overage is 100 + 100 tokens = $0.07. Total $7.71.
+
+A prorated fee can include a fraction of a cent (`15 * 1/7`). Keep amounts exact and round
+each user's **total** to the nearest cent at the end.
+""",
+        },
+    ],
+    "discussion": [
+        "Why compute in integer cents (or Fraction / Decimal) rather than floats? Show a float total that prints wrong.",
+        "Proration by sessions is easy to game (open many short payg sessions). What would you prorate by instead, and what data would you need?",
+        "Prices change mid-month. How would you model rates so old sessions are billed at old prices?",
+        "This runs nightly for millions of users. How do you make it re-runnable without double billing (idempotency)?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- Money: work in integer **cents** (`3` and `4` per block, `1500` fee). `0.1 + 0.2 != 0.3`.
+- `Fraction(2, 4)` is an exact `1/2`; `Fraction // 100` floors to an `int`; `max(0, fraction)`
+  works. `BigDecimal` → `decimal.Decimal` if you prefer.
+- `round(2.675, 2)` is `2.67` (binary floats) and `round(0.5)` is `0` (halves to even): don't
+  use `round` for money. `math.floor(x + Fraction(1, 2))` rounds halves up.
+- Format cents: `f"{cents // 100}.{cents % 100:02d}"`, or `f"{cents / 100:.2f}"` once it's an int.
+- Group by two keys: `defaultdict` with a tuple key `usage[user, plan]`; `Counter` for counts.
+""",
+    "starter": '''def calculate_monthly_billing(sessions: list[str]) -> list[str]:
+    pass
+''',
+    "solution": BILLING_SOLUTION,
+    "editorial": [
+        """
+**Idea:** sum each user's input and output tokens, then price full blocks in cents:
+`(tokens // 100) * 3 + (tokens // 100) * 4`. Format the cents as dollars at the end.
+
+**Steps:** split each record into four fields; `int()` the token counts; add them into
+`totals[user]`. For each user in `sorted(...)`: `cents = (inp // 100) * 3 + (out // 100) * 4`;
+`f"{user}: ${cents // 100}.{cents % 100:02d}"`.
+
+**Complexity:** O(n + u log u) for n sessions and u users.
+
+**Pitfalls:** floats (`0.03 * 3` is `0.09` here but sums drift); `tokens / 100` instead of
+`// 100` (partial blocks charged); dropping users with `$0.00`; formatting `$0.7` instead of
+`$0.07`; ordering by first appearance instead of alphabetically.
+""",
+        """
+**Idea:** keep usage per `(user, plan)`. For `fixed`, add the $15 fee, subtract the included
+tokens (never below zero), and price the rest as pay-as-you-go blocks.
+
+**Steps:** `usage[user, plan] = [input, output]`. For fixed: `1500` cents plus
+`max(0, inp - 40000) // 100 * 3 + max(0, out - 20000) // 100 * 4`.
+
+**Complexity:** unchanged.
+
+**Pitfalls:** subtracting the allowance per session instead of from the month's total;
+letting a negative overage reduce the bill; charging the fee per session; applying the
+allowance to input and output together.
+""",
+        """
+**Idea:** a user's fixed share is `fixed_sessions / all_sessions`. Multiply the fee and both
+allowances by it; everything else is part 2, done separately for each plan.
+
+**Steps:** also count sessions per `(user, plan)` and per user. For fixed:
+`share = Fraction(k, n)`, fee `1500 * share`, overage `max(0, inp - 40000 * share)`. Sum the
+user's cents exactly, then round once: `math.floor(total + Fraction(1, 2))`.
+
+**Complexity:** O(n + u log u).
+
+**Pitfalls:** blocks on all of the user's tokens together (part 3 says per plan: 50 payg +
+50 fixed-overage tokens is 0 blocks, not 1); integer division in the share (`2 // 4 == 0`);
+rounding the fee before adding (rounding errors add up); float allowances like
+`13333.333...` compared with `>=`.
+""",
+    ],
+    "tests": [
+        T(1, """
+            result = calculate_monthly_billing(["userA,100,120,payg", "userB,150,100,payg", "userB,100,130,payg"])
+        """, ["userA: $0.07", "userB: $0.14"], label="example from the statement"),
+        T(1, """
+            result = calculate_monthly_billing(["zed,99,99,payg", "amy,0,0,payg"])
+        """, ["amy: $0.00", "zed: $0.00"], label="no full blocks: still listed, $0.00"),
+        T(1, """
+            result = calculate_monthly_billing(["a,199,250,payg", "b,1000000,500000,payg"])
+        """, ["a: $0.11", "b: $500.00"], label="partial blocks free; large totals"),
+        T(1, """
+            result = calculate_monthly_billing(["user2,100,0,payg", "user10,0,100,payg", "user1,300,0,payg"])
+        """, ["user1: $0.09", "user10: $0.04", "user2: $0.03"], label="alphabetical (string) order"),
+        T(1, """
+            result = calculate_monthly_billing(["a,150,50,payg", "a,150,50,payg"])
+        """, ["a: $0.13"], label="blocks on the month's total: 300 input, 100 output tokens"),
+        T(1, """
+            sessions = [f"user{i % 1000:04d},{(i * 37) % 900},{(i * 91) % 700},payg" for i in range(100_000)]
+            out = calculate_monthly_billing(sessions)
+            result = [len(out), out[:2], out[-1]]
+        """, [1000, ["user0000: $11.88", "user0001: $16.63"], "user0999: $38.13"], label="100,000 sessions, 1,000 users", time_limit_ms=4000),
+        T(2, """
+            result = calculate_monthly_billing(["userA,100,100,payg", "userB,20000,10000,fixed", "userB,25000,12000,fixed"])
+        """, ["userA: $0.07", "userB: $17.30"], label="example from the statement"),
+        T(2, """
+            result = calculate_monthly_billing(["a,0,0,fixed", "b,40000,20000,fixed", "c,40099,20099,fixed"])
+        """, ["a: $15.00", "b: $15.00", "c: $15.00"], label="within the allowance; partial overage blocks free"),
+        T(2, """
+            result = calculate_monthly_billing(["a,1000,25000,fixed", "a,100,0,fixed"])
+        """, ["a: $17.00"], label="unused input allowance doesn't offset output overage"),
+        T(2, """
+            result = calculate_monthly_billing(["p,20000,0,fixed", "p,20000,0,fixed", "p,100,0,fixed"])
+        """, ["p: $15.03"], label="allowance applies to the month's total, not per session"),
+        T(3, """
+            result = calculate_monthly_billing(["userA,100,100,payg", "userA,100,100,payg", "userA,20000,10000,fixed",
+                                                "userA,100,100,fixed", "userB,100,100,payg"])
+        """, ["userA: $7.71", "userB: $0.07"], label="example from the statement"),
+        T(3, """
+            result = calculate_monthly_billing(["u,20000,10000,fixed", "u,100,100,payg", "u,100,100,payg"])
+        """, ["u: $8.44"], label="a third of the sessions on fixed"),
+        T(3, """
+            result = calculate_monthly_billing(["u,0,0,fixed"] + ["u,0,0,payg"] * 6)
+        """, ["u: $2.14"], label="fee 15 * 1/7 = $2.142857...: round at the end"),
+        T(3, """
+            result = calculate_monthly_billing(["a,50,0,payg", "a,20050,0,fixed"])
+        """, ["a: $7.50"], label="blocks per plan: 50 payg + 50 overage tokens is 0 blocks"),
+        T(3, """
+            sessions = [f"user{i % 997:04d},{(i * 7919) % 30000},{(i * 104729) % 15000},{'fixed' if i % 3 else 'payg'}"
+                        for i in range(100_000)]
+            out = calculate_monthly_billing(sessions)
+            result = [len(out), out[:2], out[-1]]
+        """, [997, ["user0000: $785.02", "user0001: $797.99"], "user0996: $789.31"], label="100,000 mixed sessions", time_limit_ms=4000),
+    ],
+}
+
+PROBLEMS.append(BILLING)

@@ -930,4 +930,24 @@ sorted              after the pass                          why
                   "leaves the middle-gap direction open and that you follow the example (left). "
                   "Lookups: keep the filled starts and use `bisect_right(starts, offset) - 1`.",
     },
+    "stripe-chat-billing": {
+        "spot": "**group by key, then price in integer cents.** Records -> totals per "
+                "`(user, plan)` -> a pricing rule per plan. The traps are money and blocks: "
+                "floats, `/` instead of `//`, and proration fractions.",
+        "brute": "price every session on its own and add them up: simpler, but wrong here, "
+                 "because blocks and allowances apply to the month's totals per plan (two "
+                 "150-token sessions are 3 blocks, not 2).",
+        "walk": """part 3 example, userA (4 sessions):
+
+```
+plan   sessions  input   output   share  fee     allowance (in/out)   billed blocks      cents
+payg   2         200     200      -      -       -                    2 in, 2 out        6 + 8 = 14
+fixed  2         20100   10100    2/4    750     20000 / 10000        1 in, 1 out        750 + 3 + 4 = 757
+                                                                               total     771 -> $7.71
+```""",
+        "follow": "OA strategy: write a `price(plan, input, output, share)` helper so each "
+                  "part only changes it; check every example's arithmetic in cents before "
+                  "submitting. Real billing: prorate by days, version price tables, and make "
+                  "the run idempotent (an invoice id per user and month).",
+    },
 }

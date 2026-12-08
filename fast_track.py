@@ -95,6 +95,7 @@ PRACTICAL_PRIORITY = [
     ("stripe-merchant-alerts", 3, "Stripe OA: Incident Monitor (sliding-window alerts)"),
     ("stripe-fraud-rings", 3, "Stripe OA: union-find fraud rings"),
     ("stripe-card-ranges", 3, "Stripe OA: BIN interval gap filling"),
+    ("stripe-chat-billing", 3, "Stripe OA: token billing in cents"),
     ("rw-log-triage", 3, "parsing and aggregation"),
     ("merge-intervals", 1, "intervals"),
     ("top-k-frequent", 1, "counting and heaps"),
