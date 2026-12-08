@@ -202,7 +202,8 @@ c = 2 · atan2(√a, √(1 − a));   d = R · c
 ```
 
 ```text
-DISTANCE 38 -122 41 -74           4080       (4079.7: round, don't truncate)
+DISTANCE 38 -122 41 -74           4080
+DISTANCE 0 0 10 10                1569       (1568.52 km: round, don't truncate)
 DISTANCE 0 0 0 0                  0
 DISTANCE 91 0 0 0                 ERROR
 ```
@@ -252,7 +253,7 @@ After two requests both are full.
 - `Double.parseDouble` → `float(text)`; `Integer.parseInt` → `int(text)`. Both raise
   `ValueError` on bad text (`int("5.5")` too): catch it and print `ERROR`. A missing argument
   is an `IndexError` on `parts[i]`.
-- `round(4079.7)` is `4080`; `int(4079.7)` truncates to `4079`. (`round` sends exact halves to
+- `round(1568.52)` is `1569`; `int(1568.52)` truncates to `1568`. (`round` sends exact halves to
   the even neighbour: `round(2.5) == 2`.)
 - `math.sqrt` of a tiny negative number raises `ValueError`: clamp `a = min(1.0, a)`.
 - Sort by distance then name with tuples: `sorted((dist, name) for ...)`.
@@ -366,10 +367,11 @@ an unhealthy datacenter; a trailing space after `None` when nobody is healthy (s
         TR(2, """
             result = _run('''
                 DISTANCE 38 -122 41 -74
+                DISTANCE 0 0 10 10
                 DISTANCE 0 0 0 0
                 DISTANCE 91 0 0 0
             ''')
-        """, ["4080", "0", "ERROR"], label="examples from the statement"),
+        """, ["4080", "1569", "0", "ERROR"], label="examples from the statement"),
         TR(2, """
             result = _run('''
                 DISTANCE 0 0 0 1
@@ -2870,3 +2872,10 @@ limit exactly is allowed); incrementing one counter before the other check fails
 }
 
 PROBLEMS.append(LEDGER)
+
+
+# Editorials live in one module so every part follows the same template.
+from problems.stripe_editorials import EDITORIALS as _EDITORIALS  # noqa: E402
+
+for _problem in PROBLEMS:
+    _problem["editorial"] = _EDITORIALS[_problem["id"]]

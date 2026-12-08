@@ -1,0 +1,1095 @@
+"""Editorials for the Stripe OA problems: one per part, all in the same shape.
+
+Every part: **What this part adds**, **Idea**, a **Walkthrough** of that part's own example,
+**Steps**, **Complexity**, **Pitfalls**. Part 1 also opens with **How to spot it** and
+**Brute force**; the last part ends with **Follow-ups**. Walkthroughs only use the example of
+their own part, so reading part 1's editorial never gives away a later part.
+"""
+
+EDITORIALS = {}
+
+# ---------------------------------------------------------------- Chat Billing Calculation
+EDITORIALS["stripe-chat-billing"] = [
+    """
+**What this part adds:** price each user's pay-as-you-go tokens in full blocks of 100 and print
+the month's total per user, alphabetically.
+
+**How to spot it:** **group by key, then price in integer cents.** Records become totals per
+user (later, per user and plan), and a small pricing rule turns totals into cents. The algorithm
+is trivial; the points are in the money handling: whole blocks, cents, formatting.
+
+**Brute force:** price each session on its own and add the results. It's wrong, not just slow:
+blocks count on the month's total, so two 150-token sessions are 3 blocks, not 2.
+
+**Idea:** sum each user's input and output tokens over the month, then charge
+`(input // 100) * 3 + (output // 100) * 4` cents and format the cents as dollars.
+
+**Walkthrough** the statement's example:
+
+```text
+userA,100,120,payg   userA  in 100, out 120
+userB,150,100,payg   userB  in 150, out 100
+userB,100,130,payg   userB  in 250, out 230
+
+userA: 1 * 3c + 1 * 4c =  7c -> "userA: $0.07"
+userB: 2 * 3c + 2 * 4c = 14c -> "userB: $0.14"
+```
+
+**Steps:**
+
+1. Split each record on `,` and `int()` the two token counts.
+2. Add them into `totals[user] = [input, output]` (a `defaultdict`).
+3. For each user in `sorted(totals)`: `cents = (inp // 100) * 3 + (out // 100) * 4`.
+4. Format with `f"{user}: ${cents // 100}.{cents % 100:02d}"`.
+
+**Complexity:** O(n + u log u) for n sessions and u users.
+
+**Pitfalls:**
+
+- Floats for money: keep everything in integer cents.
+- `tokens / 100` instead of `tokens // 100`: partial blocks must be free.
+- Dropping a user with no full blocks: they still appear, with `$0.00`.
+- `$0.7` instead of `$0.07`: pad the cents with `:02d`.
+- Ordering by first appearance instead of alphabetically.
+""",
+    """
+**What this part adds:** a `fixed` plan: a $15.00 monthly fee that includes 40,000 input and
+20,000 output tokens; only usage above that (the overage) is charged, at part 1's rates.
+
+**Idea:** keep usage per `(user, plan)` instead of per user. For `fixed`, add 1,500 cents, take
+the allowances off the month's totals (never below zero) and price what's left in full blocks.
+`payg` is priced exactly as in part 1. A user's bill is the sum over their plans.
+
+**Walkthrough** the statement's example:
+
+```text
+(userA, payg)   in 100, out 100
+  1 * 3c + 1 * 4c                              =     7c
+(userB, fixed)  in 45,000, out 22,000
+  fee                                          = 1,500c
+  in  45,000 - 40,000 = 5,000 -> 50 blocks * 3c =  150c
+  out 22,000 - 20,000 = 2,000 -> 20 blocks * 4c =   80c
+
+userA: 7c -> "$0.07"     userB: 1,730c -> "$17.30"
+```
+
+**Steps:**
+
+1. Key the totals by `(user, plan)`.
+2. For `fixed`: `cents = 1500`, then `inp = max(0, inp - 40000)` and `out = max(0, out - 20000)`.
+3. Add the block price `(inp // 100) * 3 + (out // 100) * 4` for every plan.
+4. Sum each user's plans; format as before.
+
+**Complexity:** unchanged, O(n + u log u).
+
+**Pitfalls:**
+
+- Subtracting the allowance per session instead of from the month's total.
+- A negative overage reducing the bill: clamp with `max(0, ...)`.
+- Charging the fee per session instead of once.
+- Letting unused input allowance cover output overage: the two allowances are separate.
+""",
+    """
+**What this part adds:** a user can switch plans during the month. The fixed fee and both
+allowances are prorated by the user's share of sessions on `fixed`, and blocks are counted
+separately for each plan.
+
+**Idea:** the share is `fixed_sessions / all_sessions` for that user. Multiply the fee and both
+allowances by it, then price each plan's tokens as in part 2. A share like 1/7 makes the fee a
+fraction of a cent, so keep amounts exact with `Fraction` and round only the user's total.
+
+**Walkthrough** the statement's example, userA (4 sessions: 2 payg, 2 fixed):
+
+```text
+userA: 4 sessions, 2 on fixed -> share 2/4
+payg   in 200, out 200
+       2 * 3c + 2 * 4c                   =  14c
+fixed  in 20,100, out 10,100
+       fee 1,500 * 2/4                   = 750c
+       allowance in  40,000 * 2/4 = 20,000
+       allowance out 20,000 * 2/4 = 10,000
+       overage 100 in, 100 out: 3c + 4c  =   7c
+total  14 + 750 + 7 = 771c -> "userA: $7.71"
+userB  payg only: 7c -> "userB: $0.07"
+```
+
+**Steps:**
+
+1. Also count sessions per `(user, plan)` and per user.
+2. For `fixed`: `share = Fraction(plan_sessions, user_sessions)`; fee `1500 * share`;
+   overage `max(0, inp - 40000 * share)` and `max(0, out - 20000 * share)`.
+3. Count blocks per plan: `overage // 100` works on a `Fraction` and gives an `int`.
+4. Sum the user's cents exactly, then round once, halves up:
+   `cents = math.floor(total + Fraction(1, 2))`.
+
+**Complexity:** O(n + u log u).
+
+**Pitfalls:**
+
+- Counting blocks on all of a user's tokens together: 50 payg tokens plus 50 overage tokens is
+  0 blocks, not 1, because each plan is costed separately.
+- `2 // 4 == 0`: build the share with `Fraction`, not integer division.
+- Rounding the fee before adding it: round the user's total only.
+- Float allowances such as `40000 / 3 = 13333.33...`: exact fractions avoid comparing floats.
+
+**Follow-ups:** OA strategy: write one `price(plan, inp, out, share)` helper so each part only
+changes it, and check every example's arithmetic in cents before submitting. Real billing:
+prorate by days rather than sessions, version the price table, and make the run idempotent
+(one invoice id per user and month).
+""",
+]
+
+# ---------------------------------------------------------------- Fraud Rings
+EDITORIALS["stripe-fraud-rings"] = [
+    """
+**What this part adds:** group customers who share a device, transitively, and list every
+group (ring), including customers who are alone.
+
+**How to spot it:** **connected components with "shares an X" links.** "Same ring if they
+share a device, and this is transitive" is union-find (or BFS over a customer-device graph).
+Later parts add a second link type and a per-ring score, not a new algorithm.
+
+**Brute force:** start with one set per customer and keep merging any two sets that share a
+device until nothing changes: O(n²) or worse, but easy to trust, so the randomized test uses
+it. Union-find does it in one pass.
+
+**Idea:** customers are nodes and each device links everyone who used it. You never need the
+edges themselves: remember the **first customer** seen with each device, and union every later
+user of that device with that customer.
+
+**Walkthrough** the statement's example:
+
+```text
+A:d1   d1 new: first_user[d1] = A   {A}
+B:d2   d2 new: first_user[d2] = B   {A} {B}
+C:d3   d3 new: first_user[d3] = C   {A} {B} {C}
+D:d2   d2 seen (B): union(D, B)     {A} {B,D} {C}
+B:d3   d3 seen (C): union(B, C)     {A} {B,C,D}
+
+sort names, then rings by (-size, first name)
+-> [["B", "C", "D"], ["A"]]
+```
+
+**Steps:**
+
+1. Write an iterative union-find over a dict: `parent`, `find` with path compression, `union`.
+2. For each entry `customer:device`: add the customer; if the device is in `first_user`, union
+   with that customer, otherwise record it.
+3. Group customers by `find(customer)` and sort each group.
+4. Sort the groups with `key=lambda ring: (-len(ring), ring[0])`.
+
+**Complexity:** O(n α(n)) for the unions plus O(n log n) for the sorting.
+
+**Pitfalls:**
+
+- Linking only consecutive transactions instead of everyone who shares the device.
+- Forgetting customers with no shared device: they're rings of one.
+- A recursive `find` or DFS: a 50,000-long chain hits Python's recursion limit.
+- Returning sets: they're unordered; return sorted lists.
+""",
+    """
+**What this part adds:** entries gain a credit card (`customer:device:card`). A shared card
+links customers exactly like a shared device, and the two kinds of link mix. Add
+`largest_ring`, the size of the biggest ring.
+
+**Idea:** a card is just another key. Use the same "first customer per key" map, with keys
+`("device", id)` and `("card", id)` so that a device and a card with the same id never link.
+`largest_ring` is the maximum ring size, `0` with no transactions.
+
+**Walkthrough** the statement's example:
+
+```text
+A:d1:123   device d1, card 123 new      {A}
+B:d2:456   device d2, card 456 new      {A} {B}
+C:d3:123   card 123 seen (A): union     {A,C} {B}
+D:d2:789   device d2 seen (B): union    {A,C} {B,D}
+E:d2:456   d2 and 456 seen (B): union   {A,C} {B,D,E}
+
+largest_ring -> 3
+```
+
+**Steps:**
+
+1. Parse up to three fields; the card is `None` when the line has only two.
+2. In the same loop, union through both keys, skipping a `None` card.
+3. Reuse the grouping from part 1 as a `group_customers` helper; `fraud_rings` sorts its result.
+4. `largest_ring`: `max((len(r) for r in groups), default=0)`.
+
+**Complexity:** unchanged.
+
+**Pitfalls:**
+
+- Grouping by device and by card separately and taking the larger answer: misses rings that
+  need both kinds of link (A-B by device, B-C by card).
+- One dict for devices and cards with raw ids: device `100` and card `100` would falsely link.
+- Breaking part 1's two-field format.
+""",
+    """
+**What this part adds:** a risk factor per entry. A ring's risk is the average risk of its
+members after removing those with risk 0; return the risks, highest first.
+
+**Idea:** group exactly as before, **then** score each ring. Removing zero-risk customers
+happens after grouping, so a removed customer can still be the link that joins a ring. Each
+customer's risk comes from their last entry; a ring with no members left is skipped.
+
+**Walkthrough** the statement's example:
+
+```text
+rings (as in part 2): {A, C} and {B, D, E}
+risk: A 90, B 50, C 0, D 100, E 30
+
+{A, C}     drop C (0) -> [90]           -> 90 / 1  = 90.0
+{B, D, E}  keep all   -> [50, 100, 30]  -> 180 / 3 = 60.0
+
+sorted, highest first -> [90.0, 60.0]
+```
+
+**Steps:**
+
+1. Build `risk[customer] = float(fields[3])` from every line, so the last entry wins.
+2. For each ring from `group_customers`: `members = [risk[c] for c in ring if risk[c] != 0]`.
+3. Skip the ring if `members` is empty; otherwise `round(sum(members) / len(members), 2)`.
+4. Return `sorted(scores, reverse=True)`.
+
+**Complexity:** O(n log n).
+
+**Pitfalls:**
+
+- Removing zero-risk customers before grouping: that can split a ring in two.
+- Dividing by the ring's original size instead of the remaining members.
+- Dividing by zero when every member has risk 0.
+- Sorting rings by size instead of by risk.
+
+**Follow-ups:** OA strategy: keep one `group_customers` helper and make each part a thin
+function on top. If an example contradicts the stated rule, code the rule, note the
+discrepancy, and check what the hidden tests reward. Production: streaming input (union-find is
+already incremental), super-shared keys such as a café's device (cap the users per key), and
+deletions (rebuild periodically, or keep a graph and BFS).
+""",
+]
+
+# ---------------------------------------------------------------- Incident Monitor
+EDITORIALS["stripe-merchant-alerts"] = [
+    """
+**What this part adds:** for each log, look at that merchant's last 30 seconds and trigger an
+alert for every error code with at least 5 failures. An active alert is never triggered again.
+
+**How to spot it:** **a sliding window per key, plus alert state.** "In the last 30 seconds"
+over a sorted stream means a deque per merchant with running totals; "don't trigger again while
+active" (and part 3's "resolve") means a set of active alerts per merchant.
+
+**Brute force:** for every log, rescan that merchant's earlier logs with timestamps in
+`[T - 29, T]` and recount: O(n²), too slow at 100,000 logs, but a perfect checker for random
+tests. The deque adds and expires each log once.
+
+**Idea:** per merchant, a deque of `(timestamp, code, count)` and a `Counter` of failures per
+error code in the window. For each log: add it, drop logs at or before `T - 30` from the front,
+then trigger every error code with `>= 5` failures that isn't already active.
+
+**Walkthrough** the statement's example (failures in each merchant's window `[T - 29, T]`):
+
+```text
+log                  m1 500s   m2 500s   event
+10,merchant1,500,2   2         -
+10,merchant2,500,1   2         1
+15,merchant1,500,2   4         1
+20,merchant1,500,1   5         1         TRIGGER m1 500
+20,merchant2,500,4   5         5         TRIGGER m2 500
+
+-> ["20,TRIGGER,merchant1,500", "20,TRIGGER,merchant2,500"]
+```
+
+**Steps:**
+
+1. Parse `timestamp, merchant, code, count`, all but the merchant as `int`.
+2. Append the log to the merchant's deque and add `count` to `failures[code]` (codes other than 200).
+3. While the oldest log has `timestamp <= T - 30`, pop it and subtract its count.
+4. For each code with `failures[code] >= 5` not in `active[merchant]`: add it and record
+   `(T, merchant, code, "TRIGGER")`.
+5. Sort the events and format them as `T,TRIGGER,merchant,code`.
+
+**Complexity:** O(n log n): each log is added and expired once, plus the final sort.
+
+**Pitfalls:**
+
+- Counting log lines instead of adding their `count` field.
+- Off by one at the window edge: `[T - 29, T]` keeps `T - 29` and drops `T - 30`.
+- Triggering again while the alert is active.
+- Adding different error codes together: alerts are per `(merchant, code)`.
+- Sorting status codes as strings.
+""",
+    """
+**What this part adds:** an alert also needs **impact**: its failures must be more than 1% of
+the merchant's successful volume (the `count` of 200 logs) in the same window.
+
+**Idea:** keep a running success total in the same window, added and expired with the same
+deque. The condition becomes `failures >= 5 and failures * 100 > successes`, compared in
+integers. With no successes, any failures are more than 1%, and the integer form handles that
+without dividing by zero.
+
+**Walkthrough** the statement's example:
+
+```text
+check: failures * 100 > successes
+10,merchant1,200,600   m1: 600 ok
+12,merchant1,500,6     m1: 6 failures vs 600 ok
+                       600 > 600? no: exactly 1%
+15,merchant2,200,599   m2: 599 ok
+16,merchant2,500,6     m2: 6 failures vs 599 ok
+                       600 > 599? yes -> 16 TRIGGER
+```
+
+**Steps:**
+
+1. In `add` and `expire`, update `successes` for code 200 and `failures[code]` otherwise.
+2. Put the whole condition in one `breached(code)` helper:
+   `failures[code] >= 5 and failures[code] * 100 > successes`.
+3. Use `breached` in the trigger loop.
+
+**Complexity:** unchanged.
+
+**Pitfalls:**
+
+- `failures / successes > 0.01`: divides by zero with no successes, and floats are fragile at
+  exactly 1%.
+- Counting successes over all time instead of the window.
+- Adding all error codes together against the 1%: each code is checked on its own.
+""",
+    """
+**What this part adds:** an active alert resolves when a log for that merchant arrives at `T`
+and the window ending at `T` no longer meets the trigger conditions. A resolved alert can
+trigger again later.
+
+**Idea:** each `(merchant, code)` is a small state machine: inactive → TRIGGER → active →
+RESOLVE → inactive. On every log for a merchant, first re-check **all** of that merchant's
+active alerts with `breached` (resolving those that fail), then check for new triggers. The
+incoming log's code doesn't matter: a 200 can resolve a 500 alert.
+
+**Walkthrough** the statement's example:
+
+```text
+10,merchant1,500,6   m1: 6 failures        TRIGGER m1 500
+16,merchant2,500,6   m2: 6 failures        TRIGGER m2 500
+45,merchant1,200,1   m1 window [16, 45]:
+                     no 500s left          RESOLVE m1 500
+45,merchant2,200,1   m2 window [16, 45]:
+                     6 failures vs 1 ok    stays active
+```
+
+**Steps:**
+
+1. `active[merchant]` is a set of codes.
+2. After updating the window, loop over `sorted(active[merchant])` (a copy, since the set
+   changes): if `not breached(code)`, discard it and record `(T, merchant, code, "RESOLVE")`.
+3. Then run the trigger loop from part 1.
+4. The final sort on `(timestamp, merchant, code, event)` puts `RESOLVE` before `TRIGGER`.
+
+**Complexity:** O(n · k) for k distinct error codes per merchant (small), plus the final sort.
+
+**Pitfalls:**
+
+- Re-checking only the incoming log's code: a 200 log can resolve a 500 alert.
+- Resolving alerts of merchants that had no log at `T`.
+- Changing a set while iterating over it: iterate over a sorted copy.
+- Forgetting that a resolved alert may trigger again.
+
+**Follow-ups:** OA strategy: put the condition in one `breached(code)` helper so part 2 is a
+one-line change and part 3 reuses it; keep codes as `int` for the sort; compare the 1% in
+integers. Production: late events (a watermark, emitting once it passes), noisy alerts (a
+minimum volume, separate trigger and resolve thresholds) and memory (evict merchants whose
+deque is empty).
+""",
+]
+
+# ---------------------------------------------------------------- Financial Account Ledger
+EDITORIALS["stripe-ledger"] = [
+    """
+**What this part adds:** accounts with a starting balance, funding requests that settle on a
+day that depends on the method (WIRE the same day, ACH a day later), and balance queries.
+
+**How to spot it:** **event simulation with a calendar.** Every `FUND` gets a settlement day;
+a `BALANCE` on day `d` adds everything that has settled by `d`. Each later part only changes
+how the settlement day is computed (weekends, cutoffs) or whether a request is accepted
+(limits).
+
+**Brute force:** on each `BALANCE`, rescan every earlier `FUND` and add the ones that have
+settled by that day: O(n²), fine for 1,000 commands, and the randomized test's checker. A heap
+keyed by settlement day makes it O(n log n).
+
+**Idea:** keep each account's settled balance and a min-heap of pending funds
+`(settle_day, seq, account, amount)`. A `BALANCE` on day `d` first pops and credits everything
+with `settle_day <= d`. Because commands are processed in order, a query never sees a `FUND`
+that comes after it.
+
+**Walkthrough** the statement's example:
+
+```text
+INIT acct_1 10000         settled 10,000
+FUND 1 acct_1 WIRE 5000   pending 5,000 (day 1)
+FUND 1 acct_1 ACH 3000    pending 3,000 (day 2)
+BALANCE 1 acct_1          day 1 settles: 15,000 -> 15000
+BALANCE 2 acct_1          day 2 settles: 18,000 -> 18000
+
+result -> "15000,18000"
+```
+
+**Steps:**
+
+1. `INIT`: `balances.setdefault(account, int(parts[-1]))`, so only the first `INIT` counts (and
+   `INIT acct USD 100` works too).
+2. `FUND`: ignore unknown accounts; settle on `day` for WIRE, `day + 1` for ACH; push onto the
+   heap with an increasing `seq` to break ties.
+3. `BALANCE`: pop and credit while the top is due by `day`; append the balance, or `FAILURE`
+   for an unknown account.
+4. Return `",".join(results)`.
+
+**Complexity:** O(n log n).
+
+**Pitfalls:**
+
+- Counting funds from commands after the query.
+- A second `INIT` overwriting the first.
+- Crediting funds to an unknown account.
+- Returning a list instead of one comma-separated string.
+""",
+    """
+**What this part adds:** weekends. Days 6 and 7 of each week are Saturday and Sunday. WIRE and
+ACH submitted on a weekend count as submitted on Monday, and ACH settles one **business** day
+later. New method STABLECOIN settles the same day, weekends included.
+
+**Idea:** two helpers carry all the calendar work: `is_weekend(d)` is `d % 7 in (6, 0)`, and
+`next_business_day(d)` is the first weekday strictly after `d`. First compute the effective
+submission day (the day itself, or the next business day for a weekend WIRE or ACH), then the
+settlement day: WIRE on the effective day, ACH on `next_business_day(effective)`.
+
+**Walkthrough** the statement's example (day 5 is Friday, 6 Saturday, 8 Monday, 9 Tuesday):
+
+```text
+INIT acct_1 0
+FUND 5 acct_1 WIRE 5000         Fri: settles 5
+BALANCE 5 acct_1                -> 5000
+FUND 6 acct_1 STABLECOIN 1000   settles 6 (no rules)
+BALANCE 6 acct_1                -> 6000
+FUND 6 acct_1 ACH 2000          Sat -> Mon 8; settles Tue 9
+BALANCE 8 acct_1                -> 6000
+BALANCE 9 acct_1                -> 8000
+```
+
+**Steps:**
+
+1. Write `is_weekend` and `next_business_day` (skip forward while `is_weekend`).
+2. `effective_day`: the day itself for STABLECOIN; `next_business_day(day)` on a weekend;
+   otherwise the day.
+3. `settlement_day`: `next_business_day(effective)` for ACH, `effective` otherwise.
+
+**Complexity:** O(1) per request (at most two weekend days to skip).
+
+**Pitfalls:**
+
+- Friday ACH settling on Saturday: it settles Monday.
+- A Saturday ACH settling Monday: it counts as submitted Monday, so it settles Tuesday.
+- `d % 7 == 6 or d % 7 == 7`: the second is never true; Sunday is `0`.
+""",
+    """
+**What this part adds:** submission hours (`day,hour`) and cutoffs: WIRE at 17, ACH at 20. A
+weekday submission at or after the cutoff counts as the next business day. Weekends still move
+to Monday at any hour; STABLECOIN still ignores both.
+
+**Idea:** only the effective submission day changes: it becomes `next_business_day(day)` when
+the day is a weekend **or** `hour >= cutoff`. Settlement then follows part 2's rules from the
+effective day. Balances still compare whole days, so funds settling on day `d` are visible to
+any later query on day `d`, whatever its hour.
+
+**Walkthrough** the statement's example:
+
+```text
+FUND 1,16 acct_1 WIRE 5000   16 < 17: day 1, settles 1
+FUND 1,17 acct_1 WIRE 3000   17 >= 17: day 2, settles 2
+BALANCE 1,18 acct_1          -> 5000
+BALANCE 2,0 acct_1           -> 8000
+```
+
+**Steps:**
+
+1. Parse timestamps with `day, _, hour = text.partition(",")`, then `int(hour or 0)`, so a
+   bare day still works.
+2. In `effective_day`, add `or hour >= CUTOFF_HOUR[method]` to the weekend test.
+3. `BALANCE` ignores the hour.
+
+**Complexity:** unchanged.
+
+**Pitfalls:**
+
+- `hour > cutoff`: at the cutoff is already late.
+- Applying the cutoff on top of the weekend move: Saturday 21:00 is Monday, not Tuesday.
+- Comparing hours for settlement visibility: settlement is by whole day.
+- Breaking the whole-day timestamps of parts 1 and 2.
+""",
+    """
+**What this part adds:** ACH limits per account: 5,000,000 per effective day and 10,000,000 per
+week. A request that would exceed either limit is rejected whole; reaching a limit exactly is
+fine, and a rejected request uses no limit.
+
+**Idea:** two counters per account, keyed by effective day and by week `(effective - 1) // 7`.
+Check both before changing either; on rejection, don't schedule the request at all. Counting on
+the effective day means part 3's cutoff and weekend moves also move the request's limit.
+
+**Walkthrough** the statement's example:
+
+```text
+(acct_1 left out of each command)
+FUND 1,10 ACH 5000000   day 1: 5.0M, week 5.0M     ok
+FUND 1,11 ACH 1000      day 1 would be 5,001,000   rejected
+FUND 1,21 ACH 4000000   21 >= 20 -> day 2
+                        day 2: 4.0M, week 9.0M     ok
+BALANCE 2,0 and 3,0     -> 5000000, 9000000
+FUND 3,10 ACH 2000000   week would be 11.0M        rejected
+BALANCE 4,0             -> 9000000
+```
+
+**Steps:**
+
+1. `ach_by_day` and `ach_by_week` are `defaultdict(int)`s keyed by `(account, day)` and
+   `(account, week)`.
+2. For ACH: if `day_total + amount > 5_000_000` or `week_total + amount > 10_000_000`, return
+   without scheduling.
+3. Otherwise add the amount to both counters and schedule as before.
+
+**Complexity:** O(1) per check.
+
+**Pitfalls:**
+
+- Counting on the calendar day instead of the effective day.
+- `>=` in the check: reaching a limit exactly is allowed.
+- Adding to one counter before the other check fails.
+- Weeks as `day // 7`: day 7 (Sunday) would land in the next week.
+
+**Follow-ups:** OA strategy: write the calendar helpers first and test them on days 5 to 9
+(Friday to Tuesday); compute the effective day once and use it for settlement and limits alike.
+Production: holidays (a business-day calendar instead of `% 7`), returning a reason for a
+rejected ACH, and ordering guarantees when requests arrive from several servers at once.
+""",
+]
+
+# ---------------------------------------------------------------- Split Tender Payments
+EDITORIALS["stripe-split-tender"] = [
+    """
+**What this part adds:** gift cards and charges. A charge takes from the customer's gift card
+first and puts the rest on the credit card. Every event returns one string.
+
+**How to spot it:** **a greedy drain in a fixed order, then money rules.** Each part adds one
+rule to the same `charge` step: several cards and their order (part 2), a surcharge on the
+credit-card part (part 3), refunds (part 4). Exact money is the hidden test throughout.
+
+**Brute force:** there's no slow version to beat: a direct simulation is the answer. The risks
+are output format and, from part 3, floats.
+
+**Idea:** a dict from customer to their card and balance. A charge uses
+`min(balance, amount)` from the card and puts the rest on the credit card.
+
+**Walkthrough** the statement's example:
+
+```text
+(expiry and ZIP fields left out)
+1 ADD_GIFTCARD cust1 gc1 5000   ""
+2 ADD_GIFTCARD cust2 gc2 2000   ""
+3 CHARGE chg1 cust2 3000        gc2 pays 2,000, card 1,000
+                                -> "1000,gc2:2000"
+4 CHARGE chg2 cust1 3000        gc1 pays 3,000, card 0
+                                -> "0,gc1:3000"
+```
+
+**Steps:**
+
+1. Split each event on `,` and dispatch on the second field.
+2. `ADD_GIFTCARD`: store the card id and balance for the customer; output `""`.
+3. `CHARGE`: `used = min(balance, amount)`; subtract it; output `f"{amount - used},{card}:{used}"`,
+   or just `str(amount)` when `used` is 0.
+
+**Complexity:** O(1) per event.
+
+**Pitfalls:**
+
+- Printing `gc1:0` for an empty card: list only cards that were actually debited.
+- Forgetting the `""` for events with no output: one string per event.
+- Using another customer's card.
+""",
+    """
+**What this part adds:** several cards per customer, each with an expiry: a card is valid at
+time `T` only while `T < valid_before`. Cards are used in order of earliest expiry (ties by
+card id), and the output lists debited cards sorted by card id.
+
+**Idea:** keep a list of cards per customer. On a charge, drop the expired ones for good, sort
+the rest by `(valid_before, card_id)` with "no expiry" as infinity, and drain them in that
+order. Then print the debits sorted by card id, not in the order they were used.
+
+**Walkthrough** the statement's example:
+
+```text
+time 3: charge 6,000
+  gc1 5,000 valid before 10; gc2 4,000 valid before 5
+  use order (earliest expiry): gc2, then gc1
+  gc2 pays 4,000; gc1 pays 2,000; the card pays 0
+  sorted by card id -> "0,gc1:2000,gc2:4000"
+time 11: charge 1,000
+  11 >= 10 and 11 >= 5: both expired, balances gone
+  -> "1000"
+```
+
+**Steps:**
+
+1. `cards[customer]` is a list of `[card_id, balance, valid_before]`; an empty `valid_before`
+   means no expiry (`float("inf")`, our convention).
+2. On a charge: `valid = [c for c in cards if now < c.valid_before]`, and store it back.
+3. Loop over `sorted(valid, key=lambda c: (c.valid_before, c.card_id))`, taking
+   `min(c.balance, remaining)` and recording `used[card_id]`.
+4. Output `[str(remaining)] + [f"{cid}:{amt}" for cid, amt in sorted(used.items())]`, joined
+   by commas.
+
+**Complexity:** O(c log c) per charge for c cards of that customer.
+
+**Pitfalls:**
+
+- `<=` instead of `<`: at exactly `valid_before` the card is expired.
+- Printing in use order instead of sorted by card id.
+- Letting an expired balance come back later.
+- Case-insensitive sorting: plain string order puts `"B"` before `"a"`.
+""",
+    """
+**What this part adds:** ZIP surcharges. Rates come as inclusive ranges `start-end:rate`; the
+charge's ZIP picks a rate (0 if it's in no range), and only the credit-card part is surcharged.
+
+**Idea:** split exactly as in part 2, then multiply what's left for the credit card by
+`1 + rate`. Keep the rate exact with `Fraction("0.05")`: as a float,
+`int(100 * (1 + 0.15))` is `114`, not `115`.
+
+**Walkthrough** the statement's example:
+
+```text
+ranges: 80000-89999 -> 2%, 90000-99999 -> 5%
+time 2: cust1 charges 15,000 at ZIP 90210
+  gift card   gc1 pays 5,000; 10,000 left
+  ZIP 90210   in 90000-99999 -> 5%
+  card        10,000 * (1 + 1/20) = 10,500
+  output      "10500,gc1:5000"
+```
+
+**Steps:**
+
+1. Parse each range into `(low, high, Fraction(rate))` and sort them.
+2. Find the range containing the ZIP: a scan, or `bisect_right(starts, zip) - 1` and check
+   `zip <= high`.
+3. `card_total = int(remaining * (1 + rate))`.
+
+**Complexity:** O(log m) per lookup with `bisect` for m ranges (a scan is fine for small m).
+
+**Pitfalls:**
+
+- Surcharging the whole amount instead of the credit-card part.
+- Float rates: `int()` of `114.99999999999999` is `114`.
+- Exclusive range ends: both ends are inclusive.
+- Mixing string and number comparisons for ZIPs: pick one (ints here) and be consistent.
+""",
+    """
+**What this part adds:** refunds. A refund goes back to the credit card first, up to what that
+charge put on it (surcharge included); the rest becomes store credit: a new gift card
+`REFUND_{charge_id}` with no expiry.
+
+**Idea:** remember each charge's customer and credit-card total when you process it. A refund
+sends `min(amount, card_total)` to the card and adds the rest as a non-expiring card, which
+later charges use like any other card: after every expiring card, because it never expires.
+
+**Walkthrough** the statement's example:
+
+```text
+chg1 (part 3): card paid 10,500, gc1 paid 5,000
+time 3: REFUND chg1 12,000
+  to the card    min(12,000, 10,500) = 10,500
+  store credit   12,000 - 10,500 = 1,500
+                 -> card REFUND_chg1, no expiry
+  output         "10500,1500"
+```
+
+**Steps:**
+
+1. In `charge`, save `charges[charge_id] = (customer, card_total)`.
+2. In `refund`: `to_card = min(amount, card_total)`, `store = amount - to_card`.
+3. If `store > 0`, add `REFUND_{charge_id}` to the customer's cards with expiry infinity.
+4. Output `f"{to_card},{store}"`.
+
+**Complexity:** O(1) per refund.
+
+**Pitfalls:**
+
+- Capping at the pre-surcharge amount: the card total includes the surcharge.
+- Giving the store credit an expiry.
+- Using the refund card before expiring cards: it never expires, so it goes last.
+- Printing in use order: `REFUND_chg_1` sorts before `gc_2`.
+
+**Follow-ups:** OA strategy: write `charge` for parts 1 and 2 with plain loops, then add the
+surcharge as a separate step on the remaining amount, so each part changes one place. Print with
+exactly the separators in the examples. Production: idempotency keys on charges and refunds,
+partial refunds that split by ratio across tenders, and an audit log of every balance change.
+""",
+]
+
+# ---------------------------------------------------------------- Request Routing System
+EDITORIALS["stripe-region-router"] = [
+    """
+**What this part adds:** a command interpreter over stdin: `REGISTER` datacenters and
+`SET_HEALTHY` them, printing `OK` or `ERROR` for each line.
+
+**How to spot it:** **a command interpreter, parse → validate → mutate.** The algorithms are
+easy; points come from exact output on every rule and every malformed line, across all parts.
+Code quality is reviewed too, so give each command its own method.
+
+**Brute force:** one long `if/elif` inside the read loop works for part 1 but gets hard to
+extend. A `Router` class with one method per command and one `try/except` dispatcher keeps each
+part a small addition.
+
+**Idea:** a `Router` owns a dict from name to a datacenter record. The dispatcher parses
+arguments inside one `try` and turns `ValueError` (bad number) or `IndexError` (missing
+argument) into `ERROR`. Every method validates everything before it changes anything.
+
+**Walkthrough** the statement's example:
+
+```text
+REGISTER us-west 38 -122 100     OK     new
+REGISTER us-east 41 -74 150      OK     new
+REGISTER us-west 50 -100 50      ERROR  name exists
+REGISTER invalid-node 91 0 100   ERROR  latitude 91 > 90
+REGISTER invalid-cap 0 0 0       ERROR  capacity 0
+SET_HEALTHY us-east false        OK     us-east unhealthy
+SET_HEALTHY fake-node true       ERROR  unknown name
+```
+
+**Steps:**
+
+1. Read all lines with `sys.stdin.read().splitlines()`; skip blank ones; `parts = line.split()`.
+2. Dispatch on `parts[0]`; parse `float(parts[2])`, `int(parts[4])` and so on inside the `try`.
+3. `register`: return `ERROR` if a coordinate is out of range, `capacity <= 0` or the name
+   exists; otherwise store a record with `healthy=True` and `load=0`.
+4. `set_healthy`: look the name up with `.get`; set the flag from `text.lower() == "true"`.
+5. Collect the outputs and print them once.
+
+**Complexity:** O(1) per command.
+
+**Pitfalls:**
+
+- Storing before validating: a failed `REGISTER` must leave no trace.
+- `bool("false")` is `True`: compare the text instead.
+- Crashing on a missing argument instead of printing `ERROR`.
+- Resetting the load when health changes.
+- `int()` for coordinates: `37.5` is valid.
+""",
+    """
+**What this part adds:** `DISTANCE lat1 lon1 lat2 lon2`: the great-circle distance in km by the
+haversine formula with `R = 6371`, rounded to the nearest integer.
+
+**Idea:** implement the formula exactly as given, in radians, and `round()` the result. Clamp
+`a` to at most 1: for two exactly opposite points rounding can push it just above 1, and
+`sqrt(1 - a)` would raise `ValueError`, which the dispatcher would turn into a wrong `ERROR`.
+
+**Walkthrough** `DISTANCE 0 0 10 10` (the statement's rounding example):
+
+```text
+φ1 = 0, φ2 = 0.174533 rad;  Δφ = Δλ = 0.174533 rad
+a = sin²(Δφ/2) + cos φ1 · cos φ2 · sin²(Δλ/2)
+  = 0.007596 + 0.984808 · 0.007596 = 0.015077
+c = 2 · atan2(√0.015077, √0.984923) = 0.246197
+d = 6371 · 0.246197 = 1568.52
+round -> 1569        (int() would print 1568)
+```
+
+**Steps:**
+
+1. Validate all four coordinates first; `ERROR` if any is out of range.
+2. `math.radians` on both latitudes and on both differences.
+3. `a = sin(dφ/2)**2 + cos(φ1) * cos(φ2) * sin(dλ/2)**2`, then `a = min(1.0, a)`.
+4. `round(6371 * 2 * atan2(sqrt(a), sqrt(1 - a)))`.
+
+**Complexity:** O(1).
+
+**Pitfalls:**
+
+- `int(d)` truncates: 1568.52 becomes 1568.
+- Degrees passed to `sin` and `cos`.
+- No clamp on `a`: exactly antipodal points crash (the statement's own reference prints
+  `ERROR` there).
+""",
+    """
+**What this part adds:** `ROUTE lat lon`: send one request to the nearest healthy datacenter
+that still has room, and print the choice, its distance and every healthy candidate.
+
+**Idea:** for each request, score every healthy datacenter, sort by `(distance, name)`, and
+walk the list to the first with `load < capacity`. The candidate list is the whole sorted list,
+full datacenters included.
+
+**Walkthrough** the statement's example:
+
+```text
+node-A (0, 0) capacity 1, node-B (0, 0) capacity 1
+node-C is unhealthy: not a candidate
+
+ROUTE 0 0   A 0 km, B 0 km; A has room (load 1/1)
+            -> node-A 0 node-A,node-B
+ROUTE 0 0   A full; B has room (load 1/1)
+            -> node-B 0 node-A,node-B
+ROUTE 0 0   both full
+            -> None node-A,node-B
+```
+
+**Steps:**
+
+1. Validate the point.
+2. `scored = sorted((haversine_km(...), dc.name) for dc in datacenters if dc.healthy)`.
+3. `candidates = ",".join(name for _, name in scored)`.
+4. The first entry with `load < capacity`: add 1 to its load and return
+   `f"{name} {dist} {candidates}"`.
+5. Otherwise return `f"None {candidates}".rstrip()` (just `None` when nobody is healthy).
+
+**Complexity:** O(N log N) per request for N healthy datacenters (the output lists all of them,
+so it's at least O(N) anyway).
+
+**Pitfalls:**
+
+- Dropping full datacenters from the candidates: only unhealthy ones are left out.
+- Printing a distance after `None`.
+- Spaces after the commas in the candidate list.
+- Forgetting to add 1 to the chosen datacenter's load.
+- A trailing space after `None` when nobody is healthy.
+
+**Follow-ups:** OA strategy: read every part before coding; paste each sample as a local test
+and diff the output; have haversine with `min(1.0, a)` ready and check it against a known pair.
+Scaling: bucket datacenters on a coarse lat/lon grid (or geohash) and search outward from the
+request's cell.
+""",
+]
+
+# ---------------------------------------------------------------- Card Range Obfuscation
+EDITORIALS["stripe-card-ranges"] = [
+    """
+**What this part adds:** read a BIN and its card-number ranges from stdin, and fill every gap
+so the ranges cover the BIN's whole range: the first extends back to offset 0, a middle gap
+goes to the range before it, the last extends to the maximum offset.
+
+**How to spot it:** **sort intervals, then fix the boundaries in one pass.** Covering the whole
+range never needs the 10¹⁰ card numbers, only the N starts and ends. The traps are formatting
+(16 digits with leading zeros) and off-by-one errors on ranges that already touch.
+
+**Brute force:** paint every card number and read off the runs: correct, but there are 10¹⁰
+numbers. On a tiny range it makes a good randomized checker.
+
+**Idea:** sort by start. Set the first start to 0; for each neighbouring pair with
+`prev.end + 1 < cur.start`, set `prev.end = cur.start - 1`; set the last end to `9999999999`.
+Then print each offset padded to 10 digits after the BIN.
+
+**Walkthrough** the part's example (BIN 123456):
+
+```text
+sorted offsets            after the pass
+1000000000-2000000000 V   0000000000-2999999999 V
+3000000000-4000000000 M   3000000000-4999999999 M
+5000000000-6000000000 A   5000000000-9999999999 A
+(V = VISA, M = MASTERCARD, A = AMEX)
+
+first start -> 0; each gap -> the range before it;
+last end -> 9999999999. Printed after the BIN:
+1234560000000000,1234562999999999,VISA
+1234563000000000,1234564999999999,MASTERCARD
+1234565000000000,1234569999999999,AMEX
+```
+
+**Steps:**
+
+1. Read the non-blank lines: the BIN as a **string**, then N, then N lines of
+   `start,end,brand`.
+2. Parse each range into `[int(start), int(end), brand]` and sort.
+3. Fix the boundaries as above.
+4. Print `f"{bin}{start:010d},{bin}{end:010d},{brand}"` for each range.
+
+**Complexity:** O(N log N) for the sort, O(N) for the pass.
+
+**Pitfalls:**
+
+- Printing offsets without zero padding: `4242420500` isn't a 16-digit card number.
+- Building the card number as an `int` from the BIN: a leading zero in the BIN is lost.
+- Extending ranges that already touch (`prev.end + 1 == cur.start`).
+- Forgetting the leading or trailing gap.
+- Reading fixed line positions when the input has blank lines.
+""",
+    """
+**What this part adds:** the BIN may have 6 **or 8** digits. Card numbers stay 16 digits, so
+the offsets have `16 - len(BIN)` digits.
+
+**Idea:** compute the offset width once and use it everywhere the 10 was hard-coded: the
+maximum offset `10**width - 1` and the zero padding.
+
+**Walkthrough** the part's example:
+
+```text
+BIN 42424242: width 16 - 8 = 8, max offset 99999999
+00000500-00000999 AMEX is the only range:
+  start -> 00000000, end -> 99999999
+printed: 4242424200000000,4242424299999999,AMEX
+```
+
+**Steps:**
+
+1. `digits = 16 - len(bin_prefix)`.
+2. Last end: `10 ** digits - 1`.
+3. Format with a variable width: `f"{x:0{digits}d}"`.
+
+**Complexity:** unchanged.
+
+**Pitfalls:**
+
+- A hard-coded `9999999999` or `:010d`: every 8-digit test fails.
+- Taking the width from the input offsets' length instead of from the BIN.
+""",
+    """
+**What this part adds:** ranges may overlap. Where they do, the range that comes **later in the
+input** wins, and an earlier range keeps only what it alone covers, which can split it in two.
+Then fill the gaps as before.
+
+**Idea:** first resolve overlaps into disjoint pieces, then run part 1's gap filling on the
+pieces. Sweep left to right over the boundaries with a max-heap of the ranges covering the
+current point, ordered by input position: the top of the heap owns the stretch until it ends or
+the next range starts.
+
+**Walkthrough** the part's example (input order: VISA 0, MASTERCARD 1):
+
+```text
+input: VISA 0-999 (#0), MASTERCARD 300-399 (#1)
+x = 0     heap VISA        piece [0, 299] VISA
+                           (MASTERCARD starts at 300)
+x = 300   heap MC, VISA    piece [300, 399] MASTERCARD
+x = 400   MC ended         piece [400, 999] VISA
+fill gaps: the last end -> 9999999999
+4242420000000000,4242420000000299,VISA
+4242420000000300,4242420000000399,MASTERCARD
+4242420000000400,4242429999999999,VISA
+```
+
+**Steps:**
+
+1. Tag each range with its input index and sort by start.
+2. At point `x`: push every range with `start <= x` as `(-index, end, brand)`; pop tops that
+   ended before `x`.
+3. Empty heap: jump `x` to the next start. Otherwise the piece runs to
+   `min(top.end, next_start - 1)`.
+4. If the previous piece came from the same range and touches, extend it instead of adding one.
+5. Set `x = piece_end + 1` and repeat; then fill the gaps as in part 1.
+
+**Complexity:** O(N log N): at most 2N pieces, each with heap operations.
+
+**Pitfalls:**
+
+- Clipping each range to start after the previous one (`start = max(start, prev_end + 1)`):
+  that makes the earlier-**starting** range win, not the later one in the input.
+- Painting ranges one at a time over a list: O(N²), too slow at 100,000.
+- Ending a piece at the next start without checking whether the new range actually wins.
+
+**Follow-ups:** OA strategy: read the BIN as a string, print with `f"{x:0{width}d}"`, and test
+the example by hand before submitting. Say out loud that the statement leaves the direction of a
+middle gap open and that you follow the example (to the range before). Lookups: keep the filled
+starts and answer "which brand is this card?" with `bisect_right(starts, offset) - 1`.
+""",
+]
+
+# ---------------------------------------------------------------- Deployment Window Scheduler
+EDITORIALS["stripe-deploy-windows"] = [
+    """
+**What this part adds:** a minute is deployable if some `allowed` interval covers it and no
+`freeze` interval does. Return the deployable stretches, merged and sorted.
+
+**How to spot it:** **interval algebra.** "In an allowed interval and in no freeze" is the union
+of allowed minus the union of freezes: merge, then subtract. Part 2's recurring week adds
+wrap-around, which you handle by copying intervals into neighbouring weeks, not by special cases.
+
+**Brute force:** test every minute of the week (10,080 of them) against every row: fine for a
+few rows, and the randomized checker here, but too slow at 100,000 rows. Only the endpoints
+matter.
+
+**Idea:** merge the allowed intervals, merge the freezes, subtract the freezes from the allowed
+intervals with two pointers, then merge the result once more so touching pieces join.
+
+**Walkthrough** the statement's example:
+
+```text
+allowed, merged     [540, 600)
+freeze, merged      [570, 585)
+before the freeze   [540, 570)
+after the freeze    [585, 600)
+-> [[540, 570], [585, 600]]
+```
+
+**Steps:**
+
+1. `merge`: sort; extend the last interval while `start <= last_end` (touching counts).
+2. `subtract`: for each allowed interval, skip freezes that end before it; for each freeze that
+   overlaps, output the part before it (if any) and set `start = max(start, freeze_end)`;
+   output whatever remains.
+3. Merge the output and return it as `[start, end]` lists.
+4. Route on `part` from the first line, so part 2 is a separate function.
+
+**Complexity:** O(n log n) for the sorts; the subtraction is linear.
+
+**Pitfalls:**
+
+- Treating `[100, 200)` and `[200, 300)` as having a gap: they touch.
+- Dropping an allowed interval after its first freeze instead of continuing past it.
+- Advancing the freeze pointer past a freeze that also covers the next allowed interval.
+- Empty pieces when a freeze starts exactly at `start`.
+""",
+    """
+**What this part adds:** local times with a time-zone offset, a recurring week, a cutoff
+(`utc_now + lead_time`), and output as the first `k` windows of exactly `min_continuous`
+minutes.
+
+**Idea:** convert to UTC with `utc = local - offset`, then **unroll** the recurring week: add
+every interval again shifted by whole weeks (`± 10080`), so an interval that wraps past Sunday
+night becomes an ordinary one. Run part 1's merge and subtract on the unrolled timeline, clip
+to `[cutoff, cutoff + 10080)`, and cut each stretch into fixed-length windows until you have `k`.
+
+**Walkthrough** the statement's example (`9000,0,60,3` and `0,180,allowed,120`):
+
+```text
+cutoff 9000 + 0 = 9000; length 60; k = 3
+search [9000, 19080)
+local [0, 180) at UTC+2   -> UTC [-120, 60)
+copies, weeks -1 .. 3     -> [-120, 60), [9960, 10140),
+                             [20040, 20220), ...
+inside the search         -> [9960, 10140)
+  (Sunday 22:00 to Monday 01:00 UTC)
+60-minute windows         -> [9960, 10020], [10020, 10080],
+                             [10080, 10140]
+```
+
+**Steps:**
+
+1. Parse the first row: `now, lead, min_len, k`.
+2. For each later row: `s, e = start - offset, end - offset`; add `(s + w * 10080, e + w * 10080)`
+   for `w` in -1..3 (enough for a cutoff up to two weeks ahead).
+3. `deployable(rows)` with part 1's helpers.
+4. For each stretch: `start = max(start, cutoff)`, `end = min(end, cutoff + 10080)`; while
+   `start + min_len <= end` and fewer than `k` windows: emit `[start, start + min_len]` and add
+   `min_len`.
+
+**Complexity:** O(n log n) on 5n unrolled rows.
+
+**Pitfalls:**
+
+- The offset sign: UTC+2 is 120 minutes **earlier** in UTC, so subtract.
+- `% 10080` on each endpoint: splits a wrapping interval and can give `start > end`.
+- Only one week of copies: not enough when the cutoff falls in next week.
+- An allowed interval in one zone and a freeze in another: convert both before subtracting.
+- `start + min_len < end`: drops a window that fits exactly.
+
+**Follow-ups:** OA strategy: route on `part` first; write `merge` and `subtract` as tested
+helpers before any time-zone code; then convert and unroll. Before coding part 2, write down
+your answers to the open conventions (coordinates past 10080, `<=` on the minimum length) on
+one line each, so you can flip one if a test fails. Production: real time zones change with
+daylight saving, so store zone names, not offsets, and convert per date.
+""",
+]
