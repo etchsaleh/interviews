@@ -205,6 +205,15 @@ def plan():
     )
 
 
+@app.get("/stripe")
+def stripe_page():
+    return render_template(
+        "stripe.html",
+        guide_md=(HERE / "STRIPE.md").read_text(encoding="utf-8"),
+        ids=[p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe"],
+    )
+
+
 @app.get("/system-design")
 def system_design():
     return render_template(

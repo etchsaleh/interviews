@@ -230,48 +230,12 @@ that chain, and their Discussion section covers the stream and memory questions.
 
 ## Optional: Stripe online assessment
 
-Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, where you write the
-whole program: read commands from **stdin**, print one line per command. The algorithms are
-easy; points come from handling every rule exactly, in every part. Practise on
-[Request Routing System](/problem/stripe-region-router),
-[Incident Monitor](/problem/stripe-merchant-alerts),
-[Fraud Rings](/problem/stripe-fraud-rings),
-[Card Range Obfuscation](/problem/stripe-card-ranges),
-[Chat Billing Calculation](/problem/stripe-chat-billing),
-[Deployment Window Scheduler](/problem/stripe-deploy-windows),
-[Split Tender Payments](/problem/stripe-split-tender) and
-[Financial Account Ledger](/problem/stripe-ledger), eight reported OA questions. Not every
-reported question reads stdin: only the Request Routing System and Card Range Obfuscation do; the
-others are plain functions.
-
-1. **Read every part's statement first** (when the platform shows them), so part 1's data model
-   already fits part 3.
-2. **Parse -> validate -> mutate.** Never change state before all checks pass. Malformed lines
-   print the error output; they must never crash the program.
-3. **One handler per command**, dispatched from a dict, so each new part is a small addition.
-4. **Read all input at once** (`sys.stdin.read().splitlines()`), collect outputs, write once.
-5. **Test with the samples before submitting**: paste them as input and compare line by line.
-6. Python traps for Java developers: `round()` rounds halves to even (use `math.floor(x + 0.5)`
-   for half up), `bool("false")` is `True`, `int("1.5")` raises `ValueError`, and numbers
-   left as strings sort as text (`"10" < "9"`).
-7. **Passing every test case beats clean code.** Scoring is the hidden tests; nobody grades
-   style. Write the straightforward version first, submit, then tidy only if time is left.
-8. **Googling is allowed, but you may not paste more than 4 lines of code at once.** So the
-   idioms must be in your fingers, not in a search tab. Drill them until each takes seconds:
-   [Stripe OA speed drills](/drills?section=Stripe%20OA%20speed) (split, `zip`, loops, sorting
-   nested JSON with a `lambda` key, `cmp_to_key`) and the *Stripe OA traps* quiz topic.
-
-```python
-key, _, value = pair.partition("=")                      # split on the first "=" only
-_, method, path, msg = line.split(" ", 3)                 # fixed fields, then free text
-[b - a for a, b in zip(ts, ts[1:])]                       # consecutive pairs
-[sum(col) for col in zip(*rows)]                          # rows -> columns
-for i, (name, cents) in enumerate(zip(names, amounts), start=1): ...
-sorted(rows, key=lambda r: (r["customer"]["country"], -r["amount"]["value"], r["id"]))
-sorted(rows, key=lambda r: (r.get("meta", {}).get("p") is None, r.get("meta", {}).get("p") or 0))
-sorted(items, key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))  # Comparator
-sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))    # count down, name up
-```
+Reported format: **HackerRank, about 60 minutes, one problem in 3–4 cumulative parts**, scored
+on hidden test cases. Everything for it is on the **[Stripe OA](/stripe)** page: the format and
+rules, the eight reported questions in a suggested order
+(starting with [Chat Billing Calculation](/problem/stripe-chat-billing)), the patterns and traps
+they share, a minute-by-minute plan, a cheat sheet of idioms you can't paste, and the
+[Stripe OA speed drills](/drills?section=Stripe%20OA%20speed).
 
 ## Optional: applied AI and forward-deployed roles
 

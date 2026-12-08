@@ -63,7 +63,7 @@ def test_except_exception_cannot_swallow_the_time_limit():
 
 
 def test_pages_render(client):
-    for path in ["/", "/reference", "/plan", "/system-design", "/fde", "/playground", "/problem/two-sum",
+    for path in ["/", "/reference", "/plan", "/stripe", "/system-design", "/fde", "/playground", "/problem/two-sum",
                  "/problem/api-retry", "/problem/ttl-cache", "/problem/ai-agent-loop"]:
         resp = client.get(path)
         assert resp.status_code == 200, path
@@ -246,7 +246,7 @@ def test_study_plan_and_fde_links_resolve(client):
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parent.parent
-    for doc in ("STUDY_PLAN.md", "FDE.md"):
+    for doc in ("STUDY_PLAN.md", "FDE.md", "STRIPE.md"):
         for pid in re.findall(r"\(/problem/([\w-]+)\)", (root / doc).read_text()):
             assert pid in BY_ID, (doc, pid)
 
