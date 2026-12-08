@@ -839,27 +839,29 @@ run  state           F moves to   R turns to
                   "lifting (jump 2^j runs) instead of storing a long history.",
     },
     "stripe-region-router": {
-        "spot": "a Stripe-style OA: **a command interpreter** over stdin. The algorithm is easy; the "
-                "score comes from exact output on every rule and malformed line, across all parts. "
-                "Structure it as parse -> validate -> mutate, one handler per command.",
-        "brute": "one long `if/elif` chain inside the read loop works for part 1 but becomes hard to "
-                 "extend by part 3. A dispatch dict of handlers keeps each part a small addition.",
+        "spot": "a Stripe-style OA: **a command interpreter** over stdin. The algorithm is easy; "
+                "the score comes from exact output on every rule and malformed line, across all "
+                "parts, and code quality is reviewed. Structure it as parse -> validate -> "
+                "mutate, one method per command.",
+        "brute": "one long `if/elif` chain inside the read loop works for part 1 but gets hard "
+                 "to extend by part 3. A `Router` class with one method per command and a "
+                 "single `try/except` dispatcher keeps each part a small addition.",
         "walk": """on the part 3 example:
 
 ```
-command                       state after                                   output
-REGISTER us-east-1 0 0 1      us-east-1 (healthy, load 0/1)                 OK
-REGISTER ap-south-1 0 0 1     + ap-south-1 (healthy, load 0/1)              OK
-ROUTE 0 0                     candidates by (dist, name): ap-south-1, us-east-1
-                              ap-south-1 has room -> load 1/1               ap-south-1 0 ap-south-1 us-east-1
-SET_HEALTHZ us-east-1 false   us-east-1 unhealthy                           OK
-ROUTE 0 0                     candidates: ap-south-1 (full) -> no room      NONE 0 ap-south-1
+command                    state after                                output
+REGISTER node-A 0 0 1      A (healthy, load 0/1)                      OK
+REGISTER node-B 0 0 1      + B (healthy, load 0/1)                    OK
+REGISTER node-C 10 10 100  + C (healthy, load 0/100)                  OK
+SET_HEALTHY node-C false   C unhealthy                                OK
+ROUTE 0 0                  healthy by (dist, name): A, B -> A 1/1     node-A 0 node-A,node-B
+ROUTE 0 0                  A full -> B 1/1                            node-B 0 node-A,node-B
+ROUTE 0 0                  both full                                  None node-A,node-B
 ```""",
-        "follow": "OA strategy: read every part's statement before coding part 1 (the data model "
-                  "should already fit part 3); paste each sample into a local test and diff the "
-                  "output; when a reported sample and a stated rule disagree, follow the rule the "
-                  "hidden tests most likely encode and leave a comment. Scaling routing: bucket "
-                  "regions by a coarse lat/lon grid or geohash and search outward.",
+        "follow": "OA strategy: read every part before coding; paste each sample as a local "
+                  "test and diff the output; pre-write haversine with `min(1.0, a)` and check "
+                  "it against SFO-JFK (about 4150 km). Scaling routing: bucket datacenters by a "
+                  "coarse lat/lon grid or geohash and search outward.",
     },
     "stripe-merchant-alerts": {
         "spot": "**per-key sliding window + alert state machine.** \"In the last 30 seconds\" with a "

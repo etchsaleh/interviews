@@ -233,13 +233,13 @@ that chain, and their Discussion section covers the stream and memory questions.
 Reported format: **HackerRank, about 60 minutes, one problem in 3–4 parts**, where you write the
 whole program: read commands from **stdin**, print one line per command. The algorithms are
 easy; points come from handling every rule exactly, in every part. Practise on
-[Datacenter Region Router](/problem/stripe-region-router),
+[Request Routing System](/problem/stripe-region-router),
 [Incident Monitor](/problem/stripe-merchant-alerts),
 [Fraud Rings](/problem/stripe-fraud-rings),
 [Card Range Obfuscation](/problem/stripe-card-ranges),
 [Chat Billing Calculation](/problem/stripe-chat-billing) and
 [Deployment Window Scheduler](/problem/stripe-deploy-windows), six reported OA questions. Not every
-reported question reads stdin: only the Region Router and Card Range Obfuscation do; the
+reported question reads stdin: only the Request Routing System and Card Range Obfuscation do; the
 others are plain functions.
 
 1. **Read every part's statement first** (when the platform shows them), so part 1's data model

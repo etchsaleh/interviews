@@ -36,95 +36,88 @@ def TR(part, code, expected, **extra):
 
 ROUTER_SOLUTION = '''import math
 import sys
-from dataclasses import dataclass
 
-EARTH_RADIUS_KM = 6371
-
-
-@dataclass
-class Region:
-    name: str
-    lat: int
-    lon: int
-    capacity: int
-    healthy: bool = True
-    load: int = 0
+R_KM = 6371
 
 
-def haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Great-circle distance in km between two points given in degrees."""
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    d_phi, d_lambda = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
-    a = math.sin(d_phi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
-    a = min(1.0, a)  # rounding can push a just above 1 for antipodal points: sqrt(1 - a) would fail
-    return 2 * EARTH_RADIUS_KM * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+class Datacenter:
+    __slots__ = ("name", "lat", "lon", "capacity", "healthy", "load")
+
+    def __init__(self, name: str, lat: float, lon: float, capacity: int):
+        self.name = name
+        self.lat = lat
+        self.lon = lon
+        self.capacity = capacity
+        self.healthy = True
+        self.load = 0
 
 
-def round_half_up(x: float) -> int:
-    return math.floor(x + 0.5)  # Python's round() rounds halves to even
+def valid_point(lat: float, lon: float) -> bool:
+    return -90 <= lat <= 90 and -180 <= lon <= 180      # False for NaN too
 
 
-def valid_point(lat: int, lon: int) -> bool:
-    return -90 <= lat <= 90 and -180 <= lon <= 180
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    a = min(1.0, a)   # antipodal points: rounding can make a = 1.0000000000000002
+    return round(R_KM * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a)))
 
 
 class Router:
     def __init__(self) -> None:
-        self.regions: dict[str, Region] = {}
+        self.datacenters: dict[str, Datacenter] = {}
 
-    def register(self, name: str, lat: str, lon: str, capacity: str) -> str:
-        lat, lon, capacity = int(lat), int(lon), int(capacity)
-        if name in self.regions or not valid_point(lat, lon) or capacity <= 0:
-            return "ERROR"
-        self.regions[name] = Region(name, lat, lon, capacity)
+    def register(self, name: str, lat: float, lon: float, capacity: int) -> str:
+        if not valid_point(lat, lon) or capacity <= 0 or name in self.datacenters:
+            return "ERROR"                                # validate everything before mutating
+        self.datacenters[name] = Datacenter(name, lat, lon, capacity)
         return "OK"
 
-    def set_healthz(self, name: str, state: str) -> str:
-        state = state.lower()
-        if name not in self.regions or state not in ("true", "false"):
+    def set_healthy(self, name: str, healthy: bool) -> str:
+        datacenter = self.datacenters.get(name)
+        if datacenter is None:
             return "ERROR"
-        self.regions[name].healthy = state == "true"
+        datacenter.healthy = healthy                      # load is kept
         return "OK"
 
-    def distance(self, lat1: str, lon1: str, lat2: str, lon2: str) -> str:
-        return str(round_half_up(haversine(int(lat1), int(lon1), int(lat2), int(lon2))))
+    def distance(self, lat1: float, lon1: float, lat2: float, lon2: float) -> str:
+        if not (valid_point(lat1, lon1) and valid_point(lat2, lon2)):
+            return "ERROR"
+        return str(haversine_km(lat1, lon1, lat2, lon2))
 
-    def route(self, lat: str, lon: str) -> str:
-        lat, lon = int(lat), int(lon)
+    def route(self, lat: float, lon: float) -> str:
         if not valid_point(lat, lon):
             return "ERROR"
-        candidates = sorted(
-            (round_half_up(haversine(lat, lon, r.lat, r.lon)), r.name)
-            for r in self.regions.values() if r.healthy
-        )
-        names = [name for _, name in candidates]
-        for dist, name in candidates:
-            region = self.regions[name]
-            if region.load < region.capacity:
-                region.load += 1
-                return " ".join([name, str(dist), *names])
-        return " ".join(["NONE", "0", *names])
+        scored = sorted((haversine_km(lat, lon, dc.lat, dc.lon), dc.name)
+                        for dc in self.datacenters.values() if dc.healthy)
+        candidates = ",".join(name for _, name in scored)
+        for dist, name in scored:
+            datacenter = self.datacenters[name]
+            if datacenter.load < datacenter.capacity:
+                datacenter.load += 1
+                return f"{name} {dist} {candidates}"
+        return f"None {candidates}".rstrip()
 
-    def execute(self, line: str) -> str:
-        command, *args = line.split()
-        handlers = {
-            "REGISTER": (self.register, 4),
-            "SET_HEALTHZ": (self.set_healthz, 2),
-            "DISTANCE": (self.distance, 4),
-            "ROUTE": (self.route, 2),
-        }
-        if command not in handlers or len(args) != handlers[command][1]:
-            return "ERROR"
-        handler, _ = handlers[command]
+    def execute(self, parts: list[str]) -> str:
+        command = parts[0]
         try:
-            return handler(*args)
-        except ValueError:  # a number that isn't an integer
+            if command == "REGISTER":
+                return self.register(parts[1], float(parts[2]), float(parts[3]), int(parts[4]))
+            if command == "SET_HEALTHY":
+                return self.set_healthy(parts[1], parts[2].lower() == "true")
+            if command == "DISTANCE":
+                return self.distance(*(float(p) for p in parts[1:5]))
+            if command == "ROUTE":
+                return self.route(float(parts[1]), float(parts[2]))
+        except (ValueError, IndexError, TypeError):       # bad number, missing argument
             return "ERROR"
+        return "ERROR"                                    # unknown command
 
 
 def main() -> None:
     router = Router()
-    out = [router.execute(line) for line in sys.stdin.read().splitlines() if line.strip()]
+    out = [router.execute(line.split()) for line in sys.stdin.read().splitlines() if line.strip()]
     if out:
         sys.stdout.write("\\n".join(out) + "\\n")
 
@@ -135,7 +128,7 @@ if __name__ == "__main__":
 
 ROUTER = {
     "id": "stripe-region-router",
-    "title": "Datacenter Region Router",
+    "title": "Request Routing System",
     "difficulty": "Medium",
     "category": "Stripe",
     "tags": ["stdin/stdout", "parsing", "validation", "haversine", "sorting", "simulation"],
@@ -144,32 +137,41 @@ ROUTER = {
     "target_minutes": 60,
     "timeout": 30,
     "description": """
-*Reported from a Stripe online assessment (HackerRank, 60 minutes, input and output written
-from scratch).*
+*A frequently reported Stripe online assessment (HackerRank, 60 minutes, input and output
+written from scratch). Code quality is reviewed too, not just the tests.*
 
-A payments platform routes each request to a nearby datacenter region. Write a program that
-reads **commands from standard input**, one per line, and prints **one line of output per
-command**.
+Build the control plane of a globally distributed request router. Read **commands from
+standard input**, one per line, and print **exactly one line per command**. On any validation
+failure print `ERROR` and leave the state unchanged.
+
+A **datacenter** has a unique `name`, `lat`, `lon`, a `capacity` (positive integer), `healthy`
+(starts true) and `load` (requests routed to it, starts 0). Latitude must be in `[-90, 90]` and
+longitude in `[-180, 180]`, inclusive; coordinates are numbers (`37.5` is fine), capacity an
+integer.
+
+| Command | Arguments | Output on success |
+|---|---|---|
+| `REGISTER` | `<name> <lat> <lon> <capacity>` | `OK` |
+| `SET_HEALTHY` | `<name> <true\\|false>` | `OK` |
+| `DISTANCE` | `<lat1> <lon1> <lat2> <lon2>` | `<integer km>` |
+| `ROUTE` | `<lat> <lon>` | `<chosen\\|None> [distance] <candidate,list>` |
+
+An unknown command, a missing argument or a value that isn't a number prints `ERROR`. Blank
+lines are skipped.
+
+**Part 1: `REGISTER` and `SET_HEALTHY`.** `REGISTER` creates a datacenter: `ERROR` if a
+coordinate is out of range, capacity `<= 0` or the name exists. `SET_HEALTHY` sets an existing
+datacenter's health (`true`, case-insensitive; anything else means false); `ERROR` for an
+unknown name. Changing health **does not** change load.
 
 ```text
-REGISTER <region> <latitude> <longitude> <capacity>
-SET_HEALTHZ <region> <true|false>
-```
-
-Print `OK` if the command succeeds, `ERROR` if it breaks a rule:
-
-- latitude in `[-90, 90]`, longitude in `[-180, 180]`, capacity `> 0` (all integers);
-- `REGISTER`: the region must **not** be registered yet; `SET_HEALTHZ`: it **must** be;
-- new regions start **healthy**;
-- a malformed line (unknown command, wrong number of arguments, a non-integer number, a health
-  state other than `true` / `false`) prints `ERROR` and changes nothing. Blank lines are skipped.
-
-```text
-stdin                               stdout
-REGISTER us-east-1 38 120 100       OK
-REGISTER us-west-2 50 112 30        OK
-SET_HEALTHZ us-west-2 false         OK
-REGISTER eu-east-1 -10 15 0         ERROR     (capacity must be > 0)
+REGISTER us-west 38 -122 100      OK
+REGISTER us-east 41 -74 150       OK
+REGISTER us-west 50 -100 50       ERROR      duplicate name
+REGISTER invalid-node 91 0 100    ERROR      latitude out of range
+REGISTER invalid-cap 0 0 0        ERROR      capacity <= 0
+SET_HEALTHY us-east false         OK
+SET_HEALTHY fake-node true        ERROR      unknown name
 ```
 
 Write `main()`, which reads all of `sys.stdin` and prints the results. Keep the
@@ -180,7 +182,7 @@ their own input.
         {
             "title": "Register and health",
             "description": """
-`REGISTER` and `SET_HEALTHZ` as above. Up to 50,000 commands.
+Up to 50,000 commands.
 """,
         },
         {
@@ -190,72 +192,71 @@ their own input.
 DISTANCE <lat1> <lon1> <lat2> <lon2>
 ```
 
-Print the great-circle distance in **kilometres**, rounded **half up** to an integer, using the
-haversine formula with Earth radius `R = 6371`:
+Print the great-circle distance in km, **rounded to the nearest integer with `round()`**, with
+Earth radius `R = 6371`. `ERROR` if a coordinate is out of range.
 
 ```text
-φ = latitude in radians, λ = longitude in radians
+φ, λ = latitude, longitude in radians
 a = sin²(Δφ / 2) + cos φ1 · cos φ2 · sin²(Δλ / 2)
-d = 2R · atan2(√a, √(1 − a))
+c = 2 · atan2(√a, √(1 − a));   d = R · c
 ```
 
 ```text
-DISTANCE 0 0 0 1        111
-DISTANCE 0 0 0 180      20015
-DISTANCE 51 0 49 2      264
+DISTANCE 38 -122 41 -74           4080       (4079.7: round, don't truncate)
+DISTANCE 0 0 0 0                  0
+DISTANCE 91 0 0 0                 ERROR
 ```
-
-`DISTANCE` doesn't validate ranges (the tests only use valid coordinates). Earlier commands
-keep working.
 """,
         },
         {
             "title": "Proximity routing",
             "description": """
 ```text
-ROUTE <latitude> <longitude>
+ROUTE <lat> <lon>
 ```
 
-Route one request:
+Route one request from `(lat, lon)` (`ERROR` if out of range):
 
-- **Candidates** are the **healthy** regions, ordered by distance from the request (the rounded
-  distance from part 2), with ties broken **alphabetically** by region name.
-- The request goes to the **first candidate whose load is below its capacity**. Its load goes up
-  by 1. Every region starts with load 0.
-- Print `<chosen region> <distance> <candidate 1> <candidate 2> ...`. If no candidate has room,
-  print `NONE 0` followed by the candidates (just `NONE 0` if there are none).
-- Coordinates out of range print `ERROR` (same rules as part 1), and nothing is routed.
+1. Keep the **healthy** datacenters; sort them by distance (the rounded km from part 2), ties
+   by **name**.
+2. Pick the **first one with `load < capacity`** and add 1 to its load.
+3. Print `<name> <distance> <candidates>`, or `None <candidates>` if every healthy datacenter
+   is full (no distance). `candidates` is the sorted healthy names joined by commas, no spaces,
+   full ones included. With no healthy datacenters at all, the line is just `None`.
 
 ```text
-stdin                               stdout
-REGISTER us-east-1 0 0 1            OK
-REGISTER ap-south-1 0 0 1           OK
-ROUTE 0 0                           ap-south-1 0 ap-south-1 us-east-1
-SET_HEALTHZ us-east-1 false         OK
-ROUTE 0 0                           NONE 0 ap-south-1
+REGISTER node-A 0 0 1          OK
+REGISTER node-B 0 0 1          OK
+REGISTER node-C 10 10 100      OK
+SET_HEALTHY node-C false       OK
+ROUTE 0 0                      node-A 0 node-A,node-B
+ROUTE 0 0                      node-B 0 node-A,node-B
+ROUTE 0 0                      None node-A,node-B
 ```
 
-The second request finds `us-east-1` unhealthy (not a candidate) and `ap-south-1` full
-(still a candidate, but it can't take the request).
+node-C is unhealthy, so it isn't a candidate. A and B tie at 0 km, so A goes first by name.
+After two requests both are full.
 """,
         },
     ],
     "discussion": [
-        "Requests finish: add `RELEASE <region>` that lowers its load. What breaks if a region is re-registered while it has load?",
-        "100,000 regions and a ROUTE per millisecond: sorting every region per request is too slow. What would you precompute (a spatial grid, geohash buckets, a k-d tree), and how does health interact with it?",
-        "Ties on the rounded distance vs the exact distance: which would you choose, and how would you confirm the spec in an OA where you can't ask?",
-        "How would you test this program before submitting, with no hidden tests visible? (Write the sample as a test, then edge cases per rule.)",
+        "Requests finish: add `RELEASE <name>` that lowers its load. What should happen to load when a datacenter is marked unhealthy, and why does this spec keep it?",
+        "100,000 datacenters and a ROUTE per millisecond: sorting every datacenter per request is too slow. What would you precompute (a spatial grid, geohash buckets, a k-d tree), and how does health interact with it?",
+        "Sorting by the rounded distance makes 1112.4 km and 1111.6 km a tie. Would you sort by the exact distance instead? How would you settle it in an OA where you can't ask?",
+        "Code quality is graded: how would you structure the program so part 3 is an addition, not a rewrite?",
     ],
     "java_tip": """
 *This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
 
-- `Scanner` / `BufferedReader` → `sys.stdin.read().splitlines()` reads everything at once (fast on HackerRank).
-- Build output in a list and `sys.stdout.write("\\n".join(out) + "\\n")` once; thousands of `print` calls are slower.
-- `line.split()` splits on any whitespace and drops empties; `command, *args = line.split()` unpacks the rest.
-- `Integer.parseInt` → `int(text)`, which raises `ValueError` on `"1.5"` or `"abc"`: catch it and print `ERROR`.
-- **`Math.round` rounds halves up; Python's `round()` rounds halves to even** (`round(2.5) == 2`). Use `math.floor(x + 0.5)` for half up.
-- `math.radians`, `math.sin`, `math.atan2` match `Math.toRadians`, `Math.sin`, `Math.atan2`.
-- Sort by several keys with a tuple: `sorted((distance, name) for ...)`.
+- `BufferedReader` → `sys.stdin.read().splitlines()`; collect outputs and write them once.
+- `Double.parseDouble` → `float(text)`; `Integer.parseInt` → `int(text)`. Both raise
+  `ValueError` on bad text (`int("5.5")` too): catch it and print `ERROR`. A missing argument
+  is an `IndexError` on `parts[i]`.
+- `round(4079.7)` is `4080`; `int(4079.7)` truncates to `4079`. (`round` sends exact halves to
+  the even neighbour: `round(2.5) == 2`.)
+- `math.sqrt` of a tiny negative number raises `ValueError`: clamp `a = min(1.0, a)`.
+- Sort by distance then name with tuples: `sorted((dist, name) for ...)`.
+- `",".join(names)` joins with commas; `HashMap` → `dict`, with `.get(name)` returning `None`.
 """,
     "starter": '''import sys
 
@@ -263,8 +264,8 @@ The second request finds `us-east-1` unhealthy (not a candidate) and `ap-south-1
 def main() -> None:
     for line in sys.stdin.read().splitlines():
         parts = line.split()
-        # REGISTER <region> <lat> <lon> <capacity>  -> OK / ERROR
-        # SET_HEALTHZ <region> <true|false>         -> OK / ERROR
+        # REGISTER <name> <lat> <lon> <capacity>  -> OK / ERROR
+        # SET_HEALTHY <name> <true|false>         -> OK / ERROR
 
 
 if __name__ == "__main__":
@@ -273,93 +274,90 @@ if __name__ == "__main__":
     "solution": ROUTER_SOLUTION,
     "editorial": [
         """
-**Idea:** a dict from region name to a small record, plus one function per command. Parse,
-validate, then mutate: never change state before every check has passed.
+**Idea:** a `Router` owning a dict from name to a `Datacenter` record, one method per command,
+and one dispatcher that parses arguments and turns `ValueError` / `IndexError` into `ERROR`.
+Every handler validates fully before it changes anything.
 
-**Steps:** read all lines; skip blanks; `command, *args = line.split()`. Dispatch through a dict
-of `command -> (handler, argument count)`; a wrong count or unknown command prints `ERROR`.
-Wrap the integer parsing in `try/except ValueError`. `REGISTER` checks the ranges, capacity and
-that the name is new, then stores a record with `healthy=True`. `SET_HEALTHZ` checks the region
-exists and the state is `true`/`false`. Collect outputs and write them once.
+**Steps:** read all lines; skip blanks; `parts = line.split()`. In the dispatcher, parse
+`float(parts[2])`, `int(parts[4])` and so on inside one `try`. `register` checks the ranges,
+capacity and that the name is new, then stores a record (`healthy=True`, `load=0`).
+`set_healthy` looks the name up with `.get` and sets the flag only.
 
 **Complexity:** O(1) per command.
 
-**Pitfalls:** registering before validating everything; `bool("false")` is `True` (compare the
-text); crashing on a malformed line instead of printing `ERROR`; forgetting that a failed
-`REGISTER` must not register anything; printing nothing for a blank line vs printing
-something (skip it).
+**Pitfalls:** storing before validating; `bool("false")` is `True` (compare the text);
+crashing on a missing argument; resetting load when health changes; `int()` for coordinates
+(`37.5` is valid).
 """,
         """
-**Idea:** implement the formula exactly as given, in radians, and round half up.
+**Idea:** implement the formula exactly as given, in radians, and `round()` the result.
 
-**Steps:** convert each angle with `math.radians`; compute `a` and `d = 2R·atan2(√a, √(1−a))`
-with `R = 6371`; print `math.floor(d + 0.5)`.
+**Steps:** `math.radians` on the latitudes and on the differences; `a = ...`;
+`round(6371 * 2 * atan2(sqrt(a), sqrt(1 - a)))`. Validate all four coordinates first.
 
 **Complexity:** O(1).
 
-**Pitfalls:** for exactly antipodal points, floating-point rounding can push `a` slightly above
-1, and `math.sqrt(1 - a)` then raises `ValueError` (clamp with `min(1.0, a)`; if your parser
-catches `ValueError`, this silently prints `ERROR`); forgetting the radians conversion; `round()` (half to even) instead of half up;
-using `Δλ` where the formula needs `Δφ`; `int(d)` (truncates).
+**Pitfalls:** `int(d)` truncates (4079.7 → 4079); degrees passed to `sin`/`cos`; for two
+exactly opposite points, rounding can make `a` slightly above 1 and `sqrt(1 - a)` raises
+`ValueError`, which the dispatcher's `except` turns into a wrong `ERROR` (the statement's own
+reference has this bug): clamp with `min(1.0, a)`.
 """,
         """
-**Idea:** for each request, compute the distance to every healthy region, sort by
-`(distance, name)`, and take the first one with spare capacity. The candidate list is the whole
-sorted list, full regions included.
+**Idea:** per request, score every healthy datacenter, sort by `(distance, name)`, and walk the
+list to the first with spare capacity. The candidate list is the whole sorted list.
 
-**Steps:** validate the coordinates; build `(round_half_up(haversine(...)), name)` for every
-healthy region; `sorted` handles both the distance order and the alphabetical tie-break. Walk
-the sorted list for the first region with `load < capacity`; increment its load and print
-`name dist candidates...`, else `NONE 0 candidates...`.
+**Steps:** validate; `scored = sorted((haversine_km(...), dc.name) for dc in ... if dc.healthy)`;
+`candidates = ",".join(...)`; first with `load < capacity`: `load += 1`, return
+`f"{name} {dist} {candidates}"`; otherwise `f"None {candidates}"`.
 
-**Complexity:** O(R log R) per request for R regions. The output itself lists every healthy
-region, so you can't do better than O(R) per request with this output format.
+**Complexity:** O(N log N) per request for N healthy datacenters (the output lists all of
+them, so it's at least O(N) anyway).
 
-**Pitfalls:** dropping full regions from the candidate list (they stay; only unhealthy ones
-go); routing to an unhealthy region; forgetting to increment the load; tie-breaking by
-registration order; printing the distance of the nearest candidate instead of the chosen one.
+**Pitfalls:** dropping full datacenters from the candidates (only unhealthy ones go); printing
+a distance with `None`; spaces after the commas; forgetting to increment the load; routing to
+an unhealthy datacenter; a trailing space after `None` when nobody is healthy (strip it).
 """,
     ],
     "tests": [
         TR(1, """
             result = _run('''
-                REGISTER us-east-1 38 120 100
-                REGISTER us-west-2 50 112 30
-                SET_HEALTHZ us-west-2 false
-                REGISTER eu-east-1 -10 15 0
+                REGISTER us-west 38 -122 100
+                REGISTER us-east 41 -74 150
+                REGISTER us-west 50 -100 50
+                REGISTER invalid-node 91 0 100
+                REGISTER invalid-cap 0 0 0
+                SET_HEALTHY us-east false
+                SET_HEALTHY fake-node true
             ''')
-        """, ["OK", "OK", "OK", "ERROR"], label="example from the statement"),
+        """, ["OK", "OK", "ERROR", "ERROR", "ERROR", "OK", "ERROR"], label="example from the statement"),
         TR(1, """
             result = _run('''
                 REGISTER a 90 180 1
                 REGISTER b -90 -180 1
-                REGISTER c 91 0 1
-                REGISTER d 0 -181 1
+                REGISTER c 90.5 0 1
+                REGISTER d 0 -180.01 1
                 REGISTER e 0 0 -5
-                REGISTER a 1 1 1
-                SET_HEALTHZ zz true
-                SET_HEALTHZ c false
-                SET_HEALTHZ a false
-                SET_HEALTHZ a true
+                REGISTER f 37.7749 -122.4194 3
+                SET_HEALTHY c false
+                SET_HEALTHY a TRUE
                 REGISTER c 0 0 1
             ''')
-        """, ["OK", "OK", "ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "OK", "OK", "OK"],
-           label="range edges, duplicates, unknown regions; a failed REGISTER registers nothing"),
+        """, ["OK", "OK", "ERROR", "ERROR", "ERROR", "OK", "ERROR", "OK", "OK"],
+           label="range edges, decimal coordinates; a failed REGISTER registers nothing"),
         TR(1, """
             result = _run('''
                 REGISTER a 1 2
                 REGISTER a x 2 3
-                REGISTER a 1.5 2 3
+                REGISTER a 1 2 3.5
                 FOO a
-                SET_HEALTHZ
 
-                REGISTER a 1 2 3 4
+                SET_HEALTHY
+                SET_HEALTHY a
                 REGISTER   a   1   2   3
-                SET_HEALTHZ a maybe
-                SET_HEALTHZ a FALSE
+                SET_HEALTHY a false
             ''')
-        """, ["ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "OK", "ERROR", "OK"],
-           label="malformed lines print ERROR and change nothing; blank lines are skipped"),
+        """, ["ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "ERROR", "OK", "OK"],
+           label="missing arguments, bad numbers, unknown commands print ERROR; blank lines skipped"),
         TR(1, """
             lines = [f"REGISTER r{i} {i % 181 - 90} {i % 361 - 180} {i % 7}" for i in range(50_000)]
             out = _run("\\n".join(lines))
@@ -367,25 +365,23 @@ registration order; printing the distance of the nearest candidate instead of th
         """, [50000, 42857, ["ERROR", "OK", "OK"]], label="50,000 registrations", time_limit_ms=4000),
         TR(2, """
             result = _run('''
+                DISTANCE 38 -122 41 -74
                 DISTANCE 0 0 0 0
-                DISTANCE 0 0 0 1
-                DISTANCE 0 0 0 180
-                DISTANCE 51 0 49 2
-                DISTANCE 90 0 -90 0
-                DISTANCE 40 -74 52 0
-                DISTANCE 12 -175 -12 5
+                DISTANCE 91 0 0 0
             ''')
-        """, ["0", "111", "20015", "264", "20015", "5612", "20015"],
-           label="known distances, rounded half up; an exactly antipodal pair"),
+        """, ["4080", "0", "ERROR"], label="examples from the statement"),
         TR(2, """
             result = _run('''
-                REGISTER a 10 10 5
-                DISTANCE 10 10 10 10
-                DISTANCE 1 2
-                DISTANCE a 1 2 3
-                REGISTER a 10 10 5
+                DISTANCE 0 0 0 1
+                DISTANCE 0 0 0 180
+                DISTANCE 90 0 -90 0
+                DISTANCE 12 -175 -12 5
+                DISTANCE 37.6213 -122.379 40.6413 -73.7781
+                DISTANCE 0 181 0 0
+                DISTANCE 0 0 0
+                DISTANCE a 0 0 0
             ''')
-        """, ["OK", "0", "ERROR", "ERROR", "ERROR"], label="mixed with part 1; malformed DISTANCE"),
+        """, ["111", "20015", "20015", "20015", "4152", "ERROR", "ERROR", "ERROR"], label="known distances; an exactly antipodal pair; invalid input"),
         TR(2, """
             import math
             import random
@@ -393,23 +389,26 @@ registration order; printing the distance of the nearest candidate instead of th
             def ref(a, b, c, d):
                 p1, p2 = math.radians(a), math.radians(c)
                 x = math.sin(math.radians(c - a) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(d - b) / 2) ** 2
-                return math.floor(2 * 6371 * math.atan2(math.sqrt(x), math.sqrt(1 - x)) + 0.5)
-            pts = [(rng.randint(-90, 90), rng.randint(-180, 180), rng.randint(-90, 90), rng.randint(-180, 180)) for _ in range(300)]
-            out = _run("\\n".join("DISTANCE %d %d %d %d" % p for p in pts))
+                return round(2 * 6371 * math.atan2(math.sqrt(min(1.0, x)), math.sqrt(1 - min(1.0, x))))
+            pts = [(round(rng.uniform(-90, 90), 3), round(rng.uniform(-180, 180), 3),
+                    round(rng.uniform(-90, 90), 3), round(rng.uniform(-180, 180), 3)) for _ in range(300)]
+            out = _run("\\n".join("DISTANCE %s %s %s %s" % p for p in pts))
             result = out == [str(ref(*p)) for p in pts]
         """, True, label="300 random pairs against the formula"),
         TR(3, """
             result = _run('''
-                REGISTER us-east-1 0 0 1
-                REGISTER ap-south-1 0 0 1
+                REGISTER node-A 0 0 1
+                REGISTER node-B 0 0 1
+                REGISTER node-C 10 10 100
+                SET_HEALTHY node-C false
                 ROUTE 0 0
-                SET_HEALTHZ us-east-1 false
+                ROUTE 0 0
                 ROUTE 0 0
             ''')
-        """, ["OK", "OK", "ap-south-1 0 ap-south-1 us-east-1", "OK", "NONE 0 ap-south-1"],
+        """, ["OK", "OK", "OK", "OK", "node-A 0 node-A,node-B", "node-B 0 node-A,node-B", "None node-A,node-B"],
            label="example from the statement"),
         TR(3, """
-            result = _run('''
+            result = [line.rstrip() for line in _run('''
                 ROUTE 0 0
                 REGISTER far 0 90 2
                 REGISTER near 0 10 1
@@ -420,29 +419,34 @@ registration order; printing the distance of the nearest candidate instead of th
                 ROUTE 0 0
                 ROUTE 0 0
                 ROUTE 91 0
-                ROUTE 0 -181
-            ''')
-        """, ["NONE 0", "OK", "OK", "OK",
-              "near 1112 near mid far", "mid 4448 near mid far", "far 10008 near mid far",
-              "far 10008 near mid far", "NONE 0 near mid far", "ERROR", "ERROR"],
-           label="nearest with room wins; full regions stay candidates; invalid points"),
+                ROUTE 0
+            ''')]
+        """, ["None", "OK", "OK", "OK", "near 1112 near,mid,far", "mid 4448 near,mid,far", "far 10008 near,mid,far", "far 10008 near,mid,far", "None near,mid,far", "ERROR", "ERROR"], label="nearest with room wins; full ones stay candidates; nobody healthy; invalid"),
         TR(3, """
             result = _run('''
                 REGISTER b 0 10 5
                 REGISTER a 0 -10 5
                 REGISTER c 10 0 5
                 ROUTE 0 0
-                SET_HEALTHZ a false
+                SET_HEALTHY a false
                 ROUTE 0 0
-                SET_HEALTHZ a true
-                SET_HEALTHZ b false
+                SET_HEALTHY a true
+                SET_HEALTHY b false
                 ROUTE 0 0
                 REGISTER bad 0 0 0
                 ROUTE 0 0
             ''')
-        """, ["OK", "OK", "OK", "a 1112 a b c", "OK", "b 1112 b c", "OK", "OK", "a 1112 a c",
-              "ERROR", "a 1112 a c"],
-           label="equal distances tie-break by name; health toggles; failed REGISTER isn't routable"),
+        """, ["OK", "OK", "OK", "a 1112 a,b,c", "OK", "b 1112 b,c", "OK", "OK", "a 1112 a,c", "ERROR", "a 1112 a,c"], label="equal distances tie by name; health toggles; failed REGISTER isn't routable"),
+        TR(3, """
+            result = _run('''
+                REGISTER x 0 1 1
+                REGISTER y 0 2 5
+                ROUTE 0 0
+                SET_HEALTHY x false
+                SET_HEALTHY x true
+                ROUTE 0 0
+            ''')
+        """, ["OK", "OK", "x 111 x,y", "OK", "OK", "y 222 x,y"], label="load survives a health change: x stays full"),
         TR(3, """
             lines = [f"REGISTER r{i:04d} {i % 181 - 90} {(i * 7) % 361 - 180} 3" for i in range(1000)]
             lines += [f"ROUTE {(i * 13) % 181 - 90} {(i * 29) % 361 - 180}" for i in range(1000)]
@@ -450,9 +454,8 @@ registration order; printing the distance of the nearest candidate instead of th
             routes = out[1000:]
             chosen = [line.split()[0] for line in routes]
             result = [len(routes), len(set(chosen)), max(chosen.count(c) for c in set(chosen)),
-                      all(len(line.split()) == 1002 for line in routes)]
-        """, [1000, 535, 3, True], label="1,000 regions, 1,000 requests (one is exactly antipodal to a region)",
-           time_limit_ms=8000),
+                      all(len(line.split()[-1].split(",")) == 1000 for line in routes)]
+        """, [1000, 535, 3, True], label="1,000 datacenters, 1,000 requests (one exactly antipodal)", time_limit_ms=8000),
     ],
 }
 
