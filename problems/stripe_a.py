@@ -1666,7 +1666,17 @@ calculate_monthly_billing(["userA,100,100,payg", "userB,20000,10000,fixed", "use
 # ["userA: $0.07", "userB: $17.30"]
 ```
 
-userB: `15.00 + (5000 * 0.03 / 100) + (2000 * 0.04 / 100)`.
+userB's two sessions are added up first: 45,000 input and 22,000 output tokens. Subtract the
+included tokens: 5,000 input and 2,000 output over.
+
+```text
+fee                                     $15.00
+input   45,000 - 40,000 = 5,000  -> 50 blocks * $0.03 = $1.50
+output  22,000 - 20,000 = 2,000  -> 20 blocks * $0.04 = $0.80
+total                                   $17.30
+```
+
+userA is pay-as-you-go as in part 1: 1 input block + 1 output block = $0.07.
 """,
         },
         {
