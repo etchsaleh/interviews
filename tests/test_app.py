@@ -324,3 +324,12 @@ def test_fast_track_page_and_ids(client):
     page = client.get("/track").get_data(as_text=True)
     assert "Fast track" in page and "track-data" in page and "?track=fast" in page
     assert 'data-loop="practical"' in page and 'data-loop="algorithm"' in page
+
+
+def test_stripe_discussion_questions_have_sample_answers(client):
+    for p in ALL_PROBLEMS:
+        if p["category"] == "Stripe":
+            assert len(p["discussion_answers"]) == len(p["discussion"]), p["id"]
+            assert all("Look up:" in a or "```" in a or len(a) > 300 for a in p["discussion_answers"]), p["id"]
+    page = client.get("/problem/stripe-ledger").get_data(as_text=True)
+    assert page.count('class="model-answer"') == 4

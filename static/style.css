@@ -913,3 +913,8 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 /* Mock timers on the System Design / Role Prep pages: the start button has a text label */
 .sd-mock .timer .sd-toggle { width: auto; padding: 0 10px; }
 .sd-source { margin: -4px 0 0; }
+
+.model-answer { margin: 6px 0 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+.model-answer > summary { cursor: pointer; padding: 6px 12px; font: 500 13px var(--sans); color: var(--text-2); }
+.model-answer[open] > summary { border-bottom: 1px solid var(--border); }
+.model-answer > :not(summary) { margin-left: 12px; margin-right: 12px; }

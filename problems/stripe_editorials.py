@@ -1093,3 +1093,566 @@ one line each, so you can flip one if a test fails. Production: real time zones 
 daylight saving, so store zone names, not offsets, and convert per date.
 """,
 ]
+
+
+# ---------------------------------------------------------------- Discussion follow-ups
+# One sample answer per discussion question, in the same order. Each ends with "Look up:"
+# pointers to stable, official references for the concepts it names.
+
+PY = "https://docs.python.org/3/library/"
+WIKI = "https://en.wikipedia.org/wiki/"
+
+DISCUSSION_ANSWERS = {}
+
+DISCUSSION_ANSWERS["stripe-region-router"] = [
+    f"""
+`RELEASE <name>`: `ERROR` for an unknown name or a load already at 0; otherwise `load -= 1` and
+`OK`.
+
+Keep the load when a datacenter turns unhealthy. The requests already routed there are still in
+flight and still occupy its capacity. Resetting load to 0 would let the datacenter accept a
+full batch of new requests the moment it recovers, on top of the old ones, and their later
+`RELEASE`s would drive the load negative. Health decides whether **new** requests go there;
+load counts what is **already** there. If unhealthy means "those requests failed", the caller
+retries them elsewhere and releases them explicitly, which keeps the bookkeeping in one place.
+
+Look up: [load balancing](https://en.wikipedia.org/wiki/Load_balancing_(computing)).
+""",
+    f"""
+Index datacenters by location so a request only looks at nearby ones:
+
+- **Grid or geohash buckets:** put each datacenter in a cell (say 1° × 1°, or a geohash
+  prefix). For a request, search its cell, then rings of neighbouring cells outward, and stop
+  once the next ring is farther than the best datacenter with room found so far.
+- **k-d tree / ball tree:** convert lat/lon to 3-D unit vectors (no wrap-around at ±180°) and
+  query nearest neighbours; straight-line distance on the sphere ranks the same as
+  great-circle distance.
+
+Health and capacity: keep only datacenters that are healthy **and** have room in the index.
+Remove one when it turns unhealthy or fills up, re-insert it when it recovers or a slot
+frees: O(log n) in a tree, O(1) in a bucket. Also say that the output's full candidate list is
+O(n) per request by itself, so at this scale that part of the format would have to go.
+
+Look up: [Geohash]({WIKI}Geohash), [k-d tree]({WIKI}K-d_tree).
+""",
+    """
+Follow the statement: it says to sort by the rounded km, and the tie then goes to the name.
+Sorting by the exact distance is arguably "more correct" (1111.6 km really is nearer), but it
+changes visible output, so it's a spec decision, not yours.
+
+In an OA, implement the literal rule, leave a one-line comment, and keep the choice in one
+place so a failing hidden test can be fixed by changing one line:
+
+```python
+# spec: rounded km, then name
+scored = sorted((round(d), n) for d, n in exact)
+# alternative: sort by (d, name), print round(d)
+```
+
+In a live interview, say both readings out loud and ask which one they want.
+""",
+    """
+Separate the layers so each part only adds code:
+
+- `Datacenter`: a small `@dataclass` (name, lat, lon, capacity, healthy, load).
+- Pure helpers: `valid_point(lat, lon)` and `haversine_km(...)`, testable alone.
+- `Router`: one method per command (`register`, `set_healthy`, `distance`, `route`), each
+  validating everything before it changes state and returning the output line.
+- A dispatcher: a dict from command name to a parser + method; parsing errors
+  (`ValueError`, `IndexError`) become `ERROR` in one `try`.
+- `main()`: read stdin once, write stdout once.
+
+Part 3 is then one new method and one new dict entry, reusing `valid_point` and
+`haversine_km`; nothing written for parts 1 and 2 changes.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-merchant-alerts"] = [
+    f"""
+Per merchant: a deque of the last 30 seconds of `(timestamp, code, count)` entries, a
+`Counter` of failures per code, the success total, and the set of active alerts. That's
+bounded by the window (at most 30 seconds × the distinct codes per second), not by the
+stream's length.
+
+Dropping quiet merchants: when a merchant's deque empties and it has no active alert, delete
+its state. Since a deque only empties when a new log arrives, also run a periodic sweep: keep a
+min-heap of `(last_seen, merchant)` (or a TTL cache) and drop merchants unseen for more than 30
+seconds with no active alerts. Memory is then proportional to the merchants active in the last
+30 seconds.
+
+Look up: [`collections.deque`]({PY}collections.html#collections.deque).
+""",
+    """
+Switch from "process each log as it arrives" to **event time with a watermark**:
+
+- Keep a watermark `W = max_timestamp_seen - 5`. Buffer incoming logs in a min-heap by
+  timestamp.
+- Only process logs with `timestamp <= W`, in timestamp order. The window `[T - 29, T]` is
+  complete once `W >= T`, so that's when it's safe to evaluate and emit for `T`.
+- Logs older than the watermark (more than 5 seconds late) are dropped or sent to a side
+  output, and counted in a metric.
+
+The cost is latency: alerts fire 5 seconds later. Stream processors such as Flink and Kafka
+Streams handle exactly this with "bounded out-of-orderness" watermarks.
+
+Look up: [Flink: timely stream processing](https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/).
+""",
+    f"""
+Combine a few standard techniques:
+
+- **Minimum volume:** only alert when the window has, say, at least 100 transactions, or
+  require more failures at low volume.
+- **Longer windows or persistence:** require the condition to hold for N consecutive checks
+  or a few minutes, not one burst.
+- **Hysteresis:** trigger above 1%, resolve only below 0.5% and after a quiet period, so an
+  alert doesn't flap on and off around the threshold.
+- **Per-merchant baselines:** compare with that merchant's normal error rate, not a global 1%.
+- **Burn-rate alerts:** page when the error budget is being spent fast over both a short and
+  a long window (the SRE approach).
+
+Look up: [Google SRE workbook: alerting on SLOs](https://sre.google/workbook/alerting-on-slos/),
+[hysteresis]({WIKI}Hysteresis).
+""",
+    f"""
+Shard by `merchant_id`: all of a merchant's state lives on one worker, so the window and
+alerts never need cross-machine coordination.
+
+- Partition the input by merchant (for example a Kafka topic keyed by `merchant_id`), which
+  keeps each merchant's logs in order within its partition.
+- Map merchants to workers with consistent hashing, so adding a worker moves only a fraction
+  of merchants.
+- Each worker emits its own alert stream; merge-sort the streams by
+  `(timestamp, merchant, code, event)` if one global order is needed.
+- A hot merchant can be split further by status code, since alerts are per
+  `(merchant, code)`; only the success total must then be shared.
+
+Look up: [consistent hashing]({WIKI}Consistent_hashing),
+[Kafka: topics and partitions](https://kafka.apache.org/documentation/#intro_concepts_and_terms).
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-fraud-rings"] = [
+    f"""
+Union-find is already incremental: each new transaction adds its customer and unions with the
+first customer seen for its device and card, in nearly O(1) amortized time.
+
+Keep per-root aggregates and merge them in `union`: ring size, the sum and count of non-zero
+risk factors (for part 3), and, if you need members, a member list per root, appending the
+smaller list to the larger (O(n log n) in total).
+
+What it can't do: **split** a ring. Union-find only merges; there's no way to undo a link (see
+the deletion question). It also can't say **why** two customers are linked (the path of shared
+keys) unless you store the edges separately.
+
+Look up: [disjoint-set data structure]({WIKI}Disjoint-set_data_structure).
+""",
+    """
+Treat very common keys as weak evidence instead of a hard link:
+
+- **Cap the degree:** ignore (or flag for review) a device or card shared by more than K
+  distinct customers, say 20. A café tablet or a family card stops merging everyone.
+- **Weight links:** a device shared within the same hour is stronger evidence than one shared
+  a year apart; require a minimum total weight, or two independent links, before merging.
+- **Time windows:** only link customers whose shared use overlaps in time.
+- **Better algorithms:** replace connected components with community detection on a weighted
+  graph, which tolerates a few spurious edges.
+
+Mention the trade-off: caps make it easier for fraudsters to hide behind a busy key, so flag
+those keys rather than silently ignoring them.
+""",
+    """
+Union-find merges sets but doesn't remember which link caused each merge, so removing a
+customer can't tell you whether the ring must split: the removed customer may have been the
+only bridge.
+
+Options, simplest first:
+
+- **Soft delete:** mark the customer closed but keep their links. This matches part 3, where
+  removed customers still connect a ring, and is often what investigators want.
+- **Rebuild:** recompute rings from the current data periodically or on demand; O(n α(n)) is
+  fast enough for many systems.
+- **Local recompute:** keep the graph's adjacency lists; on deletion, BFS from the removed
+  customer's neighbours to find the new components of that ring only.
+- **Fully dynamic connectivity:** algorithms exist (Holm, de Lichtenberg and Thorup), but
+  they're complex and rarely worth it.
+""",
+    """
+Under the stated rule, `E:d2:123` links E to B and D through device d2 **and** to A and C
+through card 123, so all five customers form one ring. No transitive rule on devices and cards
+gives `{A, C}` and `{B, D, E}` for that input; the most likely explanation is a typo (E on card
+456, which is the version this problem uses).
+
+How to raise it:
+
+- **Live interview:** "Under the rule as written, E's card 123 joins both groups, so I'd
+  expect one ring of five. Did you mean card 456, or is there a rule I'm missing?" Show the
+  trace in two lines.
+- **OA:** implement the stated rule (the hidden tests are generated from the rule, not the
+  typo), and leave a one-line comment noting the discrepancy.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-card-ranges"] = [
+    """
+The statement says to "extend neighbouring ranges" without saying which one, so use the
+example as the tie-breaker: in example 2, each gap is absorbed by the range **before** it.
+Without an example, pick one, say why, and keep it in one line:
+
+```python
+if prev[1] + 1 < cur[0]:
+    # gap goes left, as in example 2
+    prev[1] = cur[0] - 1
+    # to go right instead: cur[0] = prev[1] + 1
+```
+
+In the interview, say it out loud: "The statement doesn't say which side gets a middle gap.
+The example extends the earlier range, so I'll do that; if you meant the later one it's a
+one-line change."
+""",
+    f"""
+**Card testing** is fraudsters trying stolen or generated card numbers in bulk to find which
+work. A gap means some card numbers have no brand. If those numbers take a different path
+(an "unknown brand" error, no brand-specific checks), the response leaks information about
+which ranges exist, and unchecked paths can be abused.
+
+Extending a neighbour gives every number in the BIN a brand, so all numbers behave alike and
+the response reveals nothing.
+
+What can go wrong: a real card in the gap may get the **wrong** brand, so it's routed to the
+wrong network, quoted the wrong fees or declined. Filling also hides bad source data, so log
+every gap you fill and alert when gaps appear or grow.
+
+Look up: [OWASP: carding](https://owasp.org/www-community/attacks/Carding),
+[payment card number (BIN/IIN)]({WIKI}Payment_card_number).
+""",
+    """
+Sorting and printing stay the same; only the pass changes. Instead of stretching a
+neighbour, insert a new range for each gap:
+
+```python
+filled, nxt = [], 0
+for start, end, brand in pieces:
+    if start > nxt:        # leading or middle gap
+        filled.append([nxt, start - 1, "UNKNOWN"])
+    filled.append([start, end, brand])
+    nxt = end + 1
+if nxt <= max_offset:      # trailing gap
+    filled.append([nxt, max_offset, "UNKNOWN"])
+```
+
+Ranges that touch produce no `UNKNOWN` entry, exactly as they produced no extension before.
+""",
+    f"""
+After filling, the ranges are sorted, disjoint and contiguous, so a lookup is a binary search
+over the starts:
+
+```python
+import bisect
+starts = [s for s, _, _ in filled]
+def brand_of(offset):
+    i = bisect.bisect_right(starts, offset) - 1
+    return filled[i][2]
+```
+
+`bisect_right(starts, x) - 1` is the last range starting at or before `x`, which must contain
+it because there are no gaps. For many BINs, keep a dict from BIN to its `(starts, brands)`
+arrays, or one sorted array of full 16-digit numbers across all BINs. Build once, query in
+O(log n), and rebuild (or swap in a new copy) when the metadata changes.
+
+Look up: [`bisect`]({PY}bisect.html).
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-chat-billing"] = [
+    f"""
+Binary floats can't represent most decimal fractions exactly, so money computed with them is
+off by tiny amounts that rounding then exposes:
+
+```python
+0.1 + 0.2          # 0.30000000000000004
+round(2.675, 2)    # 2.67, not 2.68
+                   # (stored as 2.67499999...)
+f"{{0.145:.2f}}"     # '0.14': the half rounds down
+int(100 * 1.15)    # 114, not 115
+```
+
+Integer cents are exact for sums. `Fraction` is exact for proration (`1500 * Fraction(2, 7)`).
+`Decimal` is exact for decimal amounts and lets you choose the rounding:
+`Decimal("2.675").quantize(Decimal("0.01"), ROUND_HALF_UP)` is `2.68`.
+
+Look up: [floating-point arithmetic: issues and limitations](https://docs.python.org/3/tutorial/floatingpoint.html),
+[`fractions`]({PY}fractions.html), [`decimal`]({PY}decimal.html).
+""",
+    """
+Prorate by **time on each plan**, not by session count: someone on `fixed` for 10 days of a
+30-day month pays `1500 * 10/30` cents and gets a third of the allowances, however many
+sessions they opened.
+
+Data you need: a plan history per user, `(plan, start, end)` with timestamps for each switch,
+plus timestamps on usage records so tokens are assigned to the plan that was active when they
+were used. This is how subscription billing systems such as Stripe Billing prorate: by the
+fraction of the billing period on each price.
+
+Look up: [Stripe: prorations](https://docs.stripe.com/billing/subscriptions/prorations).
+""",
+    f"""
+Make prices **versioned and immutable**: never edit a price; add a new version with an
+`effective_from` timestamp.
+
+```python
+# per plan: versions sorted by effective_from
+t = session_time
+i = bisect.bisect_right(effective_from, t) - 1
+rate = versions[i]
+```
+
+Each session is billed at the version in effect when it happened. Group usage by
+`(user, plan, price_version)` and count blocks per group, just as part 3 counts them per
+plan. The invoice lists one line per version, so the customer can see the change. Stripe
+models it the same way: prices can't be edited once used, so you create a new price and
+archive the old one.
+
+Look up: [Stripe: manage prices](https://docs.stripe.com/products-prices/manage-prices),
+[`bisect`]({PY}bisect.html).
+""",
+    """
+Make every step safe to repeat:
+
+- **Deterministic key:** one invoice per `(user_id, billing_month)`, enforced by a unique
+  constraint. A re-run finds the existing invoice and skips it (or upserts the same values).
+- **Immutable input:** bill from a snapshot of the month's usage, so a re-run computes the
+  same totals.
+- **Atomic write:** write the invoice and mark the user as billed in one transaction.
+- **Idempotent charging:** send the charge with an idempotency key derived from the invoice id
+  (Stripe's `Idempotency-Key` header), so a retry after a timeout can't charge twice.
+- **Checkpoints:** process users in batches and record progress, so a crash resumes instead
+  of restarting.
+
+Look up: [Stripe API: idempotent requests](https://docs.stripe.com/api/idempotent_requests),
+[Stripe blog: idempotency](https://stripe.com/blog/idempotency).
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-deploy-windows"] = [
+    """
+Two lines in `part2`, both of which already exist as one-liners:
+
+```python
+# was cutoff + WEEK: truncate at 10080
+horizon = WEEK
+# was <=: strictly longer
+while start + min_len < end and len(windows) < k:
+```
+
+Everything else (UTC conversion, unrolling, merge and subtract) is unchanged. That's the
+reason to keep each convention on its own line: a variant becomes a two-line diff instead of a
+rewrite.
+""",
+    """
+Ask: "Should the output be UTC or local time? Minutes from which Monday? And should values
+stay in `[0, 10080)`, or can a window continue past 10080 into next week?"
+
+Converting UTC minutes from this week's Monday to wrapped coordinates:
+
+```python
+start % 10080      # [10080, 10140] -> [0, 60]
+```
+
+Decide what happens to a window that crosses the boundary, such as `[10050, 10110]`. Either
+wrap only the start and keep `end = start + min_len` (`[10050, 10110]`, end past 10080), or
+split it into `[10050, 10080]` and `[0, 30]`. Taking `% 10080` of both ends gives
+`[10050, 30]`, which has `start > end`. For local output, add the offset back:
+`local = utc + offset`.
+""",
+    """
+**Expanding** makes wrap-around disappear: once every interval also exists shifted by ±1 week,
+an interval that crosses Sunday night is just an ordinary interval on a longer line. Merge,
+subtract and window-cutting work unchanged.
+
+**Splitting at the boundary** works but adds special cases: an allowed interval becomes two
+pieces, a freeze must be split the same way, and after subtracting you have to re-join a piece
+ending at 10080 with one starting at 0. `merge` won't do that, because 0 and 10080 aren't
+adjacent numbers.
+
+**`% 10080` on each endpoint** breaks immediately: UTC `[-120, 60)` becomes `[9960, 60)`, with
+`start > end`. `merge` skips it as empty (or sorts it wrongly), so that deployable time
+silently disappears.
+""",
+    f"""
+With daylight saving, a zone's UTC offset changes during the year: New York is UTC−5 in winter
+and UTC−4 in summer. "Monday 09:00 local" lands on a different UTC minute depending on the
+date, so one fixed offset per interval is wrong for part of the year. Some local times don't
+exist (the skipped hour in spring) and some happen twice (the repeated hour in autumn).
+
+Fix: store **IANA zone names** (`America/New_York`), not offsets. For the week you're
+scheduling, turn each local interval into concrete dates and convert each with the rules for
+that date:
+
+```python
+from datetime import datetime
+from zoneinfo import ZoneInfo
+ny = ZoneInfo("America/New_York")
+local = datetime(2026, 3, 9, 9, 0, tzinfo=ny)
+# the offset is picked for that date
+utc = local.astimezone(ZoneInfo("UTC"))
+```
+
+Look up: [`zoneinfo`]({PY}zoneinfo.html), [IANA time zone database](https://www.iana.org/time-zones).
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-split-tender"] = [
+    f"""
+Python compares strings by code point, and every uppercase letter comes before every
+lowercase one (`"R"` is 82, `"g"` is 103):
+
+```python
+ids = ["gc_2", "REFUND_chg_1", "Gc_1"]
+sorted(ids)
+# ['Gc_1', 'REFUND_chg_1', 'gc_2']
+sorted(ids, key=str.lower)
+# ['Gc_1', 'gc_2', 'REFUND_chg_1']
+```
+
+In the OA, use the plain sort: the hidden tests compare exact strings, and the plain order is
+what the reference produces. In production, IDs are case-sensitive identifiers (Stripe ids
+are), so compare them exactly. For **display** to people, a case-insensitive order
+(`key=str.casefold`) reads better. Either way, the order must be deterministic.
+
+Look up: [Sorting HOW TO](https://docs.python.org/3/howto/sorting.html).
+""",
+    """
+Store credit first suits a merchant who wants to keep the money in their business (gift-card
+style returns), avoid card refund costs, or handle a closed or expired card. Card networks and
+consumer rules often require refunds to go back to the original payment method, so this is a
+policy question, not just code.
+
+Make it configurable with a strategy per merchant:
+
+```python
+class RefundPolicy(Enum):
+    CARD_FIRST = "card_first"
+    STORE_CREDIT_FIRST = "store_credit_first"
+    # split by how the charge was paid
+    PROPORTIONAL = "proportional"
+```
+
+`refund()` asks the policy for the order of destinations and walks it, capping each at what
+that tender paid. The tests then cover each policy separately.
+
+Look up: [Stripe: refunds](https://docs.stripe.com/refunds).
+""",
+    f"""
+`0.05` and `1.15` have no exact binary representation, so products land just below or above
+the true value, and `int()` truncates:
+
+```python
+1.15 * 100          # 114.99999999999999
+int(100 * 1.15)     # 114: one cent short
+10000 * 1.05        # 10500.0 here, by luck
+```
+
+Safer options:
+
+- `Fraction("0.05")`: exact rational arithmetic; `int(10000 * (1 + Fraction("0.05")))` is
+  exactly 10500.
+- `Decimal("0.05")`: exact decimal arithmetic with an explicit rounding mode.
+- **Basis points** as integers (5% = 500 bps):
+  `portion * (10_000 + bps) // 10_000` uses only integers, and you choose the rounding.
+
+Look up: [floating-point issues](https://docs.python.org/3/tutorial/floatingpoint.html),
+[`fractions`]({PY}fractions.html), [`decimal`]({PY}decimal.html).
+""",
+    f"""
+Keep each customer's cards in a **min-heap** keyed by `(valid_before, card_id)`, which is
+exactly the order they're used in:
+
+- A charge pops expired cards from the top (`now >= valid_before`) and drops them, then drains
+  from the top. A card that's only partly used stays on top for the next charge.
+- Adding a card is one `heappush`: O(log c).
+- A charge costs O(k log c) for the k cards it touches, not O(c log c) to re-sort all c.
+
+Expired cards deeper in the heap are removed lazily when they reach the top, so no full scan is
+needed. For the sorted-by-id output, sort only the k cards actually debited. At very large
+scale, shard customers across machines; a customer's cards stay together.
+
+Look up: [`heapq`]({PY}heapq.html).
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-ledger"] = [
+    f"""
+Skip holidays as well as weekends:
+
+```python
+def next_business_day(day, holidays):
+    day += 1
+    while is_weekend(day) or day in holidays:
+        day += 1
+    return day
+```
+
+The holiday list depends on the payment rail and country. US ACH and Fedwire follow the
+Federal Reserve's holiday schedule; other countries and rails have their own. Store it as data
+(a table per rail, versioned by year and loaded at start-up), not hard-coded dates. The
+`holidays` package on PyPI is useful for prototypes, but production should use the operator's
+published calendar.
+
+Look up: [`holidays` on PyPI](https://pypi.org/project/holidays/),
+[ACH in the US]({WIKI}Automated_clearing_house).
+""",
+    f"""
+With a heap, each fund is pushed once and popped once, so all `BALANCE` queries together cost
+O(n log n). A scan rechecks every earlier fund on each query: O(n) per query, O(n²) overall.
+
+The scan is fine when n is small (1,000 commands is about a million cheap checks), when queries
+are rare, or as a brute-force checker in tests, which is how this problem's randomized test
+uses it. The heap matters for long-running ledgers and streams with many queries.
+
+A production ledger would store settled and pending entries in a database, with indexes on
+`(account, settle_day)`.
+
+Look up: [`heapq`]({PY}heapq.html).
+""",
+    f"""
+Return an explicit rejection the caller can act on, not silence:
+
+```json
+{{"status": "rejected",
+  "code": "ach_daily_limit_exceeded",
+  "limit": 5000000, "remaining": 0,
+  "resets_at": "day 2"}}
+```
+
+Use a 4xx status with a machine-readable code (as Stripe's API errors do) and log it for
+support.
+
+Retrying automatically the next day is a product decision, so don't do it silently: the
+customer may no longer want the transfer, or may already have sent it another way, so a hidden
+retry risks double funding. Offer it as an explicit option (a scheduled transfer), and make
+every request carry an idempotency key so a client's own retry can't be counted twice.
+
+Look up: [Stripe API: errors](https://docs.stripe.com/api/errors),
+[Stripe API: idempotent requests](https://docs.stripe.com/api/idempotent_requests).
+""",
+    f"""
+The limit check is check-then-update: read the totals, compare, add. Two servers can both read
+4.0M, both see room for 1.0M, and both add, ending at 6.0M. You need each account's updates
+**serialized**:
+
+- **Single writer per account:** route all requests for an account to one partition or
+  worker, which processes them in order.
+- **Database locking:** `SELECT ... FOR UPDATE` on the account's limit row inside a
+  transaction.
+- **Atomic conditional update:**
+  `UPDATE limits SET used = used + :amt WHERE account = :a AND day = :d AND used + :amt <= 5000000`
+  and check the row count.
+
+For a deterministic order among same-timestamp requests, assign a sequence number at one
+place (the partition or the database) and break ties by `(timestamp, sequence)`. Without a
+central sequencer, a Lamport clock still gives a consistent total order.
+
+Look up: [PostgreSQL: explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html),
+[Lamport timestamp]({WIKI}Lamport_timestamp).
+""",
+]

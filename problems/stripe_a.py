@@ -2885,7 +2885,9 @@ PROBLEMS.append(LEDGER)
 
 
 # Editorials live in one module so every part follows the same template.
+from problems.stripe_editorials import DISCUSSION_ANSWERS as _ANSWERS  # noqa: E402
 from problems.stripe_editorials import EDITORIALS as _EDITORIALS  # noqa: E402
 
 for _problem in PROBLEMS:
     _problem["editorial"] = _EDITORIALS[_problem["id"]]
+    _problem["discussion_answers"] = _ANSWERS[_problem["id"]]

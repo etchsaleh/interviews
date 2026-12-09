@@ -40,7 +40,9 @@
       <section class="part twists" data-part="{{ problem.parts|length + 1 }}" hidden>
         <h3>Discussion follow-ups</h3>
         <p class="muted small">All parts done. Interviewers usually spend the remaining time on these, so answer them out loud.</p>
-        <ul>{% for d in problem.discussion %}<li>{{ d|md }}</li>{% endfor %}</ul>
+        <ul>{% for d in problem.discussion %}<li>{{ d|md }}
+          {% if problem.discussion_answers %}<details class="model-answer"><summary>Sample answer</summary>
+            {{ problem.discussion_answers[loop.index0]|md }}</details>{% endif %}</li>{% endfor %}</ul>
       </section>
       {% endif %}
     {% endif %}
