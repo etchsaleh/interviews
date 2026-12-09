@@ -6,6 +6,7 @@ from problems.editorials_multipart import PART_EDITORIALS as MP_EDITORIALS
 from problems.editorials_realworld import PART_EDITORIALS as RW_EDITORIALS
 from problems.editorial_extras_a import EXTRAS as EXTRAS_A
 from problems.editorial_extras_b import EXTRAS as EXTRAS_B
+from problems.discussion_answers import DISCUSSION_ANSWERS
 from problems.extra_tests import EXTRA_TESTS
 from problems.api import PROBLEMS as API_PROBLEMS
 from problems.focus import PROBLEMS as FOCUS
@@ -69,6 +70,9 @@ for problem_id, extra in {**EXTRAS_A, **EXTRAS_B}.items():
     BY_ID[problem_id]["editorial"] = _with_extras(BY_ID[problem_id]["editorial"], extra)
 for problem_id, tests in EXTRA_TESTS.items():
     BY_ID[problem_id]["tests"].extend(tests)
+for problem_id, answers in DISCUSSION_ANSWERS.items():
+    assert len(answers) == len(BY_ID[problem_id]["discussion"]), problem_id
+    BY_ID[problem_id]["discussion_answers"] = answers
 
 
 assert len(BY_ID) == len(ALL_PROBLEMS), "duplicate problem ids"
