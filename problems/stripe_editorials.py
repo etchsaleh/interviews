@@ -1111,8 +1111,9 @@ DISCUSSION_ANSWERS["stripe-region-router"] = [
 
 Keep the load when a datacenter turns unhealthy. The requests already routed there are still in
 flight and still occupy its capacity. Resetting load to 0 would let the datacenter accept a
-full batch of new requests the moment it recovers, on top of the old ones, and their later
-`RELEASE`s would drive the load negative. Health decides whether **new** requests go there;
+full batch of new requests the moment it recovers, on top of the old ones, and the old
+requests' `RELEASE`s would then free slots the new requests are using (or fail at 0), so the
+count no longer matches reality. Health decides whether **new** requests go there;
 load counts what is **already** there. If unhealthy means "those requests failed", the caller
 retries them elsewhere and releases them explicitly, which keeps the bookkeeping in one place.
 
@@ -1171,11 +1172,12 @@ DISCUSSION_ANSWERS["stripe-merchant-alerts"] = [
     f"""
 Per merchant: a deque of the last 30 seconds of `(timestamp, code, count)` entries, a
 `Counter` of failures per code, the success total, and the set of active alerts. That's
-bounded by the window (at most 30 seconds × the distinct codes per second), not by the
-stream's length.
+bounded by the window (at most one entry per second and status code over 30 seconds), not by
+the stream's length.
 
 Dropping quiet merchants: when a merchant's deque empties and it has no active alert, delete
-its state. Since a deque only empties when a new log arrives, also run a periodic sweep: keep a
+its state. A deque is only trimmed when that merchant logs again, so a merchant that goes quiet
+never empties its own; run a periodic sweep as well: keep a
 min-heap of `(last_seen, merchant)` (or a TTL cache) and drop merchants unseen for more than 30
 seconds with no active alerts. Memory is then proportional to the merchants active in the last
 30 seconds.
@@ -1278,9 +1280,10 @@ Options, simplest first:
 """,
     """
 Under the stated rule, `E:d2:123` links E to B and D through device d2 **and** to A and C
-through card 123, so all five customers form one ring. No transitive rule on devices and cards
-gives `{A, C}` and `{B, D, E}` for that input; the most likely explanation is a typo (E on card
-456, which is the version this problem uses).
+through card 123, so all five customers form one ring. Any rule that links through both devices and cards
+transitively merges them; only a non-transitive rule (say, each customer joins the ring of its
+first shared key) gives `{A, C}` and `{B, D, E}`. The most likely explanation is a typo (E on
+card 456, which is the version this problem uses).
 
 How to raise it:
 
@@ -1409,8 +1412,8 @@ rate = versions[i]
 Each session is billed at the version in effect when it happened. Group usage by
 `(user, plan, price_version)` and count blocks per group, just as part 3 counts them per
 plan. The invoice lists one line per version, so the customer can see the change. Stripe
-models it the same way: prices can't be edited once used, so you create a new price and
-archive the old one.
+models it the same way: a price's amount can't be changed after it's created, so you create a
+new price and archive the old one.
 
 Look up: [Stripe: manage prices](https://docs.stripe.com/products-prices/manage-prices),
 [`bisect`]({PY}bisect.html).
@@ -1435,16 +1438,18 @@ Look up: [Stripe API: idempotent requests](https://docs.stripe.com/api/idempoten
 
 DISCUSSION_ANSWERS["stripe-deploy-windows"] = [
     """
-Two lines in `part2`, both of which already exist as one-liners:
+Only the clipping step in `part2` changes:
 
 ```python
-# was cutoff + WEEK: truncate at 10080
-horizon = WEEK
-# was <=: strictly longer
-while start + min_len < end and len(windows) < k:
+start = max(start, cutoff)
+end = min(end, WEEK)       # was cutoff + WEEK
+if end - start <= min_len:
+    continue               # must be strictly longer
 ```
 
-Everything else (UTC conversion, unrolling, merge and subtract) is unchanged. That's the
+Don't change `<=` to `<` in the cutting loop instead: that would also drop the last window of
+every stretch whose length divides evenly, not just stretches that are too short. Everything
+else (UTC conversion, unrolling, merge and subtract) is unchanged. That's the
 reason to keep each convention on its own line: a variant becomes a two-line diff instead of a
 rewrite.
 """,
@@ -1568,7 +1573,8 @@ Keep each customer's cards in a **min-heap** keyed by `(valid_before, card_id)`,
 exactly the order they're used in:
 
 - A charge pops expired cards from the top (`now >= valid_before`) and drops them, then drains
-  from the top. A card that's only partly used stays on top for the next charge.
+  from the top, popping each card whose balance reaches 0. A card that's only partly used
+  stays on top for the next charge.
 - Adding a card is one `heappush`: O(log c).
 - A charge costs O(k log c) for the k cards it touches, not O(c log c) to re-sort all c.
 
@@ -1650,7 +1656,8 @@ The limit check is check-then-update: read the totals, compare, add. Two servers
 
 For a deterministic order among same-timestamp requests, assign a sequence number at one
 place (the partition or the database) and break ties by `(timestamp, sequence)`. Without a
-central sequencer, a Lamport clock still gives a consistent total order.
+central sequencer, Lamport timestamps with the server id as a tie-break still give every
+server the same total order.
 
 Look up: [PostgreSQL: explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html),
 [Lamport timestamp]({WIKI}Lamport_timestamp).
