@@ -1663,3 +1663,284 @@ Look up: [PostgreSQL: explicit locking](https://www.postgresql.org/docs/current/
 [Lamport timestamp]({WIKI}Lamport_timestamp).
 """,
 ]
+
+# ---------------------------------------------------------------- Asynchronous Event Processing
+EDITORIALS["stripe-async-events"] = [
+    """
+**What this part adds:** payments that are created, authorized and captured. Amounts add up
+over several events, a repeated `event_id` is skipped, and the output is one row per payment
+in the order the payments were created.
+
+**How to spot it:** **a state machine per payment, plus deduplication by id.** Every later
+part adds one rule to the same "process one event" step: ignore changes the current state
+doesn't allow (part 2), a `refunded` state (part 3), blocked merchants (part 4). Write the
+allowed changes as a table now, and parts 2 and 3 become one-line changes.
+
+**Brute force:** there's no slow version to beat: a direct simulation is the answer. The
+points are in the details: which rows count as repeats, and the exact output row.
+
+**Idea:** a set of seen `event_id`s, and a dict from `payment_id` to a small record (merchant,
+state, two amounts, last event time). A plain dict keeps insertion order, so listing its
+values gives the payments in creation order.
+
+**Walkthrough** the second example:
+
+```text
+evt_1 create p1 (m1)    p1 created
+evt_2 create p2 (m2)    p2 created
+evt_3 authorize p1 10   p1 authorized, 10
+evt_4 authorize p1 10   p1 authorized, 20
+evt_5 authorize p2 15   p2 authorized, 15
+evt_6 capture p1 10     p1 partially_captured
+                        20 / 10, at time 5
+evt_6 (again)           already seen: skipped
+evt_7 capture p2 15     p2 successful
+                        15 / 15, at time 6
+-> payment_1,merchant_1,partially_captured,20,10,5
+   payment_2,merchant_2,successful,15,15,6
+```
+
+**Steps:**
+
+1. Unpack each row into its seven fields.
+2. If `event_id` is in `seen`, skip the row; otherwise add it.
+3. `create`: store a new record with state `created`, both amounts 0 and
+   `last_event_at = event_time`.
+4. `authorize`: add the amount to `authorized`; state `authorized`.
+5. `capture`: add the amount to `captured`; state `successful` if
+   `captured == authorized`, else `partially_captured`.
+6. Set `last_event_at` to this event's time, then output one row per record, in dict order.
+
+**Complexity:** O(1) per event, O(n) in total; the `seen` set holds up to n ids.
+
+**Pitfalls:**
+
+- Sorting the output by `payment_id`: the order is creation order.
+- Printing `-` for a missing value; the output never contains one.
+- `int("-")` on a `create` row: convert `amount` only for `authorize` and `capture`.
+- Deduplicating on the whole row instead of the `event_id`: a repeat can differ in its other
+  fields.
+""",
+    """
+**What this part adds:** events in any order. An event the current state doesn't allow is
+ignored completely; its `event_id` still counts as used.
+
+**Idea:** turn the table into data: `VALID[state]` is the set of events that state accepts,
+with `None` for "the payment doesn't exist yet". Look up the state, check the table, and only
+then change anything. An ignored event touches nothing, so `last_event_at` stays as it was.
+
+**Walkthrough** the statement's example:
+
+```text
+evt_1 create p1          p1 created
+evt_2 capture p2 20      p2 doesn't exist: ignored
+evt_3 capture p1 10      created: ignored
+evt_4 create p2          p2 created
+evt_5 authorize p1 10    p1 authorized 10
+evt_6 authorize p2 20    p2 authorized 20
+evt_7 capture p1 10      p1 successful, time 6
+evt_8 authorize p1 5     successful: ignored
+evt_9 capture p2 10      p2 partially_captured
+evt_10 capture p2 10     p2 successful, time 9
+-> payment_1,...,successful,10,10,6
+   payment_2,...,successful,20,20,9
+```
+
+The statement's own note names `evt_5` and `evt_6`, but by its table and its output the
+ignored rows are `evt_2`, `evt_3` and `evt_8`: trust the table and the expected output.
+
+**Steps:**
+
+1. Mark the `event_id` as seen **before** checking validity (an invalid row still uses its
+   id).
+2. `payment = payments.get(payment_id)`; `state = payment.state if payment else None`.
+3. If the event isn't in `VALID[state]`, return.
+4. Otherwise apply it exactly as in part 1.
+
+**Complexity:** O(1) per event.
+
+**Pitfalls:**
+
+- A second `create` for an existing payment overwriting it (and resetting its amounts): the
+  table only allows `create` when the payment doesn't exist.
+- `payments[payment_id]` on a payment that doesn't exist: a `KeyError` instead of an ignored
+  row.
+- Updating `last_event_at` before the validity check.
+- Adding the id to `seen` only for valid events: a later row with the same id would then be
+  processed.
+""",
+    """
+**What this part adds:** refunds. A refund is valid only for a `successful` payment, which
+becomes `refunded`; a `refunded` payment accepts nothing. Only the state and
+`last_event_at` change.
+
+**Idea:** two new rows in the table: `successful` accepts `refund`, and `refunded` accepts
+nothing. A refund row has `-` in its `payment_event_type` field, so name its action from the
+`event_type` instead, then reuse the same check.
+
+**Walkthrough** the statement's example:
+
+```text
+after evt_1..evt_6:
+  p1 successful 10/10, p2 successful 20/20
+evt_7 refund p1          p1 refunded, time 6
+evt_8 refund p2          p2 refunded, time 7
+evt_9 refund p1          refunded: ignored
+-> payment_1,merchant_1,refunded,10,10,6
+   payment_2,merchant_2,refunded,20,20,7
+```
+
+**Steps:**
+
+1. If `event_type == "refund"`, treat the action as `"refund"`.
+2. Add `"successful": {"refund"}` and `"refunded": set()` to the table.
+3. Applying a refund sets the state to `refunded` and `last_event_at` to the event's time.
+
+**Complexity:** O(1) per event.
+
+**Pitfalls:**
+
+- Accepting a refund on a `partially_captured` payment.
+- Zeroing the amounts on refund: they stay as they were.
+- Dispatching on `payment_event_type` and getting `-` for refunds.
+- Refunding twice: the second refund finds `refunded` and is ignored.
+""",
+    """
+**What this part adds:** merchant risk updates. A score of 80 or more blocks the merchant for
+the rest of the input; a blocked merchant's `authorize` events are ignored, while `create`,
+`capture` and `refund` carry on.
+
+**Idea:** a set of blocked merchants. A merchant update with a score `>= 80` adds to it and
+nothing ever removes from it. One extra check sits after the table check: an `authorize`
+for a payment whose merchant is blocked is ignored. Updates never touch any payment.
+
+**Walkthrough** the statement's example:
+
+```text
+evt_1 create p1 (m1)        p1 created
+evt_2 authorize p1 10       p1 authorized 10
+evt_3 update m1, score 85   85 >= 80: m1 blocked
+evt_4 create p2 (m1)        p2 created, time 3
+evt_5 authorize p2 20       m1 blocked: ignored
+evt_6 capture p1 10         p1 successful, time 5
+evt_7 update m1, score 10   still blocked
+-> payment_1,merchant_1,successful,10,10,5
+   payment_2,merchant_1,created,0,0,3
+```
+
+**Steps:**
+
+1. Seen-id check first, as for every event.
+2. `merchant_update`: if `int(amount) >= 80`, add `merchant_id` to `blocked`; return.
+3. After the table check, if the action is `authorize` and the payment's merchant (from its
+   `create`) is in `blocked`, return.
+
+**Complexity:** O(1) per event.
+
+**Pitfalls:**
+
+- `> 80` instead of `>= 80`: exactly 80 blocks.
+- Unblocking on a later low score.
+- Blocking `create`, `capture` or `refund`: only `authorize` is stopped.
+- Updating payments' `last_event_at` (or state) when a merchant is blocked.
+- Reading the merchant from the `authorize` row: it's `-` there; use the one stored at
+  `create`.
+
+**Follow-ups:** OA strategy: write the transition table and a single `process(line)` with
+early returns in part 1; each later part is then a row in the table or one more early return,
+and earlier tests keep passing. Production: deduplicate with a store that expires old ids,
+park early events instead of dropping them, keep an audit log of every change, and partition
+by payment id so each payment's events are handled in order.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-async-events"] = [
+    """
+Keep ids only as long as a duplicate can realistically arrive, and make the check atomic:
+
+- **A retention window.** Senders retry for a bounded time, so remember each id for longer
+  than that (say a few days) and expire it afterwards: a TTL in Redis, or a database table
+  of processed ids with a periodic cleanup. Stripe does the same with idempotency keys,
+  which can be removed once they're at least 24 hours old.
+- **Store the id with the change it caused**, in one transaction: a unique constraint on
+  `event_id` makes the second insert fail, so a crash between "apply" and "mark as seen"
+  can't apply an event twice.
+
+```sql
+INSERT INTO processed_events (event_id)
+VALUES ('evt_6')
+ON CONFLICT (event_id) DO NOTHING;
+-- 0 rows inserted: a duplicate, skip it
+```
+
+Avoid a Bloom filter as the only check: a false positive would silently drop a real
+payment event.
+
+Look up: [Stripe: idempotent requests](https://docs.stripe.com/api/idempotent_requests),
+[PostgreSQL INSERT … ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html).
+""",
+    """
+Dropping is wrong when the event is **early, not invalid**: a `capture` delivered before its
+`authorize` because of retries or parallel delivery. Ignoring it loses real money movement,
+and the payment ends up stuck as `authorized`. Stripe's own webhook docs say events aren't
+guaranteed to arrive in the order they were generated.
+
+Better options:
+
+- **Park and replay:** keep events the state can't accept yet in a per-payment buffer, and
+  retry them after each change to that payment. Give up (and alert) after a timeout.
+- **Order by a sequence number** set by the producer, per payment, and process in that order.
+- **Treat the event as a signal:** on any event, fetch the payment's current state from the
+  source of truth instead of applying the event's delta.
+- Still reject what is truly impossible (a refund of a payment that was never captured), and
+  log it for investigation rather than dropping it silently.
+
+Look up: [Stripe: webhooks](https://docs.stripe.com/webhooks).
+""",
+    """
+Keep the rules as **data**, in one place, and the effects as small functions:
+
+```python
+TRANSITIONS = {
+    ("created", "authorize"): authorize,
+    ("authorized", "authorize"): authorize,
+    ("authorized", "capture"): capture,
+    ("partially_captured", "capture"): capture,
+    ("successful", "refund"): refund,
+    ("authorized", "cancel"): cancel,
+}
+
+handler = TRANSITIONS.get((state, action))
+if handler is None:
+    return  # not allowed: ignore it
+handler(payment, event)
+```
+
+A new state is then a few new keys and one handler. Use an `Enum` for states so a typo fails
+loudly, and generate tests from the table: every (state, event) pair not in it must be
+ignored. Write a sequence of real events as a test for each path through the lifecycle.
+
+Look up: [finite-state machine](https://en.wikipedia.org/wiki/Finite-state_machine),
+[`enum`](https://docs.python.org/3/library/enum.html).
+""",
+    """
+**Partition by `payment_id`:** use it as the message key (for example in Kafka), so all of a
+payment's events go to one partition, in order, and one worker owns each payment. Workers
+need no locks, and deduplication can live per partition.
+
+`merchant_update` crosses partitions: it must reach every worker that handles that merchant's
+payments.
+
+- **Broadcast it:** a separate, compacted topic of merchant risk that every worker reads into
+  a local table of blocked merchants.
+- **Or check a shared store** (a database or cache of blocked merchants) at authorize time.
+
+Either way, an `authorize` can race a block that is in flight. Decide the rule explicitly:
+by event time (compare against the block's timestamp) or by processing time ("blocked once
+this worker has seen it"). For risk, err on the side of blocking, and accept that a few
+authorizations near the cutoff may need review.
+
+Look up: [Apache Kafka documentation](https://kafka.apache.org/documentation/),
+[log compaction](https://kafka.apache.org/documentation/#compaction).
+""",
+]

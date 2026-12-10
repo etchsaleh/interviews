@@ -2884,6 +2884,538 @@ limit exactly is allowed); incrementing one counter before the other check fails
 PROBLEMS.append(LEDGER)
 
 
+# ============================================================ asynchronous event processing
+EVENTS_SOLUTION = '''from dataclasses import dataclass
+
+BLOCK_AT = 80   # a risk score at or above this blocks the merchant
+
+# Which events each state accepts (None: the payment doesn't exist yet).
+VALID = {
+    None: {"create"},
+    "created": {"authorize"},
+    "authorized": {"authorize", "capture"},
+    "partially_captured": {"capture"},
+    "successful": {"refund"},
+    "refunded": set(),
+}
+
+
+@dataclass
+class Payment:
+    payment_id: str
+    merchant_id: str
+    last_event_at: int
+    state: str = "created"
+    authorized: int = 0
+    captured: int = 0
+
+    def row(self) -> str:
+        return (f"{self.payment_id},{self.merchant_id},{self.state},"
+                f"{self.authorized},{self.captured},{self.last_event_at}")
+
+
+class EventProcessor:
+    def __init__(self) -> None:
+        self.seen: set[str] = set()                 # every event_id received so far
+        self.payments: dict[str, Payment] = {}      # insertion order = creation order
+        self.blocked: set[str] = set()              # merchants blocked for good
+
+    def process(self, line: str) -> None:
+        event_id, time, event_type, payment_id, action, merchant_id, amount = line.split(",")
+        if event_id in self.seen:                   # the first row with this id used it up
+            return
+        self.seen.add(event_id)
+
+        if event_type == "merchant_update":
+            if int(amount) >= BLOCK_AT:
+                self.blocked.add(merchant_id)
+            return
+        if event_type == "refund":
+            action = "refund"
+        elif event_type != "payment":
+            return
+
+        payment = self.payments.get(payment_id)
+        if action not in VALID[payment.state if payment else None]:
+            return                                  # out of order: ignore it entirely
+        if action == "authorize" and payment.merchant_id in self.blocked:
+            return
+
+        if action == "create":
+            self.payments[payment_id] = Payment(payment_id, merchant_id, int(time))
+            return
+        if action == "authorize":
+            payment.authorized += int(amount)
+            payment.state = "authorized"
+        elif action == "capture":
+            payment.captured += int(amount)
+            done = payment.captured == payment.authorized
+            payment.state = "successful" if done else "partially_captured"
+        else:
+            payment.state = "refunded"
+        payment.last_event_at = int(time)
+
+
+def process_events(events: list[str]) -> list[str]:
+    processor = EventProcessor()
+    for line in events:
+        processor.process(line)
+    return [payment.row() for payment in processor.payments.values()]
+'''
+
+EVENTS_BRUTE = '''
+def _brute(events):
+    """Replay every payment on its own from the first row of each event_id."""
+    first, seen = [], set()
+    for line in events:
+        row = line.split(",")
+        if row[0] not in seen:
+            seen.add(row[0])
+            first.append(row)
+    blocked_from = {}                      # merchant -> index of the first blocking update
+    for i, row in enumerate(first):
+        if row[2] == "merchant_update" and int(row[6]) >= 80:
+            blocked_from.setdefault(row[5], i)
+    results = []
+    for pid in dict.fromkeys(row[3] for row in first if row[2] in ("payment", "refund")):
+        state = merchant = created_at = None
+        auth = cap = last = 0
+        for i, (eid, t, etype, p, action, m, amount) in enumerate(first):
+            if p != pid or etype not in ("payment", "refund"):
+                continue
+            if etype == "refund":
+                action = "refund"
+            if action == "create" and state is None:
+                state, merchant, last, created_at = "created", m, int(t), i
+            elif action == "authorize" and state in ("created", "authorized"):
+                if blocked_from.get(merchant, len(first)) < i:
+                    continue
+                state, auth, last = "authorized", auth + int(amount), int(t)
+            elif action == "capture" and state in ("authorized", "partially_captured"):
+                cap, last = cap + int(amount), int(t)
+                state = "successful" if cap == auth else "partially_captured"
+            elif action == "refund" and state == "successful":
+                state, last = "refunded", int(t)
+        if state is not None:
+            results.append((created_at, f"{pid},{merchant},{state},{auth},{cap},{last}"))
+    return [row for _, row in sorted(results)]
+'''
+
+EVENTS = {
+    "id": "stripe-async-events",
+    "title": "Asynchronous Event Processing",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["state machine", "hash map", "idempotency", "simulation", "parsing"],
+    "entry": "process_events",
+    "mode": "script",
+    "target_minutes": 60,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment (four cumulative parts). This version is about 99% the
+same as the reported question; the part 2 note is kept word for word. The tests follow the
+statement's table of state changes and the outputs it shows.*
+
+Stripe handles a lot of work as **asynchronous events** (think API calls), which spreads load
+over time and keeps the system reliable during traffic spikes. Build a small system that
+receives these events and aggregates them into the current state of each payment.
+**Events with the same `event_id` must not be processed again.**
+
+```python
+def process_events(events: list[str]) -> list[str]: ...
+```
+
+The events are in the order they were **received**. Each one is a CSV row of seven fields:
+
+```text
+event_id,event_time,event_type,payment_id,payment_event_type,merchant_id,amount
+```
+
+- `event_id`: unique id of the event; `event_time`: an integer.
+- `event_type`: `payment`, `refund` or `merchant_update`.
+- `payment_event_type`: `create`, `authorize` or `capture` (payment events only).
+- `merchant_id` is only present on `create` events; `amount` only on `authorize` and
+  `capture`. A missing value is written `-`.
+
+**Output:** one row per payment, comma-separated, no header, in the order the payments were
+**created** (the order their `create` event was first processed):
+
+```text
+payment_id,merchant_id,state,amount_authorized,amount_captured,last_event_at
+```
+
+Numeric columns are `0` until something accumulates (e.g. `payment_1,merchant_1,created,0,0,0`).
+`last_event_at` is the `event_time` of the last event that changed the payment. The output
+never contains `-`. (In every reported example, times increase in the order events are
+received, so "latest received" and "largest time" agree; the tests keep to that.)
+
+*In the OA the input came on stdin for custom testing (a line with `n`, then `n` event rows),
+and you completed the function. Here the tests call `process_events` directly.*
+
+Guarantees: rows are well-formed; amounts are positive integers; a payment only ever belongs
+to one merchant; the amount captured never exceeds the amount authorized.
+
+**Part 1: aggregating payment states.** Only `payment` events. A basic payment has two stages:
+**authorization** (the buyer approves the amount; no money moves) and **capture** (the
+merchant takes the money, possibly in several captures). There can be several `authorize`
+and several `capture` events for one payment; amounts add up.
+
+- `create` makes the payment, in state `created`.
+- `authorize` adds to `amount_authorized`; the state becomes `authorized`.
+- `capture` adds to `amount_captured`. The state becomes `successful` once
+  `amount_captured == amount_authorized`, otherwise `partially_captured`.
+
+The valid changes:
+
+| Current state | Valid events |
+|---|---|
+| payment doesn't exist | `create` |
+| `created` | `authorize` |
+| `authorized` | `authorize`, `capture` |
+| `partially_captured` | `capture` |
+| `successful` | (none) |
+
+In this part, events always arrive in a valid order.
+
+```python
+process_events([
+    "evt_1,0,payment,payment_1,create,merchant_1,-",
+    "evt_2,1,payment,payment_2,create,merchant_2,-",
+    "evt_3,2,payment,payment_1,authorize,-,10",
+    "evt_4,3,payment,payment_2,authorize,-,25",
+    "evt_5,4,payment,payment_1,capture,-,10",
+    "evt_6,5,payment,payment_2,capture,-,5",
+])
+# ["payment_1,merchant_1,successful,10,10,4",
+#  "payment_2,merchant_2,partially_captured,25,5,5"]
+
+process_events([
+    "evt_1,0,payment,payment_1,create,merchant_1,-",
+    "evt_2,1,payment,payment_2,create,merchant_2,-",
+    "evt_3,2,payment,payment_1,authorize,-,10",
+    "evt_4,3,payment,payment_1,authorize,-,10",
+    "evt_5,4,payment,payment_2,authorize,-,15",
+    "evt_6,5,payment,payment_1,capture,-,10",
+    "evt_6,5,payment,payment_1,capture,-,10",
+    "evt_7,6,payment,payment_2,capture,-,15",
+])
+# ["payment_1,merchant_1,partially_captured,20,10,5",
+#  "payment_2,merchant_2,successful,15,15,6"]
+```
+
+In the second example `amount_captured` isn't updated twice: the repeated row has an
+`event_id` that was already processed.
+""",
+    "parts": [
+        {
+            "title": "Aggregating payment states",
+            "description": """
+Up to 100,000 events.
+""",
+        },
+        {
+            "title": "Ignoring out-of-order events",
+            "description": """
+Events now arrive in any order. Only events that are valid for the payment's current state
+(the table above) are processed; **invalid events are simply ignored**: they change nothing,
+including `last_event_at`. For example, a `partially_captured` payment doesn't accept an
+`authorize`.
+
+The first row received with an `event_id` uses that id up **even when its change is
+invalid**: a later row with the same id is still a repeat and is skipped.
+
+```python
+process_events([
+    "evt_1,0,payment,payment_1,create,merchant_1,-",
+    "evt_2,1,payment,payment_2,capture,-,20",
+    "evt_3,2,payment,payment_1,capture,-,10",
+    "evt_4,3,payment,payment_2,create,merchant_2,-",
+    "evt_5,4,payment,payment_1,authorize,-,10",
+    "evt_6,5,payment,payment_2,authorize,-,20",
+    "evt_7,6,payment,payment_1,capture,-,10",
+    "evt_8,7,payment,payment_1,authorize,-,5",
+    "evt_9,8,payment,payment_2,capture,-,10",
+    "evt_10,9,payment,payment_2,capture,-,10",
+])
+# ["payment_1,merchant_1,successful,10,10,6",
+#  "payment_2,merchant_2,successful,20,20,9"]
+```
+
+Note: `evt_5` is ignored because a capture is not valid for a created payment. `evt_6` is
+ignored because an authorize is not valid for a partially_captured payment.
+
+*That note is the reported one, word for word, and its event numbers don't match the rows:
+by the table and the output shown, the ignored rows are `evt_2` (a capture for a payment that
+doesn't exist yet), `evt_3` (a capture on a `created` payment) and `evt_8` (an authorize on a
+`successful` payment).*
+""",
+        },
+        {
+            "title": "Processing refunds",
+            "description": """
+Refunds arrive as their own event type, with only the `payment_id` filled in:
+
+```text
+evt_7,6,refund,payment_1,-,-,-
+```
+
+A refund is valid only for a `successful` payment, which becomes `refunded`; a `refunded`
+payment accepts nothing. A refund changes **only** `state` and `last_event_at`; the amounts
+stay as they were.
+
+| Current state | Valid events |
+|---|---|
+| payment doesn't exist | `create` |
+| `created` | `authorize` |
+| `authorized` | `authorize`, `capture` |
+| `partially_captured` | `capture` |
+| `successful` | `refund` |
+| `refunded` | (none) |
+
+```python
+process_events([
+    "evt_1,0,payment,payment_1,create,merchant_1,-",
+    "evt_2,1,payment,payment_2,create,merchant_2,-",
+    "evt_3,2,payment,payment_1,authorize,-,10",
+    "evt_4,3,payment,payment_2,authorize,-,20",
+    "evt_5,4,payment,payment_1,capture,-,10",
+    "evt_6,5,payment,payment_2,capture,-,20",
+    "evt_7,6,refund,payment_1,-,-,-",
+    "evt_8,7,refund,payment_2,-,-,-",
+    "evt_9,8,refund,payment_1,-,-,-",
+])
+# ["payment_1,merchant_1,refunded,10,10,6",
+#  "payment_2,merchant_2,refunded,20,20,7"]
+```
+
+`evt_9` is ignored: `payment_1` is already `refunded`.
+""",
+        },
+        {
+            "title": "Receiving merchant events",
+            "description": """
+Merchants now send **risk updates**, in the same column order. `event_type` is
+`merchant_update`, `merchant_id` names the merchant, `amount` is its risk score (an integer
+from 0 to 100), and `payment_id` and `payment_event_type` are `-`:
+
+```text
+evt_1,0,merchant_update,-,-,merchant_1,95
+```
+
+A merchant update with a score of **80 or more** blocks that merchant, immediately and for
+the rest of the input (a later, lower score doesn't unblock it). For a blocked merchant:
+
+- every `authorize` received after the block is **ignored**, whether the payment was created
+  before or after the block; a `created` payment stays `created`;
+- `create`, `capture` and `refund` events are still processed as usual, so payments
+  authorized before the block can finish their lifecycle.
+
+A merchant update never changes an existing payment's state, amounts or `last_event_at`.
+Like every event, a repeated `event_id` is skipped.
+
+```python
+process_events([
+    "evt_1,0,payment,payment_1,create,merchant_1,-",
+    "evt_2,1,payment,payment_1,authorize,-,10",
+    "evt_3,2,merchant_update,-,-,merchant_1,85",
+    "evt_4,3,payment,payment_2,create,merchant_1,-",
+    "evt_5,4,payment,payment_2,authorize,-,20",
+    "evt_6,5,payment,payment_1,capture,-,10",
+    "evt_7,6,merchant_update,-,-,merchant_1,10",
+])
+# ["payment_1,merchant_1,successful,10,10,5",
+#  "payment_2,merchant_1,created,0,0,3"]
+```
+""",
+        },
+    ],
+    "discussion": [
+        "The set of seen `event_id`s grows forever. How would you bound it in production without processing a real duplicate twice?",
+        "Part 2 drops events that arrive in the wrong order. When is dropping wrong, and what would you do instead?",
+        "Product wants new states (`canceled`, `partially_refunded`). How would you structure the code so each one is a small, safe change?",
+        "Millions of events a second across many workers: how would you partition the work, and how does `merchant_update`, which affects many payments, fit in?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `a, b, c, d, e, f, g = line.split(",")` unpacks the seven fields in one line, and raises
+  if the count is wrong.
+- A plain `dict` keeps insertion order (guaranteed since Python 3.7), so iterating over it
+  lists payments in the order they were created: no extra list needed.
+- A transition table as a dict of sets: `VALID[state]` is the set of events that state
+  accepts, and `None` works as a key for "doesn't exist yet".
+- `@dataclass` gives a small record class with a generated `__init__` and defaults.
+- Convert `amount` with `int()` only where it's present: `int("-")` raises `ValueError`.
+""",
+    "starter": '''def process_events(events: list[str]) -> list[str]:
+    pass
+''',
+    "solution": EVENTS_SOLUTION,
+    "editorial": [],
+    "tests": [
+        T(1, """
+            result = process_events(["evt_1,0,payment,payment_1,create,merchant_1,-",
+                                     "evt_2,1,payment,payment_2,create,merchant_2,-",
+                                     "evt_3,2,payment,payment_1,authorize,-,10",
+                                     "evt_4,3,payment,payment_2,authorize,-,25",
+                                     "evt_5,4,payment,payment_1,capture,-,10",
+                                     "evt_6,5,payment,payment_2,capture,-,5"])
+        """, ["payment_1,merchant_1,successful,10,10,4", "payment_2,merchant_2,partially_captured,25,5,5"],
+           label="example 1 from the statement"),
+        T(1, """
+            result = process_events(["evt_1,0,payment,payment_1,create,merchant_1,-",
+                                     "evt_2,1,payment,payment_2,create,merchant_2,-",
+                                     "evt_3,2,payment,payment_1,authorize,-,10",
+                                     "evt_4,3,payment,payment_1,authorize,-,10",
+                                     "evt_5,4,payment,payment_2,authorize,-,15",
+                                     "evt_6,5,payment,payment_1,capture,-,10",
+                                     "evt_6,5,payment,payment_1,capture,-,10",
+                                     "evt_7,6,payment,payment_2,capture,-,15"])
+        """, ["payment_1,merchant_1,partially_captured,20,10,5", "payment_2,merchant_2,successful,15,15,6"],
+           label="example 2: two authorizations add up; a repeated event_id is skipped"),
+        T(1, """
+            result = [process_events([]),
+                      process_events(["a1,5,payment,pay_b,create,m_2,-",
+                                      "a2,6,payment,pay_a,create,m_1,-",
+                                      "a3,7,payment,pay_a,authorize,-,100",
+                                      "a4,8,payment,pay_a,capture,-,30",
+                                      "a5,9,payment,pay_a,capture,-,30",
+                                      "a6,10,payment,pay_a,capture,-,40",
+                                      "a7,11,payment,pay_c,create,m_1,-"])]
+        """, [[], ["pay_b,m_2,created,0,0,5", "pay_a,m_1,successful,100,100,10", "pay_c,m_1,created,0,0,11"]],
+           label="no events; creation order, not id order; a new payment shows 0,0; several captures"),
+        T(1, """
+            result = process_events(["e1,0,payment,p,create,m,-", "e2,1,payment,p,authorize,-,50",
+                                     "e2,2,payment,p,authorize,-,70", "e3,3,payment,p,capture,-,20",
+                                     "e3,4,payment,p,capture,-,30"])
+        """, ["p,m,partially_captured,50,20,3"],
+           label="a repeated event_id is skipped even when the rest of the row differs"),
+        T(1, """
+            events = []
+            for i in range(20_000):
+                t = 5 * i
+                events += [f"c{i},{t},payment,pay_{i},create,m_{i % 7},-",
+                           f"a{i},{t + 1},payment,pay_{i},authorize,-,100",
+                           f"x{i},{t + 2},payment,pay_{i},capture,-,60",
+                           f"y{i},{t + 3},payment,pay_{i},capture,-,40",
+                           f"y{i},{t + 4},payment,pay_{i},capture,-,40"]
+            out = process_events(events)
+            result = [len(out), out[0], out[-1], sum(row.split(",")[2] == "successful" for row in out)]
+        """, [20000, "pay_0,m_0,successful,100,100,3", "pay_19999,m_0,successful,100,100,99998", 20000],
+           label="100,000 events", time_limit_ms=6000),
+        T(2, """
+            result = process_events(["evt_1,0,payment,payment_1,create,merchant_1,-",
+                                     "evt_2,1,payment,payment_2,capture,-,20",
+                                     "evt_3,2,payment,payment_1,capture,-,10",
+                                     "evt_4,3,payment,payment_2,create,merchant_2,-",
+                                     "evt_5,4,payment,payment_1,authorize,-,10",
+                                     "evt_6,5,payment,payment_2,authorize,-,20",
+                                     "evt_7,6,payment,payment_1,capture,-,10",
+                                     "evt_8,7,payment,payment_1,authorize,-,5",
+                                     "evt_9,8,payment,payment_2,capture,-,10",
+                                     "evt_10,9,payment,payment_2,capture,-,10"])
+        """, ["payment_1,merchant_1,successful,10,10,6", "payment_2,merchant_2,successful,20,20,9"],
+           label="example 3 from the statement"),
+        T(2, """
+            result = process_events(["1,0,payment,p1,authorize,-,10", "2,1,payment,p1,create,m1,-",
+                                     "3,2,payment,p1,create,m9,-", "4,3,payment,p1,capture,-,5",
+                                     "5,4,payment,p1,authorize,-,10", "6,5,payment,p1,capture,-,4",
+                                     "7,6,payment,p1,authorize,-,10", "8,7,payment,p1,capture,-,6",
+                                     "9,8,payment,p1,capture,-,1", "10,9,payment,p1,authorize,-,1"])
+        """, ["p1,m1,successful,10,10,7"],
+           label="every invalid change is ignored (a second create too) and leaves last_event_at alone"),
+        T(2, """
+            result = process_events(["evt_1,0,payment,p,capture,-,10", "evt_1,1,payment,p,create,m,-",
+                                     "evt_2,2,payment,q,create,m,-", "evt_3,3,payment,q,authorize,-,10",
+                                     "evt_4,4,payment,q,capture,-,10", "evt_5,5,payment,q,authorize,-,99",
+                                     "evt_5,6,payment,r,create,m,-"])
+        """, ["q,m,successful,10,10,4"],
+           label="an ignored row still uses up its event_id"),
+        T(2, """
+            result = process_events(["x1,0,payment,b,authorize,-,5", "x2,1,payment,a,create,m,-",
+                                     "x3,2,payment,b,create,m,-", "x4,3,payment,b,authorize,-,5"])
+        """, ["a,m,created,0,0,1", "b,m,authorized,5,0,3"],
+           label="output order is the order of the create that was processed"),
+        T(3, """
+            result = process_events(["evt_1,0,payment,payment_1,create,merchant_1,-",
+                                     "evt_2,1,payment,payment_2,create,merchant_2,-",
+                                     "evt_3,2,payment,payment_1,authorize,-,10",
+                                     "evt_4,3,payment,payment_2,authorize,-,20",
+                                     "evt_5,4,payment,payment_1,capture,-,10",
+                                     "evt_6,5,payment,payment_2,capture,-,20",
+                                     "evt_7,6,refund,payment_1,-,-,-",
+                                     "evt_8,7,refund,payment_2,-,-,-",
+                                     "evt_9,8,refund,payment_1,-,-,-"])
+        """, ["payment_1,merchant_1,refunded,10,10,6", "payment_2,merchant_2,refunded,20,20,7"],
+           label="example 4 from the statement"),
+        T(3, """
+            result = process_events(["r1,0,payment,a,create,m,-", "r2,1,refund,a,-,-,-",
+                                     "r3,2,payment,a,authorize,-,10", "r4,3,refund,a,-,-,-",
+                                     "r5,4,payment,a,capture,-,5", "r6,5,refund,a,-,-,-",
+                                     "r7,6,refund,zzz,-,-,-", "r8,7,payment,a,capture,-,5",
+                                     "r6,8,refund,a,-,-,-", "r9,9,refund,a,-,-,-",
+                                     "r10,10,payment,a,capture,-,1", "r11,11,payment,a,authorize,-,1"])
+        """, ["a,m,refunded,10,10,9"],
+           label="refund only from successful; a reused id is skipped; refunded accepts nothing; amounts stay"),
+        T(4, """
+            result = process_events(["evt_1,0,payment,payment_1,create,merchant_1,-",
+                                     "evt_2,1,payment,payment_1,authorize,-,10",
+                                     "evt_3,2,merchant_update,-,-,merchant_1,85",
+                                     "evt_4,3,payment,payment_2,create,merchant_1,-",
+                                     "evt_5,4,payment,payment_2,authorize,-,20",
+                                     "evt_6,5,payment,payment_1,capture,-,10",
+                                     "evt_7,6,merchant_update,-,-,merchant_1,10"])
+        """, ["payment_1,merchant_1,successful,10,10,5", "payment_2,merchant_1,created,0,0,3"],
+           label="example 5 from the statement"),
+        T(4, """
+            result = process_events(["u1,0,merchant_update,-,-,m_low,79", "u2,1,merchant_update,-,-,m_new,80",
+                                     "u3,2,payment,a,create,m_low,-", "u4,3,payment,a,authorize,-,10",
+                                     "u5,4,payment,b,create,m_new,-", "u6,5,payment,b,authorize,-,10",
+                                     "u7,6,payment,c,create,m_other,-", "u8,7,payment,c,authorize,-,7"])
+        """, ["a,m_low,authorized,10,0,3", "b,m_new,created,0,0,4", "c,m_other,authorized,7,0,7"],
+           label="79 doesn't block, exactly 80 does; a block can come before any payment; others unaffected"),
+        T(4, """
+            result = process_events(["k1,0,payment,p,create,m,-", "k2,1,payment,p,authorize,-,100",
+                                     "k3,2,payment,q,create,m,-", "k4,3,payment,q,authorize,-,50",
+                                     "k5,4,payment,q,capture,-,20", "k6,5,merchant_update,-,-,m,100",
+                                     "k7,6,payment,p,authorize,-,1", "k8,7,merchant_update,-,-,m,0",
+                                     "k9,8,payment,p,authorize,-,1", "k10,9,payment,p,capture,-,100",
+                                     "k11,10,refund,p,-,-,-", "k12,11,payment,q,capture,-,30"])
+        """, ["p,m,refunded,100,100,10", "q,m,successful,50,50,11"],
+           label="blocked: no more authorizations, but captures and refunds go on; a low score doesn't unblock"),
+        T(4, """
+            result = process_events(["d1,0,payment,p,create,m,-", "d2,1,merchant_update,-,-,m,30",
+                                     "d2,2,merchant_update,-,-,m,95", "d3,3,payment,p,authorize,-,10",
+                                     "d4,4,merchant_update,-,-,m,90"])
+        """, ["p,m,authorized,10,0,3"],
+           label="a repeated event_id can't block; an update never changes last_event_at"),
+        T(4, "import random\n" + EVENTS_BRUTE + textwrap.dedent('''
+            rng = random.Random(4)
+            ok = True
+            for _ in range(300):
+                events = []
+                for t in range(rng.randint(0, 40)):
+                    eid, p, r = f"e{rng.randint(0, 30)}", f"p{rng.randint(0, 3)}", rng.random()
+                    if r < 0.2:
+                        events.append(f"{eid},{t},payment,{p},create,m{rng.randint(0, 2)},-")
+                    elif r < 0.45:
+                        events.append(f"{eid},{t},payment,{p},authorize,-,{rng.choice([10, 20])}")
+                    elif r < 0.75:
+                        events.append(f"{eid},{t},payment,{p},capture,-,5")
+                    elif r < 0.88:
+                        events.append(f"{eid},{t},refund,{p},-,-,-")
+                    else:
+                        score = rng.choice([0, 79, 80, 81, 100])
+                        events.append(f"{eid},{t},merchant_update,-,-,m{rng.randint(0, 2)},{score}")
+                ok = ok and process_events(events) == _brute(events)
+            result = ok
+        '''), True, label="randomized against replaying each payment on its own"),
+    ],
+}
+
+PROBLEMS.append(EVENTS)
+
+
 # Editorials live in one module so every part follows the same template.
 from problems.stripe_editorials import DISCUSSION_ANSWERS as _ANSWERS  # noqa: E402
 from problems.stripe_editorials import EDITORIALS as _EDITORIALS  # noqa: E402
