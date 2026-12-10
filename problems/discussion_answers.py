@@ -27,9 +27,6 @@ Keep the files out of the database and out of the JSON API:
 
 If summaries should cover the documents, the cache key must include the documents (for
 example their hashes), not only the status.
-
-Look up: [Flask file uploads](https://flask.palletsprojects.com/en/stable/patterns/fileuploads/),
-[S3 presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html).
 """,
     r"""
 The reference `transition` reads the application, checks the workflow, then runs
@@ -58,10 +55,6 @@ or a `version` column the client sends back (`If-Match` / ETag) for optimistic l
 The summary cache has the same race: two first requests both miss and both call the
 LLM, and the second plain `INSERT` hits the primary key and raises `IntegrityError`
 (a 500). Use `INSERT OR IGNORE`.
-
-Look up: [optimistic concurrency control](https://en.wikipedia.org/wiki/Optimistic_concurrency_control),
-[SQLite transactions](https://www.sqlite.org/lang_transaction.html),
-[HTTP conditional requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Conditional_requests).
 """,
     r"""
 Old app versions stay installed for months, so plan for several versions at once:
@@ -77,9 +70,6 @@ Old app versions stay installed for months, so plan for several versions at once
 - **Retiring a version:** log which version each request uses, announce a deadline, send
   `Deprecation` / `Sunset` headers, and have the app check a minimum supported version
   at start-up so you can ask users to update.
-
-Look up: [Stripe's API versioning](https://stripe.com/blog/api-versioning),
-[the Sunset header (RFC 8594)](https://www.rfc-editor.org/rfc/rfc8594).
 """,
     r"""
 The address is already a known field, so you don't need the model to state it at all.
@@ -95,9 +85,6 @@ The address is already a known field, so you don't need the model to state it at
   sample reviewed by a person, gives an error rate you can track after prompt changes.
 - **Cache key:** it's `(application_id, status)`. If you ever allow editing an application,
   include a hash of the prompt inputs, or a corrected address keeps its old summary.
-
-Look up: [hallucination](https://en.wikipedia.org/wiki/Hallucination_(artificial_intelligence)),
-[structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
 """,
     r"""
 SQLite is a good fit while the app runs on **one machine** with modest writes: no server
@@ -115,9 +102,6 @@ instead of `lastrowid`; an identity column for ids; a connection pool; schema mi
 with a tool such as Alembic instead of `CREATE TABLE IF NOT EXISTS`; `ILIKE` plus a
 trigram index for the `q` search; row locks (`SELECT ... FOR UPDATE`) for transitions.
 Keep the SQL in one module so the switch touches one file.
-
-Look up: [appropriate uses for SQLite](https://www.sqlite.org/whentouse.html),
-[SQLite WAL mode](https://www.sqlite.org/wal.html).
 """,
     r"""
 - **Authentication:** staff sign in through the municipality's identity provider
@@ -133,9 +117,6 @@ Look up: [appropriate uses for SQLite](https://www.sqlite.org/whentouse.html),
 - **Fix the audit trail:** today `actor` comes from the request body, so anyone can act
   as anyone. Take it from the authenticated user.
 - Summaries, documents and search results go through the same check.
-
-Look up: [OWASP broken access control](https://owasp.org/Top10/A01_2021-Broken_Access_Control/),
-[Postgres row-level security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).
 """,
 ]
 
@@ -156,10 +137,6 @@ how long to wait in its `retry-after` header.
 - **Batch API:** if nobody is waiting for the answers, the Message Batches API runs them
   asynchronously at half the price and finishes within 24 hours (usually much sooner),
   and you stop managing concurrency yourself.
-
-Look up: [rate limits](https://platform.claude.com/docs/en/api/rate-limits),
-[batch processing](https://platform.claude.com/docs/en/build-with-claude/batch-processing),
-[errors](https://platform.claude.com/docs/en/api/errors).
 """,
     r"""
 Retries fix bad luck, not a bad setup. In order:
@@ -178,9 +155,6 @@ Retries fix bad luck, not a bad setup. In order:
 4. Then keep a small retry that feeds the validation error back, as in part 3.
 
 Measure each change on a set of real invoices with known answers.
-
-Look up: [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs),
-[tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview).
 """,
     r"""
 Separate where the **model runs** from where **your data is stored and logged**, then
@@ -200,9 +174,6 @@ check each option against the actual legal requirement.
 
 Also settle the contract (data processing agreement, data retention), and where your own
 logs and caches live.
-
-Look up: [Claude in Amazon Bedrock](https://platform.claude.com/docs/en/build-with-claude/claude-in-amazon-bedrock),
-[data sovereignty](https://en.wikipedia.org/wiki/Data_sovereignty).
 """,
     r"""
 Log **about** the call, not its contents:
@@ -219,9 +190,6 @@ Metrics and alerts: error rate by type (429, 529, 5xx, timeouts), p50/p95 latenc
 tokens and cost per day, and the validation failure rate (a jump usually means a prompt
 or model change). Put one trace id on the whole job so a slow batch can be followed call
 by call.
-
-Look up: [OWASP logging cheat sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html),
-[OpenTelemetry](https://opentelemetry.io/docs/).
 """,
     r"""
 The job is I/O-bound: almost all the time is spent waiting for HTTP responses, and
@@ -237,9 +205,6 @@ Python releases the GIL while it waits, so both work.
 - **Processes** only if there is heavy CPU work, such as parsing large documents.
 
 For this batch of a few dozen prompts, threads are the simplest correct choice.
-
-Look up: [concurrent.futures](https://docs.python.org/3/library/concurrent.futures.html),
-[asyncio synchronization primitives](https://docs.python.org/3/library/asyncio-sync.html).
 """,
 ]
 
@@ -261,9 +226,6 @@ ignore.
 
 A simpler design: the agent only drafts (`draft_email`), and a person presses Send in
 your UI.
-
-Look up: [tool use](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview),
-[human-in-the-loop](https://en.wikipedia.org/wiki/Human-in-the-loop).
 """,
     r"""
 You can only debug what you recorded, so trace every run:
@@ -282,8 +244,6 @@ Then read the run and find the **first** step that went wrong. The usual causes:
 
 Replay the recorded run with the recorded tool results to check a fix, then add the case
 to your eval set so it can't come back.
-
-Look up: [OpenTelemetry traces](https://opentelemetry.io/docs/concepts/signals/traces/).
 """,
     r"""
 Each request resends the whole conversation, so a huge tool result is paid for on every
@@ -299,10 +259,6 @@ later turn, and can push out what matters.
 - **Cut the cost of what stays:** prompt caching makes a repeated prefix much cheaper on
   later calls.
 - **Guard:** count tokens before sending, and cap any single tool result's size.
-
-Look up: [context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows),
-[context editing](https://platform.claude.com/docs/en/build-with-claude/context-editing),
-[prompt caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
 """,
     r"""
 Use a **fixed workflow** when you can write the steps down in advance, such as "extract
@@ -317,8 +273,6 @@ Rules of thumb: start with the simplest thing (one call, then a workflow) and mo
 agent only when evals show the workflow can't handle real cases. Keep destructive actions
 in deterministic code even inside an agent. A common middle ground is a workflow in
 which one step is a small agent.
-
-Look up: [Building effective agents (Anthropic)](https://www.anthropic.com/engineering/building-effective-agents).
 """,
     r"""
 Test in layers:
@@ -336,8 +290,6 @@ Test in layers:
   single pass or fail.
 - **Gate releases:** run the suite on every change to the prompt, tools or model, compare
   with the last release, and add every production failure as a new case.
-
-Look up: [regression testing](https://en.wikipedia.org/wiki/Regression_testing).
 """,
 ]
 
@@ -356,9 +308,6 @@ Decide with data: build a labeled query set (next question), measure recall@k an
 each method, and break the results down by query type (exact codes vs plain-language
 questions). Then read the failures. Switch when the gain holds on queries you didn't tune
 on, and it's worth the extra cost and moving parts.
-
-Look up: [Okapi BM25](https://en.wikipedia.org/wiki/Okapi_BM25),
-[Contextual Retrieval (Anthropic)](https://www.anthropic.com/news/contextual-retrieval).
 """,
     r"""
 - **Domain experts:** permit office staff know what people ask. Have them write real
@@ -374,8 +323,6 @@ Look up: [Okapi BM25](https://en.wikipedia.org/wiki/Okapi_BM25),
 
 You run the process; the experts own the labels. Keep a held-out part you never tune on,
 and version the set as the regulations change.
-
-Look up: [information retrieval evaluation](https://en.wikipedia.org/wiki/Evaluation_measures_(information_retrieval)).
 """,
     r"""
 Evaluate generation separately from retrieval:
@@ -394,8 +341,6 @@ wrong, the prompt or model is the problem, not retrieval.
 Fixes that help: require answers to quote or cite their sources (Claude's citations
 feature returns the exact passages), tell the model to answer only from the provided
 text, and put the passages before the question.
-
-Look up: [citations](https://platform.claude.com/docs/en/build-with-claude/citations).
 """,
     r"""
 In **retrieval**, before anything reaches the model. A prompt instruction such as "don't
@@ -411,8 +356,6 @@ reveal confidential sections" is not access control; the model can be talked out
 - Logs, caches and the answers themselves contain confidential text: key caches by the
   user's permissions and protect the logs.
 - For strong separation (different agencies), use separate indexes.
-
-Look up: [OWASP Top 10 for LLM applications](https://owasp.org/www-project-top-10-for-large-language-model-applications/).
 """,
     r"""
 - **Size is a trade-off:** small chunks match precisely but lose context ("this applies
@@ -431,9 +374,6 @@ height 10 m").
 Scanned PDFs have no text, only images, so they need OCR first. OCR mistakes (`l` vs `1`,
 `O` vs `0`) break keyword matching, and multi-column layouts can come out in the wrong
 order. Check extraction quality on a sample before you index.
-
-Look up: [Contextual Retrieval (Anthropic)](https://www.anthropic.com/news/contextual-retrieval),
-[optical character recognition](https://en.wikipedia.org/wiki/Optical_character_recognition).
 """,
 ]
 
@@ -455,9 +395,6 @@ You can no longer sort everything and compute windows at the end.
   sensor has been silent for `max_gap_s` by the clock.
 
 Stream processors such as Apache Flink or Beam provide windows, watermarks and state.
-
-Look up: [Streaming 101 (Tyler Akidau)](https://www.oreilly.com/radar/the-world-beyond-batch-streaming-101/),
-[Beam windowing](https://beam.apache.org/documentation/programming-guide/#windowing).
 """,
     r"""
 Store and forward:
@@ -474,9 +411,6 @@ Store and forward:
   that. At-least-once delivery plus an idempotent consumer means no loss and no double
   counting.
 - **Monitor** the backlog size and the age of the oldest unsent reading per site.
-
-Look up: [store and forward](https://en.wikipedia.org/wiki/Store_and_forward),
-[idempotence](https://en.wikipedia.org/wiki/Idempotence).
 """,
     r"""
 - **Who:** the site's field technicians (they fix wiring and calibration) need errors per
@@ -493,8 +427,6 @@ Look up: [store and forward](https://en.wikipedia.org/wiki/Store_and_forward),
   or flag their values as missing. Don't fill them in quietly.
 - **Gate:** if the error rate or the share of missing data passes a threshold, alert, and
   block retraining.
-
-Look up: [data validation](https://en.wikipedia.org/wiki/Data_validation).
 """,
     r"""
 Estimate first. Assume 3 metrics per sensor, one reading a minute:
@@ -511,9 +443,6 @@ more.
   aggregates.
 - **Queries:** "sensor X's hourly averages for the last 6 months" touches one sensor's
   rows within a range of partitions, not the whole year.
-
-Look up: [time series database](https://en.wikipedia.org/wiki/Time_series_database),
-[Apache Parquet](https://parquet.apache.org/docs/).
 """,
     r"""
 - **Freshness:** time since the last reading, per sensor and per site.
@@ -530,8 +459,6 @@ Look up: [time series database](https://en.wikipedia.org/wiki/Time_series_databa
 
 Alert on a few user-facing targets (for example "95% of readings are stored within
 5 minutes"), and keep the rest on dashboards per site.
-
-Look up: [Monitoring distributed systems (Google SRE book)](https://sre.google/sre-book/monitoring-distributed-systems/).
 """,
 ]
 
@@ -564,8 +491,6 @@ Report the timeline with evidence, the most likely cause, and how to confirm it.
   slow spending. Short windows catch outages quickly; the long window filters noise.
 - **Make pages actionable:** group related alerts, include a dashboard and runbook link,
   and review every page afterwards; delete alerts nobody acts on.
-
-Look up: [Alerting on SLOs (Google SRE workbook)](https://sre.google/workbook/alerting-on-slos/).
 """,
     r"""
 Latency is skewed: most requests are fast and a few are very slow. The average mixes
@@ -580,9 +505,6 @@ what users experience.
   request.
 - Percentiles can't be averaged across servers or windows. Keep histograms and compute the
   percentile from the merged histogram.
-
-Look up: [Monitoring distributed systems (Google SRE book)](https://sre.google/sre-book/monitoring-distributed-systems/),
-[percentile](https://en.wikipedia.org/wiki/Percentile).
 """,
     r"""
 - **Stream it:** iterating over a file reads one line at a time, so memory doesn't grow
@@ -598,9 +520,6 @@ Look up: [Monitoring distributed systems (Google SRE book)](https://sre.google/s
   database. Better still, have the app publish request metrics (a Prometheus histogram)
   directly.
 - Keep the raw logs in cheap storage for deep dives.
-
-Look up: [Prometheus histograms](https://prometheus.io/docs/practices/histograms/),
-[t-digest](https://github.com/tdunning/t-digest).
 """,
 ]
 
@@ -637,8 +556,6 @@ That's many-to-one matching: one bank line equals the **sum** of several ledger 
 Also expect the reverse (one invoice paid in instalments) and small differences such as
 bank fees deducted from the payment; handle those with an explicit tolerance and a
 reason code.
-
-Look up: [subset sum problem](https://en.wikipedia.org/wiki/Subset_sum_problem).
 """,
     r"""
 Floats are binary fractions, and most decimal amounts such as 0.10 or 19.99 have no exact
@@ -660,9 +577,6 @@ longer matches the ledger's 1999. Sums of many floats drift too.
 Parse the string straight into integer cents (split on the `.`), or use
 `Decimal("19.99")`, which is exact for decimal amounts, and quantize with an explicit
 rounding mode when you have to round.
-
-Look up: [floating-point arithmetic issues](https://docs.python.org/3/tutorial/floatingpoint.html),
-[decimal](https://docs.python.org/3/library/decimal.html).
 """,
     r"""
 Store the accountants' decisions, and make the matcher respect them:
@@ -677,8 +591,6 @@ Store the accountants' decisions, and make the matcher respect them:
   rules already ensure this), so nothing reshuffles between runs.
 - **Idempotent import:** loading the same statement twice must not create duplicates.
 - Keep an audit log, and let someone with the right role undo a confirmation explicitly.
-
-Look up: [idempotence](https://en.wikipedia.org/wiki/Idempotence).
 """,
 ]
 
@@ -706,8 +618,6 @@ EXCLUDE USING gist (
 
 For a nicer experience, hold the slot for a few minutes while the patient fills in the
 form, with an expiry.
-
-Look up: [Postgres range types and exclusion](https://www.postgresql.org/docs/current/rangetypes.html).
 """,
     r"""
 - **Real datetimes:** store dates and times with the clinic's time zone **name** (such as
@@ -721,10 +631,6 @@ Look up: [Postgres range types and exclusion](https://www.postgresql.org/docs/cu
 - **Bookings are concrete:** a booking is a stored start and end. Changing the rule later
   shouldn't move existing appointments; list the ones that no longer fit for staff to
   rebook.
-
-Look up: [iCalendar recurrence rules (RFC 5545)](https://www.rfc-editor.org/rfc/rfc5545),
-[dateutil.rrule](https://dateutil.readthedocs.io/en/stable/rrule.html),
-[zoneinfo](https://docs.python.org/3/library/zoneinfo.html).
 """,
     r"""
 **Store** the facts:
@@ -765,8 +671,6 @@ Measure:
 
 Run reminders as an experiment: randomise patients into reminder and no-reminder groups
 and compare no-show rates, with patient complaints and waiting time as guard metrics.
-
-Look up: [A/B testing](https://en.wikipedia.org/wiki/A/B_testing).
 """,
 ]
 
@@ -785,8 +689,6 @@ ends. What matters is the **coming** lead time, not the last month.
 
 Choose with a **backtest:** replay last year's events with each rule and count stockouts
 and average stock held. Better forecasting should cut both.
-
-Look up: [Forecasting: Principles and Practice](https://otexts.com/fpp3/).
 """,
     r"""
 - **Measure real lead times:** from purchase order and receipt dates, per supplier and
@@ -799,8 +701,6 @@ Look up: [Forecasting: Principles and Practice](https://otexts.com/fpp3/).
 - **Watch open orders:** flag orders past their expected date so planners chase them, and
   count a late order as less certain stock.
 - Keep supplier scorecards (on-time rate) so the numbers drive purchasing decisions too.
-
-Look up: [safety stock](https://en.wikipedia.org/wiki/Safety_stock).
 """,
     r"""
 The rules compare against thresholds and round up, and both are where tiny float errors
@@ -820,9 +720,6 @@ change the answer. Two real cases:
 
 `Fraction(sum, n)` keeps the average exact, so comparisons and `ceil` are right. Integer
 arithmetic works too: compare `on_hand * n <= total * days`.
-
-Look up: [fractions](https://docs.python.org/3/library/fractions.html),
-[floating-point arithmetic issues](https://docs.python.org/3/tutorial/floatingpoint.html).
 """,
     r"""
 - **Shadow mode first:** run the tool next to the planners for a month without acting on
@@ -870,8 +767,6 @@ information is lost. Options:
 
 Then add a property test: `unflatten(flatten(r)) == r` for random nested records,
 including digit keys, empty lists and empty dicts.
-
-Look up: [property-based testing with Hypothesis](https://hypothesis.readthedocs.io/en/latest/).
 """,
     r"""
 Two passes over the data, holding only the column list in memory:
@@ -890,9 +785,6 @@ Memory is then the number of columns, not records. Alternatives:
 
 For very large files, compress the output (`.csv.gz`), and check that Excel is still the
 right tool: a sheet holds at most 1,048,576 rows.
-
-Look up: [csv](https://docs.python.org/3/library/csv.html),
-[JSON Lines](https://jsonlines.org/).
 """,
     r"""
 What Excel does when it opens a CSV:
@@ -913,9 +805,6 @@ What to do:
 - Neutralise formula cells by prefixing a `'` and document it.
 - Write UTF-8 with a BOM (`encoding="utf-8-sig"`) so Excel shows accented city names
   correctly.
-
-Look up: [OWASP CSV injection](https://owasp.org/www-community/attacks/CSV_Injection),
-[openpyxl](https://openpyxl.readthedocs.io/en/stable/).
 """,
 ]
 
@@ -936,10 +825,6 @@ How real tools do it:
   values.
 - **Kustomize** (Kubernetes strategic merge patch): `null` deletes a field, and the
   `$patch: delete` directive removes a list item or map.
-
-Look up: [RFC 7386](https://www.rfc-editor.org/rfc/rfc7386),
-[RFC 6902](https://www.rfc-editor.org/rfc/rfc6902),
-[Helm values files](https://helm.sh/docs/chart_template_guide/values_files/).
 """,
     r"""
 When the list holds **things with an identity**, such as alarm rules, escalation contacts
@@ -960,8 +845,6 @@ The diff should then use the id in the path, not the index:
 
 With indexes, inserting one item at the front shows every following item as changed,
 which hides the one real change.
-
-Look up: [Kubernetes strategic merge patch](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/update-api-object-kubectl-patch/).
 """,
     r"""
 **Present** the effect, not the file:
@@ -982,8 +865,6 @@ Look up: [Kubernetes strategic merge patch](https://kubernetes.io/docs/tasks/man
 - keys deleted, which silently fall back to a less strict layer.
 
 Then roll out to one ward first, and keep a one-click rollback.
-
-Look up: [IEC 60601 (medical electrical equipment)](https://en.wikipedia.org/wiki/IEC_60601).
 """,
     r"""
 **Detect** with optimistic concurrency: every edit records the version it started from (a
@@ -1000,9 +881,6 @@ base.
   to decide.
 
 Either way, the merged result goes through the same sign-off as any other change.
-
-Look up: [optimistic concurrency control](https://en.wikipedia.org/wiki/Optimistic_concurrency_control),
-[HTTP conditional requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Conditional_requests).
 """,
 ]
 
@@ -1062,8 +940,6 @@ Store it all in write-once storage with a retention period that matches the audi
 (for example S3 Object Lock in compliance mode). Since the code uses integer cents and
 sorts everything, rerunning the stored commit on the stored input gives a byte-identical
 report, which is the real proof.
-
-Look up: [S3 Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html).
 """,
 ]
 
@@ -1089,9 +965,6 @@ What "no data loss" promises depends on the failure:
 
 It's also a **cache**: a lost entry costs one recomputation. Ask whether durability is
 worth the latency at all.
-
-Look up: [os.fsync](https://docs.python.org/3/library/os.html#os.fsync),
-[Postgres asynchronous commit](https://www.postgresql.org/docs/current/wal-async-commit.html).
 """,
     r"""
 It depends on the cached functions and on `fsync`. A hit does little CPU work (building
@@ -1109,8 +982,6 @@ How to measure:
   bottleneck.
 - At the OS level: the `time` command (user + sys vs real), `iostat` for disk use,
   `strace -c` to count `fsync` calls.
-
-Look up: [Python profilers](https://docs.python.org/3/library/profile.html).
 """,
     r"""
 The reference doesn't log evictions. Recovery replays every write through the same
@@ -1141,8 +1012,6 @@ through a queue or a socket. That gives one LRU order, one log and no locking, a
 how Redis and memcached work. If you must share the file, take an exclusive lock
 (`fcntl.flock`) for every append and for compaction, and have every process reopen the
 file after a compaction.
-
-Look up: [fcntl.flock](https://docs.python.org/3/library/fcntl.html#fcntl.flock).
 """,
     r"""
 **When:** when the log is much longer than the live data, for example when it holds more
@@ -1159,9 +1028,6 @@ Also possible: on a timer during quiet periods, or at start-up after recovery.
 
 So there's never a half-written log. To make the rename itself survive a power cut,
 `fsync` the directory after `os.replace`.
-
-Look up: [os.replace](https://docs.python.org/3/library/os.html#os.replace),
-[amortized analysis](https://en.wikipedia.org/wiki/Amortized_analysis).
 """,
 ]
 
@@ -1206,8 +1072,6 @@ or must the input be the network address `"192.168.1.0/29"`? Python's
 
 Also worth asking: IPv6 too? Does `step` count from the seed or from the network
 address?
-
-Look up: [ipaddress](https://docs.python.org/3/library/ipaddress.html).
 """,
     r"""
 Turn everything into integer ranges `[lo, hi]`:
@@ -1226,9 +1090,6 @@ The standard library does this too: `b.subnet_of(a)`, `a.supernet_of(b)`,
 For many blocks: sort by `lo` and sweep to find overlaps in O(n log n); for "which block
 contains this address" lookups, a binary trie on the address bits gives longest-prefix
 match, which is how routers do it.
-
-Look up: [ipaddress network objects](https://docs.python.org/3/library/ipaddress.html#network-objects),
-[longest prefix match](https://en.wikipedia.org/wiki/Longest_prefix_match).
 """,
 ]
 
@@ -1248,8 +1109,6 @@ DISCUSSION_ANSWERS["mp-monster-battle"] = [
 
 This is the open/closed principle: add behaviour with new classes or data, without
 editing the battle loop.
-
-Look up: [open-closed principle](https://en.wikipedia.org/wiki/Open%E2%80%93closed_principle).
 """,
     r"""
 Today it does: after `battle`, the caller's monsters are damaged or dead. That surprises a
@@ -1267,9 +1126,6 @@ Alternatives:
 - **Keep mutation but say so:** document it, and name it accordingly.
 
 I'd copy on entry and return a result object.
-
-Look up: [copy](https://docs.python.org/3/library/copy.html),
-[dataclasses (frozen)](https://docs.python.org/3/library/dataclasses.html).
 """,
     r"""
 Give each strategy one method and pass it in; the loop just calls it:
@@ -1293,9 +1149,6 @@ class MostDamage:
 for compatibility. Each team could have its own strategy, defender selection can be a
 second method, and new strategies need no change to `battle`. Define the interface with
 a `typing.Protocol` so any object with that method fits.
-
-Look up: [strategy pattern](https://en.wikipedia.org/wiki/Strategy_pattern),
-[typing.Protocol](https://docs.python.org/3/library/typing.html#typing.Protocol).
 """,
     r"""
 Don't call the global `random.random()` inside the battle; **inject** the source of
@@ -1311,8 +1164,6 @@ randomness:
 
 Seeded logs are fragile across refactors (one extra `random()` call shifts everything), so
 prefer scripted fakes for behaviour tests.
-
-Look up: [random.Random](https://docs.python.org/3/library/random.html#random.Random).
 """,
 ]
 
@@ -1330,9 +1181,6 @@ inside `hashlib` when hashing more than 2047 bytes at a time, so threads can has
 parallel. Processes aren't needed. Parallel reads help on SSDs (they handle many
 requests at once) but can hurt on a single hard disk, where the head then seeks between
 files; measure.
-
-Look up: [hashlib](https://docs.python.org/3/library/hashlib.html),
-[concurrent.futures](https://docs.python.org/3/library/concurrent.futures.html).
 """,
     r"""
 **SHA-256** (or BLAKE2b, often faster without SHA hardware support): fast enough, and no
@@ -1348,9 +1196,6 @@ of a hardware error.
 **Byte-compare at the end?** Not needed for correctness with SHA-256, but worth it when
 the next step is **destructive** (deleting or hard-linking duplicates): it costs one more
 read and also protects against bugs in your own code.
-
-Look up: [birthday problem](https://en.wikipedia.org/wiki/Birthday_problem),
-[SHAttered](https://shattered.io/).
 """,
     r"""
 Every file has the same size and prefix, so every file is read in full; that's
@@ -1387,8 +1232,6 @@ Practical issues:
 - **Failures:** make stages restartable and write intermediate results to storage.
 - **Change:** files may change during the scan, so re-check size and modification time
   before acting.
-
-Look up: [MapReduce](https://en.wikipedia.org/wiki/MapReduce).
 """,
     r"""
 Keep an index and update it as files change:
@@ -1406,9 +1249,6 @@ Keep an index and update it as files change:
 
 If you control the writers, deduplicate at write time instead: store content by hash
 (content-addressed storage) and the duplicate never lands.
-
-Look up: [inotify(7)](https://man7.org/linux/man-pages/man7/inotify.7.html),
-[content-addressable storage](https://en.wikipedia.org/wiki/Content-addressable_storage).
 """,
 ]
 
@@ -1429,8 +1269,6 @@ quickly and send progress heartbeats, and use the timeout only for silence.
 
 After a few failed retries, report failure (or a partial answer) to the root rather than
 waiting forever.
-
-Look up: [exponential backoff](https://en.wikipedia.org/wiki/Exponential_backoff).
 """,
     r"""
 If a node crashes mid-job, its whole subtree's answer never arrives, and its children
@@ -1448,8 +1286,6 @@ Ways to improve:
 - **Re-parenting** orphaned children to a living ancestor;
 - **Making the answer's meaning explicit:** a count is a snapshot at some time, and
   machines can join or leave during it.
-
-Look up: [fallacies of distributed computing](https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing).
 """,
     r"""
 In the reference, per node:
@@ -1501,9 +1337,6 @@ to validate. It's larger and slower to parse.
 versioned, at the cost of a build step.
 
 For this exercise, JSON with a `version` field is the safest choice.
-
-Look up: [json](https://docs.python.org/3/library/json.html),
-[Protocol Buffers](https://protobuf.dev/).
 """,
 ]
 
@@ -1523,9 +1356,6 @@ O(n) worst case to shift the list. When events arrive in time order, the insert 
 the end and is cheap. `get_balance` only applies events since the last call, so the
 in-order workload costs O(log g) per event. An event in the past resets and replays
 everything: O(n log n).
-
-Look up: [heapq](https://docs.python.org/3/library/heapq.html),
-[bisect](https://docs.python.org/3/library/bisect.html).
 """,
     r"""
 A late event only changes what happens **after** its timestamp, but everything after it
@@ -1540,8 +1370,6 @@ So replay from that point instead of from the start:
   watermarks), with a rare full rebuild for very late events.
 - **Persistent data structures** give every version of the state cheaply, at the cost of
   complexity.
-
-Look up: [persistent data structure](https://en.wikipedia.org/wiki/Persistent_data_structure).
 """,
     r"""
 - **Ledger as the source of truth** in a database, with usage events carrying unique ids
@@ -1556,8 +1384,6 @@ Look up: [persistent data structure](https://en.wikipedia.org/wiki/Persistent_da
   more).
 - **Debt policy:** decide how much negative balance a tier may run before new jobs are
   refused, and notify customers before that happens.
-
-Look up: [token bucket](https://en.wikipedia.org/wiki/Token_bucket).
 """,
     r"""
 - **One writer per customer:** route all of a customer's events to one place, such as a
@@ -1571,8 +1397,6 @@ Look up: [token bucket](https://en.wikipedia.org/wiki/Token_bucket).
   them (event sourcing). The ledger can then be rebuilt and audited.
 - **Clocks:** timestamps from different services can disagree. Decide whose clock
   defines an event's time, and handle late events as in the previous answer.
-
-Look up: [event sourcing (Martin Fowler)](https://martinfowler.com/eaaDev/EventSourcing.html).
 """,
 ]
 
@@ -1592,9 +1416,6 @@ Keep each record's field names **sorted** as you write, instead of sorting on ev
 
 Expiry: with lazy expiry, expired names stay in the sorted list and scans skip them.
 Removing them eagerly costs the same O(f) delete per expiring field.
-
-Look up: [bisect](https://docs.python.org/3/library/bisect.html),
-[sortedcontainers](https://grantjenks.com/docs/sortedcontainers/).
 """,
     r"""
 - **An expiry heap:** push `(expires_at, key, field)` whenever a TTL is set. At the start
@@ -1607,9 +1428,6 @@ Look up: [bisect](https://docs.python.org/3/library/bisect.html),
   regularly tests a small random sample of keys with a TTL, deletes the expired ones,
   and repeats while more than about 25% of the sample was expired. That keeps the share
   of expired-but-present keys low without a full scan.
-
-Look up: [Redis EXPIRE: how keys expire](https://redis.io/docs/latest/commands/expire/),
-[heapq](https://docs.python.org/3/library/heapq.html).
 """,
     r"""
 - **Copy-on-write:** store the data in a persistent (immutable, structure-sharing) map. A
@@ -1624,9 +1442,6 @@ Look up: [Redis EXPIRE: how keys expire](https://redis.io/docs/latest/commands/e
 
 Either way, remember the TTL rule: the backup must give each field its **remaining** time
 at backup time, so the expiry is recomputed from the restore time.
-
-Look up: [persistent data structure](https://en.wikipedia.org/wiki/Persistent_data_structure),
-[copy-on-write](https://en.wikipedia.org/wiki/Copy-on-write).
 """,
     r"""
 - **TTL:** visibility compares an expiry with the caller's timestamp. A late caller with
@@ -1644,8 +1459,6 @@ Ways to handle it:
 - **Versions (MVCC):** keep each field's versions by timestamp; `get(t)` reads the latest
   version at or before t, so out-of-order writes land in the right place. Bigtable does
   this.
-
-Look up: [multiversion concurrency control](https://en.wikipedia.org/wiki/Multiversion_concurrency_control).
 """,
     r"""
 Start with **one lock around every public method**. Each method reads and writes several
@@ -1665,8 +1478,6 @@ To allow more parallelism:
 
 Python's standard library has no readers-writer lock, so keep the single lock until
 measurements show contention.
-
-Look up: [threading.Lock](https://docs.python.org/3/library/threading.html#lock-objects).
 """,
 ]
 
@@ -1682,9 +1493,6 @@ DISCUSSION_ANSWERS["ml-bank-system"] = [
   both amounts and the rate, so it can be audited.
 - **Floats:** decimal amounts have no exact binary value, so `0.1 + 0.2 != 0.3` and
   `int(19.99 * 100) == 1998`; balances drift and equality checks fail.
-
-Look up: [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217),
-[decimal](https://docs.python.org/3/library/decimal.html).
 """,
     r"""
 Keep the accounts ordered by `(-total, account_id)` all the time:
@@ -1699,9 +1507,6 @@ Keep the accounts ordered by `(-total, account_id)` all the time:
 
 So the sorted container is the general answer: O(log N) per transfer, payment or merge,
 and cheap queries.
-
-Look up: [sortedcontainers](https://grantjenks.com/docs/sortedcontainers/),
-[skip list](https://en.wikipedia.org/wiki/Skip_list).
 """,
     r"""
 **Scheduling:** payments live in the database with `due_at` and `status = 'pending'`,
@@ -1725,9 +1530,6 @@ transaction. Send it with an **idempotency key** (the payment id) so a retry aft
 doesn't pay twice, and record what you'll send in the same transaction (the outbox
 pattern). "Exactly once" in practice means at-least-once attempts plus an idempotent
 effect.
-
-Look up: [Postgres SKIP LOCKED](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE),
-[transactional outbox](https://microservices.io/patterns/data/transactional-outbox.html).
 """,
     r"""
 The reference keeps, per account, a list of `(time, balance)` changes and answers
@@ -1767,8 +1569,6 @@ with locks[first], locks[second]:
 
 Databases also detect deadlocks and abort one transaction, so the application must be
 ready to retry it.
-
-Look up: [deadlock](https://en.wikipedia.org/wiki/Deadlock_(computer_science)).
 """,
 ]
 
@@ -1796,9 +1596,6 @@ That's O(log N + m log n) for m matches, fast for narrow prefixes. Adds and dele
 O(prefix length + k) for n ≤ k, even for broad prefixes. But an add updates every node on
 its path, O(L × k), and deleting a file that's in a node's top k means rebuilding that
 node's list from its children. Choose the trie only if broad prefixes are common.
-
-Look up: [bisect](https://docs.python.org/3/library/bisect.html),
-[trie](https://en.wikipedia.org/wiki/Trie).
 """,
     r"""
 It matters when users own millions of files, or merges happen in a request path: the
@@ -1815,8 +1612,6 @@ For O(1) merges, store ownership **indirectly** with a union-find (disjoint set)
 Catch: user 2's id can be created again later. Give each created user a fresh internal
 number, and map the external id to the current number, so a new user with an old id isn't
 linked to the merged one.
-
-Look up: [disjoint-set data structure](https://en.wikipedia.org/wiki/Disjoint-set_data_structure).
 """,
     r"""
 - **Copy-on-write:** keep each user's files in a persistent (immutable, structure-sharing)
@@ -1850,9 +1645,6 @@ Fixes:
 
 The GIL doesn't help: it makes single bytecode steps atomic, not a check followed by a
 write.
-
-Look up: [race condition](https://en.wikipedia.org/wiki/Race_condition),
-[threading](https://docs.python.org/3/library/threading.html).
 """,
     r"""
 - **Log every operation:** append each successful change (add, delete, add user, merge,
@@ -1881,8 +1673,6 @@ DISCUSSION_ANSWERS["ml-job-queue"] = [
 All of them mean a job can run **more than once** (the "crashed" worker may only have
 been slow), so jobs must be idempotent, or results must be checked by attempt (next
 question).
-
-Look up: [SQS visibility timeout](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html).
 """,
     r"""
 With the current API, `complete(job_id)` from the old worker is accepted and finishes the
@@ -1895,8 +1685,6 @@ With the current API, `complete(job_id)` from the old worker is accepted and fin
   that only grows, and whatever the worker writes to (storage, a results table) rejects
   writes with an older number than it has seen. Then even a paused worker that wakes up
   later can't overwrite the newer attempt's output.
-
-Look up: [How to do distributed locking (Martin Kleppmann)](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html).
 """,
     r"""
 **Aging:** raise a job's effective priority the longer it waits:
@@ -1912,9 +1700,6 @@ first, then that tenant's best job:
 - **weighted fair queueing** or deficit round robin, where a tenant's weight (its tier)
   decides its share of workers;
 - per-tenant quotas over time, not only concurrency.
-
-Look up: [aging (scheduling)](https://en.wikipedia.org/wiki/Aging_(scheduling)),
-[deficit round robin](https://en.wikipedia.org/wiki/Deficit_round_robin).
 """,
     r"""
 In `complete(..., ok=False)` (and on timeout): instead of re-queuing now, set
@@ -1932,8 +1717,6 @@ Two more improvements:
 - the rate limit is shared by **all** jobs, so put a global limiter (a token bucket for
   the LLM API) in front of `next_job`: when the API is saturated, hand out nothing rather
   than start jobs that will fail.
-
-Look up: [Timeouts, retries and backoff with jitter (AWS Builders' Library)](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/).
 """,
     r"""
 Two common designs:
@@ -1950,8 +1733,6 @@ Two common designs:
 
 **Sharding** by tenant scales further but loses strict global priority order; usually
 fine if you only promise priority within a tenant.
-
-Look up: [Postgres SKIP LOCKED](https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE).
 """,
 ]
 
@@ -2036,9 +1817,6 @@ Instead:
 - or send all writes through one ordered log (a leader, or consensus such as Raft) that
   assigns versions. Google's Spanner uses clocks with a known error bound and waits out
   the uncertainty before committing.
-
-Look up: [Lamport timestamp](https://en.wikipedia.org/wiki/Lamport_timestamp),
-[Raft](https://raft.github.io/).
 """,
     r"""
 `list.insert` moves every later element one place, but it's a fast memory copy: inserting
@@ -2056,9 +1834,6 @@ Options:
 - **Main list plus a buffer:** since most writes arrive in order, append those to the main
   list, put stragglers into a small sorted side list, search both on `get`, and merge the
   side list in when it grows. That's the idea behind log-structured merge trees.
-
-Look up: [sortedcontainers](https://grantjenks.com/docs/sortedcontainers/),
-[log-structured merge-tree](https://en.wikipedia.org/wiki/Log-structured_merge-tree).
 """,
     r"""
 - **Drop repeated values (lossless for `get`):** a write that sets the same value as the
@@ -2088,8 +1863,6 @@ O(h) per insert. Faster:
 
 That's O(N log N) in total. To keep start-up fast as the log grows, periodically write a
 snapshot of the sorted lists and start a new log after it.
-
-Look up: [sorting stability (Python HOWTO)](https://docs.python.org/3/howto/sorting.html#sort-stability-and-complex-sorts).
 """,
 ]
 
@@ -2140,9 +1913,6 @@ Ship **mergeable summaries** instead:
 From the merged summary, the trimmed mean is the average of the values between two
 percentiles (using bucket midpoints), so it's approximate; how approximate depends on the
 bucket widths or the sketch's settings.
-
-Look up: [t-digest](https://github.com/tdunning/t-digest),
-[Prometheus histograms](https://prometheus.io/docs/practices/histograms/).
 """,
     r"""
 **Hand-made windows:**
@@ -2177,8 +1947,6 @@ The union-find pointer `next[i]` means "the first unpainted slot at or after i".
 painting slot i, link it to i + 1. With path compression, a lookup jumps over a whole
 painted stretch at once, so all lookups together cost O((n + q) α(n)), effectively
 linear.
-
-Look up: [disjoint-set data structure](https://en.wikipedia.org/wiki/Disjoint-set_data_structure).
 """,
     r"""
 - **Offline union-find:** needs every booking up front and an array of size n. Very fast
@@ -2213,9 +1981,6 @@ Alternatives with O(log m) updates:
 - a **segment tree with lazy assignment:** "set range to value" in O(log n). With n up to
   10^9, build nodes only when first needed (a dynamic segment tree, depth about 30), or
   compress coordinates if the bookings are known.
-
-Look up: [segment tree](https://en.wikipedia.org/wiki/Segment_tree),
-[sortedcontainers](https://grantjenks.com/docs/sortedcontainers/).
 """,
     r"""
 **By hand first:**
@@ -2267,8 +2032,6 @@ the target known in advance, which it is.
 
 Finishing the layer costs little and makes the rule easy to argue, and for the count or
 the lexicographically smallest plan you need every meeting point of that layer anyway.
-
-Look up: [bidirectional search](https://en.wikipedia.org/wiki/Bidirectional_search).
 """,
     r"""
 **Shard the buckets** by a hash of the pattern, so each machine owns some patterns and
@@ -2319,9 +2082,6 @@ DISCUSSION_ANSWERS["g-org-chart"] = [
 
 Also: real org charts are shallow (often 10-15 levels), so walking up from both people
 using depths is O(depth) and may be all you need. The 100,000-deep chain is a test case.
-
-Look up: [lowest common ancestor](https://en.wikipedia.org/wiki/Lowest_common_ancestor),
-[Tarjan's offline LCA](https://en.wikipedia.org/wiki/Tarjan%27s_off-line_lowest_common_ancestors_algorithm).
 """,
     r"""
 A move changes the ancestors and depths of the person's **whole subtree**, so every
@@ -2398,9 +2158,6 @@ bitsets). Every pair with no path either way is undetermined.
 Send the merge job the partial order, for example "c before a, b before d; {a, d}
 undetermined", and let it fall back to a stated default (such as a-z) for those pairs,
 flagging names whose order depends on them.
-
-Look up: [topological sorting](https://en.wikipedia.org/wiki/Topological_sorting),
-[transitive closure](https://en.wikipedia.org/wiki/Transitive_closure).
 """,
     r"""
 - **New constraints:** compare neighbours within the new chunk, plus the last name of the
@@ -2454,8 +2211,6 @@ same: n + (n - 1) + ...
   sink) to the O(log q) nodes of a segment tree over time that cover it, then walk the
   tree depth-first with a union-find **that can undo**: union by size, no path
   compression, and a stack of changes to roll back. Total about O((n + q) log q log n).
-
-Look up: [dynamic connectivity](https://en.wikipedia.org/wiki/Dynamic_connectivity).
 """,
     r"""
 1. **Tiles in parallel:** count each tile's islands with its own union-find and label
@@ -2479,8 +2234,6 @@ longitude, and polar tiles need care.
   becomes quadratic.
 
 Union by size also tracks each island's size, which part 2 needs for "largest island".
-
-Look up: [disjoint-set data structure](https://en.wikipedia.org/wiki/Disjoint-set_data_structure).
 """,
     r"""
 **Reference:** after every event, recount the islands from scratch with a BFS over the
@@ -2514,9 +2267,6 @@ transducer (Lucene uses FSTs for its term dictionary; `marisa-trie` is a Python 
 Verdict: for 10 million words, a compact trie beats a hash set for this all-prefixes
 scan. For a small vocabulary, a set limited to the word lengths that exist is simpler and
 fast enough.
-
-Look up: [trie](https://en.wikipedia.org/wiki/Trie),
-[marisa-trie](https://github.com/pytries/marisa-trie).
 """,
     r"""
 Use a **unigram language model**: each word w has probability `p(w) = count(w) / total`
@@ -2534,8 +2284,6 @@ Extensions:
   unsplittable;
 - a **bigram** model scores word pairs; the DP state becomes (position, previous word),
   which is larger but more accurate.
-
-Look up: [Natural Language Corpus Data (Peter Norvig)](https://norvig.com/ngrams/).
 """,
     r"""
 Query understanding usually gets a small slice of the search's total time, often a few
@@ -2668,8 +2416,6 @@ What would break it:
 - a feasibility check that isn't exact (once jobs can be reordered, greedy is no longer
   correct);
 - a non-monotone cost, such as a penalty for idle machines.
-
-Look up: [binary search on the answer](https://en.wikipedia.org/wiki/Binary_search_algorithm).
 """,
     r"""
 It becomes multiprocessor scheduling (minimise the makespan on identical machines),
@@ -2683,9 +2429,6 @@ much closer in practice.
 Improve on it if needed with local search (swap jobs between the busiest and the
 least-busy machine), or solve small instances exactly with an integer-programming
 solver.
-
-Look up: [longest-processing-time-first scheduling](https://en.wikipedia.org/wiki/Longest-processing-time-first_scheduling),
-[multiprocessor scheduling](https://en.wikipedia.org/wiki/Multiprocessor_scheduling).
 """,
     r"""
 Fix what has run, re-plan what hasn't:
@@ -2734,9 +2477,6 @@ It depends what "now" means:
 Times go up to 10^9, so compress them if bookings are known in advance; otherwise use a
 segment tree that creates nodes only when needed (depth about 30). A sorted map of
 time → delta (`TreeMap` in Java) is simpler, but finding the peak then means scanning it.
-
-Look up: [Fenwick tree](https://en.wikipedia.org/wiki/Fenwick_tree),
-[segment tree](https://en.wikipedia.org/wiki/Segment_tree).
 """,
     r"""
 New rule: a meeting may only use a room with `capacity ≥ attendees`, and among free rooms
@@ -2813,9 +2553,6 @@ A hash map is O(1) on average, but:
 Here, server ids come from your own health checks, not from users, so flooding isn't a
 realistic threat, and the pool changes size slowly. I wouldn't worry, beyond noting the
 resize spike if strict per-request latency matters.
-
-Look up: [hash table](https://en.wikipedia.org/wiki/Hash_table),
-[PYTHONHASHSEED](https://docs.python.org/3/using/cmdline.html#envvar-PYTHONHASHSEED).
 """,
     r"""
 The Fenwick tree stores float partial sums, updated by adding `new_weight - old_weight`.
@@ -2845,8 +2582,6 @@ of many independent choices, so it concentrates around the expected share. Short
 imbalance remains: with n requests over n servers, the busiest gets about
 `log n / log log n` requests. **"Power of two choices"** (pick two at random and use the
 less loaded) drops that to about `log log n`, if processes can see load.
-
-Look up: [balls into bins](https://en.wikipedia.org/wiki/Balls_into_bins_problem).
 """,
     r"""
 - **Inject the randomness:** pass a `random.Random(seed)` into the pool. With a fixed seed
@@ -2877,8 +2612,6 @@ inconsistent.
 - the shared expiry queue then needs its own lock.
 
 That's more complex for little gain; start with one lock and measure.
-
-Look up: [threading.Lock](https://docs.python.org/3/library/threading.html#lock-objects).
 """,
     r"""
 First, the solution raises `ValueError` when a timestamp goes backwards; that check has to
@@ -2908,8 +2641,6 @@ Options:
   high-volume rate limiters.
 
 With a small `burst`, the sliding log is cheap, so I'd ship it.
-
-Look up: [rate limiting](https://en.wikipedia.org/wiki/Rate_limiting).
 """,
     r"""
 - **A shared store:** each process asks Redis `SET msg:<hash> 1 NX EX 10`: set the key
@@ -2923,8 +2654,6 @@ Look up: [rate limiting](https://en.wikipedia.org/wiki/Rate_limiting).
 
 Also decide whose clock defines the 10 seconds: the shared store's expiry, not each
 machine's own clock.
-
-Look up: [Redis SET (NX, EX)](https://redis.io/docs/latest/commands/set/).
 """,
 ]
 
@@ -2978,8 +2707,6 @@ What works:
   Fenwick tree for prefix maxima on the third dimension: needed for 100,000 boxes.
 - **Rotation** still works by sorting each box's three sides, by the same argument as
   for 2-D.
-
-Look up: [longest increasing subsequence](https://en.wikipedia.org/wiki/Longest_increasing_subsequence).
 """,
 ]
 
@@ -3010,9 +2737,6 @@ too many to try one by one, but **meet in the middle** works:
 
 That's about O(2^15 × log 2^15) instead of 2^30. An integer-programming solver, or a
 branch-and-bound search with good pruning, also handles 30 items easily.
-
-Look up: [meet-in-the-middle](https://en.wikipedia.org/wiki/Meet-in-the-middle_attack),
-[knapsack problem](https://en.wikipedia.org/wiki/Knapsack_problem).
 """,
     r"""
 Run the loops **forwards** (c from the job's CPU up to `cpu`, m from its memory up to
@@ -3085,8 +2809,6 @@ It's correct because appending never makes a string smaller: once a complete nam
 smallest entry in the heap, nothing still in the heap can lead to a smaller name. Memory
 is the heap's frontier, not the whole output. For nested patterns, parse first, then run
 the same search over the parse tree's positions.
-
-Look up: [heapq](https://docs.python.org/3/library/heapq.html).
 """,
     r"""
 Different choices can produce the **same** string: `{a,ab}{b,c}` gives `ab` once, but
@@ -3123,8 +2845,6 @@ Union-find can't split groups, and the offline tricks need all events in advance
 
 I'd ship local repair with a periodic full rebuild, since it is simple and fast on real
 social graphs.
-
-Look up: [dynamic connectivity](https://en.wikipedia.org/wiki/Dynamic_connectivity).
 """,
     r"""
 It keeps a union-find over the n people (parent and size arrays, O(n)) plus the number of
@@ -3163,8 +2883,6 @@ root `ra` is attached under root `rb` at time t, store `time[ra] = t` on that ed
 
 Path compression must stay off, because it rewires nodes and loses the recorded times.
 This is a simple persistent union-find.
-
-Look up: [disjoint-set data structure](https://en.wikipedia.org/wiki/Disjoint-set_data_structure).
 """,
 ]
 
@@ -3181,8 +2899,6 @@ course unlocks. In general this scheduling problem is NP-hard.
 all in `mask`. If at most k are available, take them all; otherwise try every k-sized
 subset of them. A BFS from the empty mask to the full mask gives the answer. Enumerating
 subsets of subsets bounds the work by about 3^n, about 14 million for n = 15.
-
-Look up: [bitmask DP](https://cp-algorithms.com/algebra/all-submasks.html).
 """,
     r"""
 Adding `u → v` creates a cycle exactly when `v` can already reach `u`.
@@ -3201,8 +2917,6 @@ Replace Kahn's FIFO queue with a **min-heap** of available courses: always take 
 smallest-numbered course whose prerequisites are done. Each step picks the smallest
 possible next course, so the resulting order is the lexicographically smallest valid
 one. Cost: O((n + m) log n).
-
-Look up: [heapq](https://docs.python.org/3/library/heapq.html).
 """,
     r"""
 **DFS with three colours** reports it more easily. A course is white (unvisited), gray (on
@@ -3214,8 +2928,6 @@ on your stack. Write the DFS with an explicit stack in Python, since chains can 
 To name it, take any remaining course and keep stepping to a remaining prerequisite;
 every remaining course has one, so you must eventually revisit a course, and the steps
 between the two visits are a cycle. That's an extra O(n) pass.
-
-Look up: [cycle detection in DFS](https://en.wikipedia.org/wiki/Depth-first_search).
 """,
 ]
 
@@ -3301,8 +3013,6 @@ before multiplying by the program, so the cycle can be enormous.
 You can't store every state seen. Use Floyd's or Brent's cycle detection, which needs
 O(1) memory, on the states at the start of each run, and stop early if the robots are
 both back in a state seen at a checkpoint.
-
-Look up: [cycle detection](https://en.wikipedia.org/wiki/Cycle_detection).
 """,
     r"""
 At this size the idea needs care. There are 10^8 cells × 4 directions = 4 × 10^8 states,
@@ -3320,8 +3030,6 @@ What works:
   the next shelf with a per-row and per-column sorted list of shelf positions (`bisect`).
 - **Binary lifting** pays off when you have many start states or many different `times`
   queries on a graph small enough to tabulate, as with part 2's sizes.
-
-Look up: [binary lifting (cp-algorithms)](https://cp-algorithms.com/graph/lca_binary_lifting.html).
 """,
     r"""
 The **single-step function** first: `(grid, cell, direction, command) → (cell,

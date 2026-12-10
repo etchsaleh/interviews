@@ -330,7 +330,8 @@ def test_every_discussion_question_has_a_sample_answer(client):
     for p in ALL_PROBLEMS:
         if p.get("discussion"):
             assert len(p["discussion_answers"]) == len(p["discussion"]), p["id"]
-            assert all("Look up:" in a or "```" in a or len(a) > 300 for a in p["discussion_answers"]), p["id"]
+            assert all("```" in a or len(a.strip()) > 250 for a in p["discussion_answers"]), p["id"]
+            assert not any("Look up:" in a or "://" in a for a in p["discussion_answers"]), p["id"]
     page = client.get("/problem/stripe-ledger").get_data(as_text=True)
     assert page.count('class="model-answer"') == 4
     page = client.get("/problem/g-course-plan").get_data(as_text=True)

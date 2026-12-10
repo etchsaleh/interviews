@@ -1096,11 +1096,7 @@ daylight saving, so store zone names, not offsets, and convert per date.
 
 
 # ---------------------------------------------------------------- Discussion follow-ups
-# One sample answer per discussion question, in the same order. Each ends with "Look up:"
-# pointers to stable, official references for the concepts it names.
-
-PY = "https://docs.python.org/3/library/"
-WIKI = "https://en.wikipedia.org/wiki/"
+# One sample answer per discussion question, in the same order.
 
 DISCUSSION_ANSWERS = {}
 
@@ -1116,8 +1112,6 @@ requests' `RELEASE`s would then free slots the new requests are using (or fail a
 count no longer matches reality. Health decides whether **new** requests go there;
 load counts what is **already** there. If unhealthy means "those requests failed", the caller
 retries them elsewhere and releases them explicitly, which keeps the bookkeeping in one place.
-
-Look up: [load balancing](https://en.wikipedia.org/wiki/Load_balancing_(computing)).
 """,
     f"""
 Index datacenters by location so a request only looks at nearby ones:
@@ -1133,8 +1127,6 @@ Health and capacity: keep only datacenters that are healthy **and** have room in
 Remove one when it turns unhealthy or fills up, re-insert it when it recovers or a slot
 frees: O(log n) in a tree, O(1) in a bucket. Also say that the output's full candidate list is
 O(n) per request by itself, so at this scale that part of the format would have to go.
-
-Look up: [Geohash]({WIKI}Geohash), [k-d tree]({WIKI}K-d_tree).
 """,
     """
 Follow the statement: it says to sort by the rounded km, and the tie then goes to the name.
@@ -1181,8 +1173,6 @@ never empties its own; run a periodic sweep as well: keep a
 min-heap of `(last_seen, merchant)` (or a TTL cache) and drop merchants unseen for more than 30
 seconds with no active alerts. Memory is then proportional to the merchants active in the last
 30 seconds.
-
-Look up: [`collections.deque`]({PY}collections.html#collections.deque).
 """,
     """
 Switch from "process each log as it arrives" to **event time with a watermark**:
@@ -1196,8 +1186,6 @@ Switch from "process each log as it arrives" to **event time with a watermark**:
 
 The cost is latency: alerts fire 5 seconds later. Stream processors such as Flink and Kafka
 Streams handle exactly this with "bounded out-of-orderness" watermarks.
-
-Look up: [Flink: timely stream processing](https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/).
 """,
     f"""
 Combine a few standard techniques:
@@ -1211,9 +1199,6 @@ Combine a few standard techniques:
 - **Per-merchant baselines:** compare with that merchant's normal error rate, not a global 1%.
 - **Burn-rate alerts:** page when the error budget is being spent fast over both a short and
   a long window (the SRE approach).
-
-Look up: [Google SRE workbook: alerting on SLOs](https://sre.google/workbook/alerting-on-slos/),
-[hysteresis]({WIKI}Hysteresis).
 """,
     f"""
 Shard by `merchant_id`: all of a merchant's state lives on one worker, so the window and
@@ -1227,9 +1212,6 @@ alerts never need cross-machine coordination.
   `(timestamp, merchant, code, event)` if one global order is needed.
 - A hot merchant can be split further by status code, since alerts are per
   `(merchant, code)`; only the success total must then be shared.
-
-Look up: [consistent hashing]({WIKI}Consistent_hashing),
-[Kafka: topics and partitions](https://kafka.apache.org/documentation/#intro_concepts_and_terms).
 """,
 ]
 
@@ -1245,8 +1227,6 @@ smaller list to the larger (O(n log n) in total).
 What it can't do: **split** a ring. Union-find only merges; there's no way to undo a link (see
 the deletion question). It also can't say **why** two customers are linked (the path of shared
 keys) unless you store the edges separately.
-
-Look up: [disjoint-set data structure]({WIKI}Disjoint-set_data_structure).
 """,
     """
 Treat very common keys as weak evidence instead of a hard link:
@@ -1324,9 +1304,6 @@ the response reveals nothing.
 What can go wrong: a real card in the gap may get the **wrong** brand, so it's routed to the
 wrong network, quoted the wrong fees or declined. Filling also hides bad source data, so log
 every gap you fill and alert when gaps appear or grow.
-
-Look up: [OWASP: carding](https://owasp.org/www-community/attacks/Carding),
-[payment card number (BIN/IIN)]({WIKI}Payment_card_number).
 """,
     """
 Sorting and printing stay the same; only the pass changes. Instead of stretching a
@@ -1361,8 +1338,6 @@ def brand_of(offset):
 it because there are no gaps. For many BINs, keep a dict from BIN to its `(starts, brands)`
 arrays, or one sorted array of full 16-digit numbers across all BINs. Build once, query in
 O(log n), and rebuild (or swap in a new copy) when the metadata changes.
-
-Look up: [`bisect`]({PY}bisect.html).
 """,
 ]
 
@@ -1382,9 +1357,6 @@ int(100 * 1.15)    # 114, not 115
 Integer cents are exact for sums. `Fraction` is exact for proration (`1500 * Fraction(2, 7)`).
 `Decimal` is exact for decimal amounts and lets you choose the rounding:
 `Decimal("2.675").quantize(Decimal("0.01"), ROUND_HALF_UP)` is `2.68`.
-
-Look up: [floating-point arithmetic: issues and limitations](https://docs.python.org/3/tutorial/floatingpoint.html),
-[`fractions`]({PY}fractions.html), [`decimal`]({PY}decimal.html).
 """,
     """
 Prorate by **time on each plan**, not by session count: someone on `fixed` for 10 days of a
@@ -1395,8 +1367,6 @@ Data you need: a plan history per user, `(plan, start, end)` with timestamps for
 plus timestamps on usage records so tokens are assigned to the plan that was active when they
 were used. This is how subscription billing systems such as Stripe Billing prorate: by the
 fraction of the billing period on each price.
-
-Look up: [Stripe: prorations](https://docs.stripe.com/billing/subscriptions/prorations).
 """,
     f"""
 Make prices **versioned and immutable**: never edit a price; add a new version with an
@@ -1414,9 +1384,6 @@ Each session is billed at the version in effect when it happened. Group usage by
 plan. The invoice lists one line per version, so the customer can see the change. Stripe
 models it the same way: a price's amount can't be changed after it's created, so you create a
 new price and archive the old one.
-
-Look up: [Stripe: manage prices](https://docs.stripe.com/products-prices/manage-prices),
-[`bisect`]({PY}bisect.html).
 """,
     """
 Make every step safe to repeat:
@@ -1430,9 +1397,6 @@ Make every step safe to repeat:
   (Stripe's `Idempotency-Key` header), so a retry after a timeout can't charge twice.
 - **Checkpoints:** process users in batches and record progress, so a crash resumes instead
   of restarting.
-
-Look up: [Stripe API: idempotent requests](https://docs.stripe.com/api/idempotent_requests),
-[Stripe blog: idempotency](https://stripe.com/blog/idempotency).
 """,
 ]
 
@@ -1501,8 +1465,6 @@ local = datetime(2026, 3, 9, 9, 0, tzinfo=ny)
 # the offset is picked for that date
 utc = local.astimezone(ZoneInfo("UTC"))
 ```
-
-Look up: [`zoneinfo`]({PY}zoneinfo.html), [IANA time zone database](https://www.iana.org/time-zones).
 """,
 ]
 
@@ -1523,8 +1485,6 @@ In the OA, use the plain sort: the hidden tests compare exact strings, and the p
 what the reference produces. In production, IDs are case-sensitive identifiers (Stripe ids
 are), so compare them exactly. For **display** to people, a case-insensitive order
 (`key=str.casefold`) reads better. Either way, the order must be deterministic.
-
-Look up: [Sorting HOW TO](https://docs.python.org/3/howto/sorting.html).
 """,
     """
 Store credit first suits a merchant who wants to keep the money in their business (gift-card
@@ -1544,8 +1504,6 @@ class RefundPolicy(Enum):
 
 `refund()` asks the policy for the order of destinations and walks it, capping each at what
 that tender paid. The tests then cover each policy separately.
-
-Look up: [Stripe: refunds](https://docs.stripe.com/refunds).
 """,
     f"""
 `0.05` and `1.15` have no exact binary representation, so products land just below or above
@@ -1564,9 +1522,6 @@ Safer options:
 - `Decimal("0.05")`: exact decimal arithmetic with an explicit rounding mode.
 - **Basis points** as integers (5% = 500 bps):
   `portion * (10_000 + bps) // 10_000` uses only integers, and you choose the rounding.
-
-Look up: [floating-point issues](https://docs.python.org/3/tutorial/floatingpoint.html),
-[`fractions`]({PY}fractions.html), [`decimal`]({PY}decimal.html).
 """,
     f"""
 Keep each customer's cards in a **min-heap** keyed by `(valid_before, card_id)`, which is
@@ -1581,8 +1536,6 @@ exactly the order they're used in:
 Expired cards deeper in the heap are removed lazily when they reach the top, so no full scan is
 needed. For the sorted-by-id output, sort only the k cards actually debited. At very large
 scale, shard customers across machines; a customer's cards stay together.
-
-Look up: [`heapq`]({PY}heapq.html).
 """,
 ]
 
@@ -1603,9 +1556,6 @@ Federal Reserve's holiday schedule; other countries and rails have their own. St
 (a table per rail, versioned by year and loaded at start-up), not hard-coded dates. The
 `holidays` package on PyPI is useful for prototypes, but production should use the operator's
 published calendar.
-
-Look up: [`holidays` on PyPI](https://pypi.org/project/holidays/),
-[ACH in the US]({WIKI}Automated_clearing_house).
 """,
     f"""
 With a heap, each fund is pushed once and popped once, so all `BALANCE` queries together cost
@@ -1617,8 +1567,6 @@ uses it. The heap matters for long-running ledgers and streams with many queries
 
 A production ledger would store settled and pending entries in a database, with indexes on
 `(account, settle_day)`.
-
-Look up: [`heapq`]({PY}heapq.html).
 """,
     f"""
 Return an explicit rejection the caller can act on, not silence:
@@ -1637,9 +1585,6 @@ Retrying automatically the next day is a product decision, so don't do it silent
 customer may no longer want the transfer, or may already have sent it another way, so a hidden
 retry risks double funding. Offer it as an explicit option (a scheduled transfer), and make
 every request carry an idempotency key so a client's own retry can't be counted twice.
-
-Look up: [Stripe API: errors](https://docs.stripe.com/api/errors),
-[Stripe API: idempotent requests](https://docs.stripe.com/api/idempotent_requests).
 """,
     f"""
 The limit check is check-then-update: read the totals, compare, add. Two servers can both read
@@ -1658,9 +1603,6 @@ For a deterministic order among same-timestamp requests, assign a sequence numbe
 place (the partition or the database) and break ties by `(timestamp, sequence)`. Without a
 central sequencer, Lamport timestamps with the server id as a tie-break still give every
 server the same total order.
-
-Look up: [PostgreSQL: explicit locking](https://www.postgresql.org/docs/current/explicit-locking.html),
-[Lamport timestamp]({WIKI}Lamport_timestamp).
 """,
 ]
 
@@ -1875,9 +1817,6 @@ ON CONFLICT (event_id) DO NOTHING;
 
 Avoid a Bloom filter as the only check: a false positive would silently drop a real
 payment event.
-
-Look up: [Stripe: idempotent requests](https://docs.stripe.com/api/idempotent_requests),
-[PostgreSQL INSERT … ON CONFLICT](https://www.postgresql.org/docs/current/sql-insert.html).
 """,
     """
 Dropping is wrong when the event is **early, not invalid**: a `capture` delivered before its
@@ -1894,8 +1833,6 @@ Better options:
   source of truth instead of applying the event's delta.
 - Still reject what is truly impossible (a refund of a payment that was never captured), and
   log it for investigation rather than dropping it silently.
-
-Look up: [Stripe: webhooks](https://docs.stripe.com/webhooks).
 """,
     """
 Keep the rules as **data**, in one place, and the effects as small functions:
@@ -1919,9 +1856,6 @@ handler(payment, event)
 A new state is then a few new keys and one handler. Use an `Enum` for states so a typo fails
 loudly, and generate tests from the table: every (state, event) pair not in it must be
 ignored. Write a sequence of real events as a test for each path through the lifecycle.
-
-Look up: [finite-state machine](https://en.wikipedia.org/wiki/Finite-state_machine),
-[`enum`](https://docs.python.org/3/library/enum.html).
 """,
     """
 **Partition by `payment_id`:** use it as the message key (for example in Kafka), so all of a
@@ -1939,8 +1873,5 @@ Either way, an `authorize` can race a block that is in flight. Decide the rule e
 by event time (compare against the block's timestamp) or by processing time ("blocked once
 this worker has seen it"). For risk, err on the side of blocking, and accept that a few
 authorizations near the cutoff may need review.
-
-Look up: [Apache Kafka documentation](https://kafka.apache.org/documentation/),
-[log compaction](https://kafka.apache.org/documentation/#compaction).
 """,
 ]
