@@ -3416,6 +3416,478 @@ process_events([
 PROBLEMS.append(EVENTS)
 
 
+# ============================================================ subscription and usage billing
+BILLING_USAGE_SOLUTION = '''from collections import defaultdict
+
+DAYS = 30   # every billing cycle; totals are kept multiplied by 30 so they stay whole
+
+
+def subscription_totals(subscriptions: list[str], changes: list[str]) -> dict[str, int]:
+    """Each user's subscription charge times 30 (exact: no rounding yet)."""
+    totals = defaultdict(int)
+    active = {}                                     # subscription id -> (user, cost, start day)
+    for row in subscriptions:
+        user, sub, cost = row.split(",")
+        totals[user] += 0
+        active[sub] = (user, int(cost), 1)
+    parsed = []
+    for row in changes:
+        user, old, new, cost, day = row.split(",")
+        parsed.append((int(day), user, old, new, int(cost)))
+    parsed.sort(key=lambda change: change[0])       # a chain's days strictly increase
+    for day, user, old, new, cost in parsed:
+        totals[user] += 0
+        if old != "-":                              # "-" adds a subscription without replacing one
+            _, old_cost, start = active.pop(old)
+            totals[user] += old_cost * (day - start)
+        active[new] = (user, cost, day)
+    for user, cost, start in active.values():       # still active at the end of day 30
+        totals[user] += cost * (DAYS + 1 - start)
+    return totals
+
+
+def tier_ladders(pricing: list[str]) -> dict[str, list[tuple[float, int]]]:
+    """Product -> [(upper bound, unit price)] sorted by bound; the unlimited tier is last."""
+    ladders = defaultdict(list)
+    for row in pricing:
+        fields = row.split(",")
+        product, price = fields[0], int(fields[-1])
+        bound = float("inf") if len(fields) == 2 or fields[1] == "INF" else int(fields[1])
+        ladders[product].append((bound, price))
+    for ladder in ladders.values():
+        ladder.sort()
+    return ladders
+
+
+def usage_charge(quantity: int, ladder: list[tuple[float, int]]) -> int:
+    """Each unit at the price of its own tier (marginal pricing)."""
+    charge, below = 0, 0                            # `below`: units already priced
+    for bound, price in ladder:
+        if quantity <= below:
+            break
+        units = min(quantity, bound) - below
+        charge += int(units) * price
+        below = bound
+    return charge
+
+
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    totals = subscription_totals(subscriptions, changes)
+    quantities = defaultdict(int)                   # (user, product) -> total quantity
+    for row in usage:
+        user, product, quantity = row.split(",")
+        totals[user] += 0
+        quantities[user, product] += int(quantity)
+    ladders = tier_ladders(pricing)
+    for (user, product), quantity in quantities.items():
+        totals[user] += DAYS * usage_charge(quantity, ladders[product])
+    return [[user, str(totals[user] // DAYS)] for user in sorted(totals)]
+'''
+
+BILLING_USAGE_BRUTE = '''
+def _brute(subscriptions, changes, pricing, usage):
+    """Day by day for subscriptions, unit by unit for usage."""
+    users = {r.split(",")[0] for r in subscriptions + changes + usage}
+    active = {}
+    for r in subscriptions:
+        u, s, c = r.split(",")
+        active[s] = (u, int(c))
+    pending = [r.split(",") for r in changes]
+    scaled = dict.fromkeys(users, 0)
+    for day in range(1, 31):
+        todo = [c for c in pending if int(c[4]) == day]
+        while todo:
+            for c in list(todo):
+                u, old, new, cost, _ = c
+                if old == "-" or old in active:
+                    active.pop(old, None)
+                    active[new] = (u, int(cost))
+                    todo.remove(c)
+        for u, c in active.values():
+            scaled[u] += c
+    tiers = {}
+    for r in pricing:
+        f = r.split(",")
+        b = None if len(f) == 2 or f[1] == "INF" else int(f[1])
+        tiers.setdefault(f[0], []).append((b, int(f[-1])))
+    qty = {}
+    for r in usage:
+        u, p, q = r.split(",")
+        qty[u, p] = qty.get((u, p), 0) + int(q)
+    for (u, p), q in qty.items():
+        for k in range(1, q + 1):
+            fits = [(b, pr) for b, pr in tiers[p] if b is not None and k <= b]
+            price = min(fits)[1] if fits else [pr for b, pr in tiers[p] if b is None][0]
+            scaled[u] += 30 * price
+    return [[u, str(scaled[u] // 30)] for u in sorted(users)]
+'''
+
+BILLING_USAGE = {
+    "id": "stripe-usage-billing",
+    "title": "Subscription and Usage-Based Billing Calculator",
+    "difficulty": "Medium",
+    "category": "Stripe",
+    "tags": ["money", "proration", "tiered pricing", "hash map", "sorting", "parsing"],
+    "entry": "calculate_monthly_charges",
+    "mode": "script",
+    "target_minutes": 60,
+    "timeout": 30,
+    "description": """
+*Reported from a Stripe online assessment (cumulative parts). The sources show the billing
+overview, the subscription format, the five-field change format and an example of chained
+changes; the original requirements for parts 4 and 5 aren't available. Parts 4 and 5 here are
+ours: they organize the existing rules for marginal-tier pricing and combined invoices, and
+aren't text recovered from the interview. The usage and tier layouts, the number limits, the
+marker for an addition and the function signature are also ours. About 90% the same as the
+reported question.*
+
+Stripe Billing lets companies bill customers for subscriptions, plan changes and usage: a
+fixed monthly fee, an upgrade partway through the month, and usage charges for API calls or
+storage, all consolidated into **one invoice per customer** at the end of the month. Build a
+simplified version of that billing engine.
+
+```python
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]: ...
+```
+
+Every part uses this one function; inputs a part doesn't use yet are empty lists.
+
+**General rules:**
+
+- All inputs are well-formed and valid. Money is in USD cents (`1000` is $10.00).
+- A billing cycle is exactly **30 days**, numbered 1 through 30.
+- Subscription IDs are unique across all subscriptions; a user may have several at once.
+- Charges are **floored to the cent only once**, right before charging: $10.66666 for
+  `subscription_1` and $20.66666 for `subscription_2` is `floor(1066.666 + 2066.666) = 3133`.
+- Return one `[user_id, total_as_string]` row per user, e.g. `["user_1", "3500"]`, **sorted by
+  user ID** as plain strings; `[]` when there are no users.
+
+Limits: at most 10⁴ records across the four lists; `0 ≤ monthly_cost ≤ 10⁹`;
+`0 ≤ quantity ≤ 10⁶`; `0 ≤ unit_price ≤ 10⁶`; finite tier bounds between 1 and 10¹⁰.
+Every total multiplied by 30 fits in a signed 64-bit integer.
+
+**Part 1: monthly charges from subscriptions.** Each subscription is
+`user_id,subscription_id,monthly_cost`. A user's charge is the sum of their subscriptions'
+monthly costs.
+
+```python
+calculate_monthly_charges(["user_1,sub_a,1000", "user_1,sub_b,2500",
+                           "user_2,sub_c,500", "user_2,sub_d,3000",
+                           "user_2,sub_e,1500", "user_3,sub_f,2000"], [], [], [])
+# [["user_1", "3500"], ["user_2", "5000"], ["user_3", "2000"]]
+```
+""",
+    "parts": [
+        {
+            "title": "Monthly charges from subscriptions",
+            "description": """
+Up to 10⁴ subscriptions.
+""",
+        },
+        {
+            "title": "Mid-month subscription changes",
+            "description": """
+Customers upgrade, downgrade and change plans partway through a cycle, so charges are
+**prorated** by the days each version was active. All initial subscriptions start on day 1.
+
+Each change is `user_id,old_subscription_id,new_subscription_id,new_monthly_cost,change_day`.
+On `change_day`, the old subscription ends (it's active up to, **not including**, that day)
+and the new one starts that day. A later change may replace the new one in turn (a chain).
+
+- `charge = monthly_cost × days_active / 30`
+- replaced on day `t`: `days_active = t - start_day`
+- still active at the end of the cycle: `days_active = 31 - start_day`
+
+Changes may arrive **in any order**; along one chain the days strictly increase. Keep every
+fraction exact and floor only each user's final total.
+
+```python
+calculate_monthly_charges(
+    ["user_1,sub_a,1000", "user_1,sub_b,2500", "user_2,sub_c,500", "user_3,sub_d,2000"],
+    ["user_1,sub_a,sub_a_plus,1500,11", "user_1,sub_a_plus,sub_a_pro,3000,21",
+     "user_2,sub_c,sub_c_premium,1200,16"], [], [])
+# [["user_1", "4333"], ["user_2", "850"], ["user_3", "2000"]]
+```
+
+```text
+user_1: sub_a       1000 × 10/30    (days 1-10)
+        sub_a_plus  1500 × 10/30    (days 11-20)
+        sub_a_pro   3000 × 10/30    (days 21-30)
+        sub_b       2500 × 30/30
+        total 130000 / 30 = 4333.33 -> 4333
+user_2: 500 × 15/30 + 1200 × 15/30 = 850
+user_3: 2000
+```
+
+```python
+calculate_monthly_charges(["u,s1,1000", "u,s2,2000"],
+                          ["u,s2,s2_plus,3000,29", "u,s1,s1_plus,2000,29"], [], [])
+# [["u", "3133"]]
+```
+
+The two subscriptions contribute `32000 / 30` and `62000 / 30`. Floor only their sum:
+`floor(94000 / 30) = 3133`; flooring them separately gives `3132`.
+""",
+        },
+        {
+            "title": "Flat-rate usage billing",
+            "description": """
+**Additions:** an `old_subscription_id` of `-` adds a new subscription on `change_day`
+without replacing anything (otherwise the old ID is active and belongs to the user). Every
+new ID is globally fresh, and later changes may replace an added subscription.
+
+**Usage:** each row of `usage` is `user_id,product_id,quantity`. Sum the quantities per
+user and product first. In this part each product has one `pricing` row,
+`product_id,unit_price`, and its charge is the summed quantity × `unit_price`. Usage
+charges don't depend on subscription changes.
+
+Every user mentioned in `subscriptions`, `changes` or `usage` gets a row, **even when the
+total is 0**. A user may have usage and no subscriptions.
+
+```python
+calculate_monthly_charges(
+    ["u1,s1,3000"], ["u4,-,s4,600,16", "u1,-,s_extra,900,21"], ["api,3", "storage,2"],
+    ["u1,api,10", "u2,storage,5", "u1,api,5", "u3,api,0"])
+# [["u1", "3345"], ["u2", "10"], ["u3", "0"], ["u4", "300"]]
+```
+
+```text
+u1: s1 3000 + s_extra 900 × 10/30 (days 21-30) = 3300
+    api: 10 + 5 = 15 units × 3 = 45      -> 3345
+u2: storage 5 × 2                         -> 10
+u3: api 0 units                           -> 0
+u4: s4 600 × 15/30 (days 16-30)           -> 300
+```
+""",
+        },
+        {
+            "title": "Marginal tiered usage pricing",
+            "description": """
+Each `pricing` row is now `product_id,upper_bound,unit_price`, so different ranges of a
+product's usage have different unit prices.
+
+- A product's rows may be unordered. Finite bounds are distinct **cumulative** quantities;
+  exactly one row per product has the bound `INF` (no limit). A two-field row as in part 3
+  also means `INF`.
+- After sorting the finite bounds, the first tier prices units 1 through its bound, the
+  next tier the units after that through its own bound, and so on; the unlimited tier
+  prices the rest. Each unit is charged **at the price of its own tier**: crossing a
+  boundary doesn't reprice earlier units.
+- Sum a user's rows for a product **before** charging (don't restart the ladder per row).
+  Each user-product pair uses the bounds separately: users don't share allowances.
+
+```python
+calculate_monthly_charges(["u1,s1,1000", "u1,s2,2000"], ["u1,s1,s1_plus,2000,15"],
+                          ["api,3,100", "api,INF,50"], ["u1,api,2", "u1,api,5"])
+# [["u1", "4033"]]
+```
+
+The changed subscription contributes `(14 × 1000 + 16 × 2000) / 30`; the other `2000`.
+Usage is `7` units: `3 × 100 + 4 × 50 = 500`. Total: `floor(106000 / 30 + 500) = 4033`.
+
+```python
+calculate_monthly_charges([], [], ["storage,2", "api,2,100", "api,INF,40"],
+                          ["u1,storage,10", "u1,api,3", "u2,api,1"])
+# [["u1", "260"], ["u2", "100"]]
+```
+
+`storage` is flat: `10 × 2 = 20`. `api` charges 100 for units 1 and 2, then 40: `u1` pays
+`2 × 100 + 1 × 40 = 240`, so `20 + 240 = 260`; `u2` pays `100`.
+""",
+        },
+        {
+            "title": "Combined monthly invoice",
+            "description": """
+Put it all together into one invoice per user. This is the final combined task, not a new
+input mode:
+
+1. Process each user's replacements in chronological order, even when the rows are
+   unordered; a replacement may refer to an ID introduced by an earlier change.
+2. Add the exact prorated contribution of every subscription version over its active days.
+3. Sum usage per user and product, and add its marginal-tier charge.
+4. Floor each user's combined total **once**, keep zero-total users, and sort by user ID.
+
+```python
+calculate_monthly_charges(
+    ["b,s1,1000", "a,s2,700"],
+    ["a,s2,s3,1000,16", "b,-,s4,100,30", "c,-,s5,0,5"],
+    ["api,100,2", "api,INF,1", "storage,3"],
+    ["a,api,150", "b,storage,0", "a,api,50"])
+# [["a", "1150"], ["b", "1003"], ["c", "0"]]
+```
+
+```text
+a: 700 × 15/30 + 1000 × 15/30 = 850
+   api 200 units: 100 × 2 + 100 × 1 = 300  -> 1150
+b: 1000 + 100 × 1/30 (day 30 only) = 1003.33
+   storage 0 units                         -> 1003
+c: s5 costs 0                              -> 0
+```
+""",
+        },
+    ],
+    "discussion": [
+        "Why keep each user's total multiplied by 30 instead of using floats? What changes when cycles have 28 to 31 days?",
+        "In production, plan changes can be invalid: an unknown old ID, a change before the subscription started, a duplicate. How would you handle them?",
+        "Stripe also offers volume pricing, where the tier the total reaches prices every unit. How would you support both pricing modes?",
+        "Millions of usage events a day: how would you aggregate them without storing every row, and keep each invoice reproducible?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- Keep money exact by scaling: add `cost * days` (an `int`) and divide by 30 once at the end.
+  `1000 * (10 / 30)` is a float, and summing floats can floor one cent short.
+- `//` floors for non-negative numbers: `94000 // 30 == 3133`.
+- `defaultdict(int)`: `totals[user] += 0` registers a user with a zero total.
+- `fields = row.split(",")` then `fields[-1]` is the last field, whatever the row's length.
+- `float("inf")` compares greater than every int, so `sorted` puts the unlimited tier last.
+- Tuple keys: `quantities[user, product] += q` sums per pair.
+- `sorted(totals)` sorts the keys as strings: `"user_10" < "user_2"`.
+""",
+    "starter": '''def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    pass
+''',
+    "solution": BILLING_USAGE_SOLUTION,
+    "editorial": [],
+    "tests": [
+        T(1, """
+            result = calculate_monthly_charges(["user_1,sub_a,1000", "user_1,sub_b,2500", "user_2,sub_c,500",
+                                                "user_2,sub_d,3000", "user_2,sub_e,1500", "user_3,sub_f,2000"],
+                                               [], [], [])
+        """, [["user_1", "3500"], ["user_2", "5000"], ["user_3", "2000"]], label="example from the statement"),
+        T(1, """
+            result = [calculate_monthly_charges(["user_2,x,0", "user_10,y,5", "user_1,z,1", "user_10,w,6"],
+                                                [], [], []),
+                      calculate_monthly_charges([], [], [], [])]
+        """, [[["user_1", "1"], ["user_10", "11"], ["user_2", "0"]], []],
+           label="sorted as strings ('user_10' < 'user_2'); a zero-cost user is kept; no users"),
+        T(1, """
+            out = calculate_monthly_charges([f"u{i % 100},s{i},{i}" for i in range(10_000)], [], [], [])
+            result = [len(out), out[0], out[-1]]
+        """, [100, ["u0", "495000"], ["u99", "504900"]], label="10,000 subscriptions", time_limit_ms=6000),
+        T(2, """
+            result = calculate_monthly_charges(
+                ["user_1,sub_a,1000", "user_1,sub_b,2500", "user_2,sub_c,500", "user_3,sub_d,2000"],
+                ["user_1,sub_a,sub_a_plus,1500,11", "user_1,sub_a_plus,sub_a_pro,3000,21",
+                 "user_2,sub_c,sub_c_premium,1200,16"], [], [])
+        """, [["user_1", "4333"], ["user_2", "850"], ["user_3", "2000"]], label="example: a chain of changes"),
+        T(2, """
+            result = calculate_monthly_charges(["u,s1,1000", "u,s2,2000"],
+                                               ["u,s2,s2_plus,3000,29", "u,s1,s1_plus,2000,29"], [], [])
+        """, [["u", "3133"]], label="example: floor once (flooring each subscription gives 3132)"),
+        T(2, """
+            result = calculate_monthly_charges(["w,p,900", "w,q,600", "v,a,1000"],
+                                               ["v,b,c,3000,21", "w,q,q2,3000,30", "v,a,b,1500,11", "w,p,p2,300,1"],
+                                               [], [])
+        """, [["v", "1833"], ["w", "980"]],
+           label="a chain listed backwards; a change on day 1 (old gets 0 days) and on day 30 (new gets 1)"),
+        T(2, """
+            result = calculate_monthly_charges(["u,a,223", "u,b,2690"], ["u,b,b0,0,23", "u,a,a0,0,11"], [], [])
+        """, [["u", "2047"]],
+           label="exact: 61410 / 30 is 2047, but summing floats cost * (days / 30) gives 2046.9999999999998"),
+        T(2, """
+            subs = [f"u{i % 250},s{i},{1000 + i}" for i in range(2000)]
+            changes = []
+            for i in range(2000):
+                prev = f"s{i}"
+                for k, day in enumerate((5, 12, 20, 27)):
+                    changes.append(f"u{i % 250},{prev},s{i}_{k},{(i * 7 + k * 13) % 5000},{day}")
+                    prev = f"s{i}_{k}"
+            out = calculate_monthly_charges(subs, changes[::-1], [], [])
+            result = [len(out), out[0], out[-1]]
+        """, [250, ["u0", "14251"], ["u99", "19161"]], label="10,000 records, changes in reverse order",
+           time_limit_ms=6000),
+        T(3, """
+            result = calculate_monthly_charges(
+                ["u1,s1,3000"], ["u4,-,s4,600,16", "u1,-,s_extra,900,21"], ["api,3", "storage,2"],
+                ["u1,api,10", "u2,storage,5", "u1,api,5", "u3,api,0"])
+        """, [["u1", "3345"], ["u2", "10"], ["u3", "0"], ["u4", "300"]], label="example from the statement"),
+        T(3, """
+            result = [calculate_monthly_charges([], ["z,-,n1,3000,30", "y,-,n2,0,1"], ["api,7"], ["x,api,0"]),
+                      calculate_monthly_charges(["u,a,100"], ["u,n,m,600,20", "u,-,n,300,10"], [], [])]
+        """, [[["x", "0"], ["y", "0"], ["z", "100"]], [["u", "420"]]],
+           label="users only in changes or usage, zero totals kept; an addition replaced later, rows unordered"),
+        T(4, """
+            result = [calculate_monthly_charges(["u1,s1,1000", "u1,s2,2000"], ["u1,s1,s1_plus,2000,15"],
+                                                ["api,3,100", "api,INF,50"], ["u1,api,2", "u1,api,5"]),
+                      calculate_monthly_charges([], [], ["storage,2", "api,2,100", "api,INF,40"],
+                                                ["u1,storage,10", "u1,api,3", "u2,api,1"])]
+        """, [[["u1", "4033"]], [["u1", "260"], ["u2", "100"]]], label="the two examples from the statement"),
+        T(4, """
+            result = calculate_monthly_charges([], [], ["api,INF,1", "api,10,5", "api,4,9"],
+                                               ["u,api,4", "v,api,10", "w,api,11", "x,api,3", "x,api,3", "x,api,3"])
+        """, [["u", "36"], ["v", "66"], ["w", "67"], ["x", "61"]],
+           label="unordered tiers; exactly on a bound; rows summed before charging (not 3 x 27)"),
+        T(4, """
+            result = calculate_monthly_charges([], [], ["data,10000000000,0", "data,INF,1000000", "gpu,1000000"],
+                                               ["big,data,1000000", "big,data,1000000", "big,data,1000000",
+                                                "big,gpu,1000000"])
+        """, [["big", "1000000000000"]], label="a free first tier never exhausted; large amounts"),
+        T(4, """
+            pricing = []
+            for p in ("api", "storage", "egress"):
+                pricing += [f"{p},{t * 1000},{200 - t}" for t in range(1, 200)] + [f"{p},INF,1"]
+            usage = [f"u{i % 300},{('api', 'storage', 'egress')[i % 3]},{(i * 37) % 5000}" for i in range(9000)]
+            out = calculate_monthly_charges([], [], pricing, usage)
+            result = [len(out), out[0], out[-1], sum(int(total) for _, total in out)]
+        """, [300, ["u0", "11962000"], ["u99", "11948140"], 3632838650],
+           label="9,600 records, 200 tiers per product", time_limit_ms=6000),
+        T(5, """
+            result = calculate_monthly_charges(["b,s1,1000", "a,s2,700"],
+                                               ["a,s2,s3,1000,16", "b,-,s4,100,30", "c,-,s5,0,5"],
+                                               ["api,100,2", "api,INF,1", "storage,3"],
+                                               ["a,api,150", "b,storage,0", "a,api,50"])
+        """, [["a", "1150"], ["b", "1003"], ["c", "0"]], label="example from the statement"),
+        T(5, """
+            changes = [f"r,s{d - 1},s{d},{1000000000 - d},{d + 1}" for d in range(1, 30)]
+            result = calculate_monthly_charges(["r,s0,1000000000"], changes[::-1], [], [])
+        """, [["r", "999999985"]], label="a new version every day at 10^9 cents: (30 * 10^9 - 435) / 30"),
+        T(5, "import random\n" + BILLING_USAGE_BRUTE + textwrap.dedent('''
+            def gen(rng):
+                subs, changes, n = [], [], 0
+                for _ in range(rng.randint(0, 5)):
+                    user, sid = f"u{rng.randint(0, 3)}", f"s{n}"
+                    n += 1
+                    subs.append(f"{user},{sid},{rng.randint(0, 5000)}")
+                    day, current = 0, sid
+                    while day < 30 and rng.random() < 0.5:
+                        day = rng.randint(day + 1, 30)
+                        changes.append(f"{user},{current},s{n},{rng.randint(0, 5000)},{day}")
+                        current, n = f"s{n}", n + 1
+                for _ in range(rng.randint(0, 2)):
+                    user, day, sid = f"u{rng.randint(0, 4)}", rng.randint(1, 30), f"s{n}"
+                    n += 1
+                    changes.append(f"{user},-,{sid},{rng.randint(0, 5000)},{day}")
+                    if day < 30 and rng.random() < 0.5:
+                        changes.append(f"{user},{sid},s{n},{rng.randint(0, 5000)},{rng.randint(day + 1, 30)}")
+                        n += 1
+                rng.shuffle(changes)
+                pricing = []
+                for product in ("api", "storage"):
+                    pricing += [f"{product},{b},{rng.randint(0, 100)}" for b in rng.sample(range(1, 15), rng.randint(0, 3))]
+                    price = rng.randint(0, 100)
+                    pricing.append(f"{product},{price}" if rng.random() < 0.5 else f"{product},INF,{price}")
+                rng.shuffle(pricing)
+                usage = [f"u{rng.randint(0, 5)},{rng.choice(['api', 'storage'])},{rng.randint(0, 12)}"
+                         for _ in range(rng.randint(0, 6))]
+                return subs, changes, pricing, usage
+
+            rng = random.Random(7)
+            ok = True
+            for _ in range(300):
+                case = gen(rng)
+                ok = ok and calculate_monthly_charges(*case) == _brute(*case)
+            result = ok
+        '''), True, label="randomized against day-by-day and unit-by-unit billing"),
+    ],
+}
+
+PROBLEMS.append(BILLING_USAGE)
+
+
 # Editorials live in one module so every part follows the same template.
 from problems.stripe_editorials import DISCUSSION_ANSWERS as _ANSWERS  # noqa: E402
 from problems.stripe_editorials import EDITORIALS as _EDITORIALS  # noqa: E402

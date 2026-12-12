@@ -1,6 +1,6 @@
 # Stripe online assessment
 
-Everything for the Stripe OA in one place: the format, how it is scored, the nine reported
+Everything for the Stripe OA in one place: the format, how it is scored, the ten reported
 questions to practise on, the traps they share, and the idioms to have in your fingers.
 It pulls together the tips you collected, the reported write-ups behind each problem, and the
 pitfalls found while building them.
@@ -39,7 +39,7 @@ pitfalls found while building them.
 8. **When the statement is ambiguous, pick one reading, write it on one line, move on.** If a
    hidden test fails, that line is the first thing to flip.
 
-## The nine reported questions
+## The ten reported questions
 
 Suggested order: easiest first, stdin programs in the middle, the hardest last.
 
@@ -47,13 +47,14 @@ Suggested order: easiest first, stdin programs in the middle, the hardest last.
 |---|---------|-------|----------------|----------|
 | 1 | [Chat Billing Calculation](/problem/stripe-chat-billing) | function | money, per-user aggregation, formatting | blocks per plan, `$0.07` not `$0.7`, round only at the end |
 | 2 | [Asynchronous Event Processing](/problem/stripe-async-events) | function | state machine, deduplication by event id | an ignored row still uses up its id; ignored rows leave `last_event_at` alone; a block stops only `authorize` |
-| 3 | [Fraud Rings](/problem/stripe-fraud-rings) | function | union-find, connected components | iterative `find` (recursion limit); removing nodes before grouping breaks rings |
-| 4 | [Incident Monitor](/problem/stripe-merchant-alerts) | function | sliding window, alert state machine | window `[T-29, T]`; sum counts, not lines; a 200 can resolve a 500 |
-| 5 | [Financial Account Ledger](/problem/stripe-ledger) | function | event simulation, calendar rules, limits | at the cutoff is late; limits on the *effective* day; equal to a limit is fine |
-| 6 | [Split Tender Payments](/problem/stripe-split-tender) | function | greedy drain order, range lookup, refunds | `<` vs `<=` on expiry; float surcharge gives 114 not 115; sorted output |
-| 7 | [Request Routing System](/problem/stripe-region-router) | **stdin** | validation, haversine, ranking | `bool("false")` is `True`; validate before storing; antipodal points |
-| 8 | [Card Range Obfuscation](/problem/stripe-card-ranges) | **stdin** | intervals, gap filling | zero padding; 8-digit BINs; later overlapping range wins |
-| 9 | [Deployment Window Scheduler](/problem/stripe-deploy-windows) | function | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals; unroll the week, don't `%` endpoints |
+| 3 | [Subscription and Usage-Based Billing](/problem/stripe-usage-billing) | function | proration, marginal tiers, per-user totals | keep totals × 30 as ints and floor once; sort changes by day; sum usage rows before tiering |
+| 4 | [Fraud Rings](/problem/stripe-fraud-rings) | function | union-find, connected components | iterative `find` (recursion limit); removing nodes before grouping breaks rings |
+| 5 | [Incident Monitor](/problem/stripe-merchant-alerts) | function | sliding window, alert state machine | window `[T-29, T]`; sum counts, not lines; a 200 can resolve a 500 |
+| 6 | [Financial Account Ledger](/problem/stripe-ledger) | function | event simulation, calendar rules, limits | at the cutoff is late; limits on the *effective* day; equal to a limit is fine |
+| 7 | [Split Tender Payments](/problem/stripe-split-tender) | function | greedy drain order, range lookup, refunds | `<` vs `<=` on expiry; float surcharge gives 114 not 115; sorted output |
+| 8 | [Request Routing System](/problem/stripe-region-router) | **stdin** | validation, haversine, ranking | `bool("false")` is `True`; validate before storing; antipodal points |
+| 9 | [Card Range Obfuscation](/problem/stripe-card-ranges) | **stdin** | intervals, gap filling | zero padding; 8-digit BINs; later overlapping range wins |
+| 10 | [Deployment Window Scheduler](/problem/stripe-deploy-windows) | function | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals; unroll the week, don't `%` endpoints |
 
 Each problem's **Editorial** tab ends with an *OA strategy* follow-up, and the *Discussion*
 tab has the follow-up questions an interviewer might ask.
@@ -66,7 +67,7 @@ tab has the follow-up questions an interviewer might ask.
   (state, event) pairs in a table and ignore everything else. Skip an event whose id was
   already seen. (Async Events; Incident Monitor's active and resolved alerts.)
 - **Money.** Integer cents, exact rates, rounding once at the end, exact output format.
-  (Chat Billing, Split Tender, Ledger.)
+  (Chat Billing, Usage Billing, Split Tender, Ledger.)
 - **Intervals.** Sort by start, merge touching ranges, subtract, fill gaps.
   (Card Ranges, Deployment Windows.)
 - **Time.** Windows (`[T-29, T]`), expiry (`now < valid_before`), business days, cutoffs, time
@@ -140,7 +141,7 @@ def find(x):                                              # iterative union-find
     return x
 ```
 
-## Practice beyond the nine
+## Practice beyond the ten
 
 - [Stripe OA speed drills](/drills?section=Stripe%20OA%20speed): split, `zip`, loops,
   sorting nested JSON with a `lambda` key, `cmp_to_key`. Then the *Stripe OA traps* topic in
@@ -152,7 +153,7 @@ def find(x):                                              # iterative union-find
 
 ## The day before and the day of
 
-- [ ] Solve two of the nine cold, against the clock, without looking at the editorial.
+- [ ] Solve two of the ten cold, against the clock, without looking at the editorial.
 - [ ] Type the cheat sheet once from memory.
 - [ ] Have a blank local file ready with the stdin template, in case you want to test there.
 - [ ] Know how HackerRank's "Run" (examples only) differs from "Submit" (hidden tests).

@@ -1875,3 +1875,278 @@ this worker has seen it"). For risk, err on the side of blocking, and accept tha
 authorizations near the cutoff may need review.
 """,
 ]
+
+# ---------------------------------------------------------------- Subscription and Usage-Based Billing
+EDITORIALS["stripe-usage-billing"] = [
+    """
+**What this part adds:** subscriptions, summed per user, one row per user sorted by user ID.
+
+**How to spot it:** **per-user money aggregation with exact fractions.** Later parts add
+prorated plan changes (part 2), additions and flat usage (part 3), tiered usage (part 4), and
+one combined invoice (part 5). Every part ends in the same place: one exact total per user,
+floored once. Pick that representation now: an integer **multiplied by 30**.
+
+**Brute force:** there's no slow version to beat; a direct sum is the answer. The traps are
+output format and, from part 2, rounding.
+
+**Idea:** a `defaultdict(int)` from user to total. Return `[user, str(total)]` for each user
+in `sorted` order.
+
+**Walkthrough** the statement's example:
+
+```text
+user_1: 1000 + 2500         = 3500
+user_2: 500 + 3000 + 1500   = 5000
+user_3: 2000                = 2000
+sorted by user ID -> [["user_1","3500"],
+                      ["user_2","5000"],
+                      ["user_3","2000"]]
+```
+
+**Steps:**
+
+1. Split each subscription into `user, sub, cost`; add `int(cost)` to `totals[user]`.
+2. Return `[[user, str(totals[user])] for user in sorted(totals)]`.
+
+**Complexity:** O(n + u log u) for n subscriptions and u users.
+
+**Pitfalls:**
+
+- Numbers as strings in the output: `"3500"`, not `3500`.
+- Sorting numerically by the digits in the ID: the order is plain string order
+  (`"user_10" < "user_2"`).
+- Dropping a user whose subscriptions cost 0.
+""",
+    """
+**What this part adds:** plan changes partway through the cycle, prorated by days active,
+possibly chained (`sub_a` → `sub_a_plus` → `sub_a_pro`) and given in any order. Only each
+user's final total is floored.
+
+**Idea:** keep every user's total **multiplied by 30**, so each version adds the integer
+`cost × days`. Sort the changes by day: a chain's days strictly increase, so its changes come
+out in order. Track the active versions in a dict `sub → (user, cost, start_day)`. A change on
+day `d` closes the old version with `cost × (d - start)` and opens the new one at `d`; at the
+end, each still-active version adds `cost × (31 - start)`. Answer `total // 30`.
+
+**Walkthrough** the statement's chained example, for user_1:
+
+```text
+active: sub_a 1000 from 1, sub_b 2500 from 1
+day 11: sub_a -> sub_a_plus 1500
+        sub_a adds 1000 × (11 - 1) = 10000
+day 21: sub_a_plus -> sub_a_pro 3000
+        sub_a_plus adds 1500 × 10 = 15000
+end:    sub_a_pro adds 3000 × (31 - 21) = 30000
+        sub_b adds 2500 × 30 = 75000
+total × 30 = 130000 -> 130000 // 30 = 4333
+```
+
+**Steps:**
+
+1. `active[sub] = (user, cost, 1)` for each initial subscription; register the user.
+2. Parse the changes and sort them by `change_day`.
+3. For each: pop the old version, add `old_cost × (day - start)`, then
+   `active[new] = (user, cost, day)`.
+4. For every version left: add `cost × (31 - start)`.
+5. Output `total // 30` per user, sorted by user ID.
+
+**Complexity:** O((n + c) log c + u log u) for n subscriptions and c changes.
+
+**Pitfalls:**
+
+- Rounding each segment (`333` + ...) or each subscription: floor only the user's total.
+- Floats: `cost * (days / 30)` summed in floating point can land at `2046.9999999999998`
+  and floor a cent short.
+- Processing changes in input order: a chain listed backwards replaces an ID that doesn't
+  exist yet.
+- Off by one: replaced on day `t` means `t - start` days; active to the end means
+  `31 - start`.
+""",
+    """
+**What this part adds:** additions (`-` as the old ID), usage rows `user,product,quantity`,
+and flat prices `product,unit_price`. Every user mentioned anywhere gets a row, even at 0.
+
+**Idea:** an addition is a change with nothing to close: just open the new version. For
+usage, sum quantities per `(user, product)` first, then charge `quantity × price`, multiplied
+by 30 to match the subscription totals. Touch `totals[user]` for every user you see, so a
+zero total still produces a row.
+
+**Walkthrough** the statement's example:
+
+```text
+u1: s1 3000 × 30                 = 90000
+    s_extra (added day 21) 900 × 10 = 9000
+    api 10 + 5 = 15 units × 3 = 45 -> × 30 = 1350
+    100350 // 30 = 3345
+u2: storage 5 × 2 = 10            -> 10
+u3: api 0 units                   -> 0
+u4: s4 (added day 16) 600 × 15 / 30 -> 300
+```
+
+**Steps:**
+
+1. In the change loop: if `old == "-"`, skip closing; always open `active[new]`.
+2. `quantities[user, product] += int(quantity)` for every usage row; register the user.
+3. `prices[product] = int(price)`; for each pair add `30 × quantity × price`.
+4. Output as before.
+
+**Complexity:** O(r) more for r usage and pricing rows.
+
+**Pitfalls:**
+
+- Forgetting users who appear only in `changes` or `usage`, or dropping zero totals.
+- Charging usage per row before summing (harmless with one flat price, wrong once tiers
+  arrive in part 4).
+- Adding usage to the total before multiplying by 30: then `// 30` divides it too.
+""",
+    """
+**What this part adds:** marginal tiers: `product,upper_bound,unit_price` rows (unordered,
+one `INF` tier per product; a two-field row also means `INF`). Each unit pays its own tier's
+price.
+
+**Idea:** per product, sort its `(bound, price)` pairs with `INF` as `float("inf")`, so the
+unlimited tier sorts last. Walk the ladder with `below` = units already priced: each tier
+prices `min(quantity, bound) - below` units, until the quantity is used up.
+
+**Walkthrough** the second example (`api`: 100 up to 2 units, then 40):
+
+```text
+ladder api: (2, 100), (inf, 40)
+u1 api 3:  tier 1: min(3, 2) - 0 = 2 units × 100
+           tier 2: 3 - 2 = 1 unit × 40   -> 240
+           storage flat: 10 × 2 = 20      -> 260
+u2 api 1:  tier 1: 1 unit × 100           -> 100
+```
+
+**Steps:**
+
+1. Parse each pricing row: `product = fields[0]`, `price = int(fields[-1])`, bound `INF` if
+   the row has two fields or says `INF`, else `int(fields[1])`.
+2. Sort each product's ladder.
+3. `charge = 0; below = 0`; for `(bound, price)`: stop if `quantity <= below`; add
+   `(min(quantity, bound) - below) × price`; set `below = bound`.
+
+**Complexity:** O(t log t) to sort t tiers, then O(t) per user-product pair.
+
+**Pitfalls:**
+
+- Pricing every unit at the highest tier reached (that's volume pricing, not marginal).
+- Treating bounds as tier sizes rather than cumulative quantities.
+- Charging each usage row separately, restarting the ladder each time.
+- Sorting bounds as strings (`"10" < "4"`), or `"INF"` mixed with numbers.
+""",
+    """
+**What this part adds:** nothing new to compute: the whole invoice at once. Subscriptions,
+chains and additions in any order, flat and tiered usage, floored once per user, zero totals
+kept, sorted by user ID.
+
+**Idea:** the pieces from parts 2 to 4 already share one representation (a total × 30 per
+user), so the invoice is their sum, floored with `// 30`. The work here is checking that the
+pieces compose: one total per user, one floor.
+
+**Walkthrough** the statement's example:
+
+```text
+a: s2 700 × 15 (days 1-15) + s3 1000 × 15 = 25500
+   api 150 + 50 = 200: 100 × 2 + 100 × 1 = 300
+   25500 + 300 × 30 = 34500 -> 1150
+b: s1 1000 × 30 + s4 (day 30) 100 × 1 = 30100
+   storage 0                 -> 30100 // 30 = 1003
+c: s5 costs 0                -> 0
+```
+
+**Steps:**
+
+1. Subscription totals × 30 (part 2, with additions).
+2. Usage per user and product, charged on its ladder, × 30 (parts 3 and 4).
+3. `[[user, str(total // 30)] for user in sorted(totals)]`.
+
+**Complexity:** O(n log n) overall for n records.
+
+**Pitfalls:**
+
+- Flooring subscriptions and usage separately, then adding.
+- Losing a user whose only record is a zero-cost addition or a zero-quantity usage row.
+- Mixing scaled and unscaled amounts in one total.
+
+**Follow-ups:** OA strategy: write `subscription_totals`, `usage_charge` and the final
+assembly as separate functions from part 1, so each part changes one of them; keep every
+amount an `int` scaled by 30 from the start. Production: per-second proration with exact
+decimals, invoices that store the inputs they were computed from, and idempotent usage
+events.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-usage-billing"] = [
+    """
+`days / 30` has no exact binary value, so a sum of float segments can land just below a
+whole number and `floor` loses a cent. This case comes from the tests:
+
+```python
+223 * (10 / 30) + 2690 * (22 / 30)
+# 2046.9999999999998, but exactly 61410 / 30
+# = 2047
+```
+
+Multiplying by 30 keeps every segment an integer (`cost × days`), and one `// 30` at the
+end is the single floor the rules ask for.
+
+With 28 to 31 days, the denominator changes per cycle. Either scale by that cycle's length
+(`cost × days // days_in_cycle`, still one division at the end), or use `Fraction` and floor
+once. Real billing systems often prorate by seconds, not days; the principle stays the same:
+keep exact values until the final charge, and round once with a documented rule.
+""",
+    """
+Validate each change against the subscription's history before accepting it, and never
+silently guess:
+
+- **Unknown old ID, or owned by another user:** reject it and send it to a review queue
+  with the reason. Charging the wrong customer is worse than a delay.
+- **A change before the version it replaces started:** usually a late or reordered event.
+  Store every change with its effective date and recompute the versions from scratch when
+  the invoice is built, so the order of arrival doesn't matter.
+- **Duplicates:** give each change an idempotency key and ignore repeats.
+
+Keep the versions as rows (`subscription_id, cost, start, end`). The invoice is then a pure
+function of those rows, easy to test and to recompute when a correction arrives before the
+period closes. After it closes, corrections become credit notes, not edits.
+""",
+    """
+In **volume** pricing, the tier the total quantity falls in sets the price of **every**
+unit. For a ladder of 100 up to 2 units, then 40, 3 units cost `3 × 40 = 120` instead of
+`2 × 100 + 40 = 240`. Stripe calls these two modes graduated and volume tiers.
+
+Keep one ladder per product and a mode flag:
+
+```python
+def charge(qty, ladder, mode):
+    if mode == "volume":
+        for bound, price in ladder:
+            if qty <= bound:
+                return qty * price
+    total, below = 0, 0
+    for bound, price in ladder:
+        if qty <= below:
+            break
+        total += (min(qty, bound) - below) * price
+        below = bound
+    return total
+```
+
+The unlimited tier has bound `inf`, so the volume loop always returns. Test both modes on
+quantities exactly at, just below and just above each bound: that's where they differ most.
+""",
+    """
+**Aggregate on the way in:** keep one counter per `(customer, product, billing period)` and
+add each event's quantity as it arrives. The invoice only needs those totals, not the rows.
+
+- Give each event an id and deduplicate within a window, so retries don't double-count.
+- Assign each event to a period by its own timestamp, not by its arrival time, and accept
+  late events until the period closes (with a grace period).
+- Keep the raw events in cheap storage for a while, for audits and disputes.
+
+**Reproducible invoices:** when a period closes, store the exact inputs used (the quantities,
+the price ladder version, the subscription versions) next to the invoice. Recomputing from
+those must give the same total, and later price changes never alter a past invoice.
+""",
+]

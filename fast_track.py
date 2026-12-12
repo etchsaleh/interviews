@@ -100,6 +100,7 @@ PRACTICAL_PRIORITY = [
     ("stripe-split-tender", 3, "Stripe OA: split tender (gift cards, surcharges, refunds)"),
     ("stripe-ledger", 3, "Stripe OA: ledger settlement with business days and ACH limits"),
     ("stripe-async-events", 3, "Stripe OA: payment state machine with event deduplication"),
+    ("stripe-usage-billing", 3, "Stripe OA: prorated subscriptions and tiered usage billing"),
     ("rw-log-triage", 3, "parsing and aggregation"),
     ("merge-intervals", 1, "intervals"),
     ("top-k-frequent", 1, "counting and heaps"),
