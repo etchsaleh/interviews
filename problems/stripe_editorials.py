@@ -1001,18 +1001,21 @@ starts and answer "which brand is this card?" with `bisect_right(starts, offset)
 EDITORIALS["stripe-deploy-windows"] = [
     """
 **What this part adds:** a minute is deployable if some `allowed` interval covers it and no
-`freeze` interval does. Return the deployable stretches, merged and sorted.
+`freeze` interval does. Read the rows from stdin and print the deployable stretches, merged and
+sorted, one `start end` line each.
 
 **How to spot it:** **interval algebra.** "In an allowed interval and in no freeze" is the union
-of allowed minus the union of freezes: merge, then subtract. Part 2's recurring week adds
-wrap-around, which you handle by copying intervals into neighbouring weeks, not by special cases.
+of allowed minus the union of freezes: merge, then subtract. Part 2 only changes how intervals
+are produced (time zones, the week boundary) and which results are kept, so keep `merge` and
+`subtract` as reusable helpers.
 
 **Brute force:** test every minute of the week (10,080 of them) against every row: fine for a
 few rows, and the randomized checker here, but too slow at 100,000 rows. Only the endpoints
 matter.
 
-**Idea:** merge the allowed intervals, merge the freezes, subtract the freezes from the allowed
-intervals with two pointers, then merge the result once more so touching pieces join.
+**Idea:** merge the allowed intervals, merge the freezes, and subtract the freezes from the
+allowed intervals with two pointers. The pieces come out sorted, and no two touch: merged
+allowed intervals have gaps between them, and so do merged freezes.
 
 **Walkthrough** the statement's example:
 
@@ -1021,17 +1024,19 @@ allowed, merged     [540, 600)
 freeze, merged      [570, 585)
 before the freeze   [540, 570)
 after the freeze    [585, 600)
--> [[540, 570], [585, 600]]
+-> prints "540 570" and "585 600"
 ```
 
 **Steps:**
 
-1. `merge`: sort; extend the last interval while `start <= last_end` (touching counts).
-2. `subtract`: for each allowed interval, skip freezes that end before it; for each freeze that
+1. Read all lines, strip them, skip blanks; the first is the mode. Route on it, so part 2 is a
+   separate function.
+2. `merge`: sort; skip empty intervals; extend the last interval while `start <= last_end`
+   (touching counts).
+3. `subtract`: for each allowed interval, skip freezes that end before it; for each freeze that
    overlaps, output the part before it (if any) and set `start = max(start, freeze_end)`;
    output whatever remains.
-3. Merge the output and return it as `[start, end]` lists.
-4. Route on `part` from the first line, so part 2 is a separate function.
+4. `print(start, end)` for each piece, in order.
 
 **Complexity:** O(n log n) for the sorts; the subtraction is linear.
 
@@ -1040,57 +1045,61 @@ after the freeze    [585, 600)
 - Treating `[100, 200)` and `[200, 300)` as having a gap: they touch.
 - Dropping an allowed interval after its first freeze instead of continuing past it.
 - Advancing the freeze pointer past a freeze that also covers the next allowed interval.
-- Empty pieces when a freeze starts exactly at `start`.
+- Printing `[540, 570]` or `540,570`: the format is `540 570`.
 """,
     """
-**What this part adds:** local times with a time-zone offset, a recurring week, a cutoff
-(`utc_now + lead_time`), and output as the first `k` windows of exactly `min_continuous`
-minutes.
+**What this part adds:** a configuration line (`utc_now`, lead time, minimum length, `k`),
+local times with a time-zone offset, intervals that wrap past the end of the week, and a filter
+on the results: start no earlier than `utc_now + lead_time`, at least the minimum length, at
+most `k`.
 
-**Idea:** convert to UTC with `utc = local - offset`, then **unroll** the recurring week: add
-every interval again shifted by whole weeks (`± 10080`), so an interval that wraps past Sunday
-night becomes an ordinary one. Run part 1's merge and subtract on the unrolled timeline, clip
-to `[cutoff, cutoff + 10080)`, and cut each stretch into fixed-length windows until you have `k`.
+**Idea:** convert each interval to UTC and keep it inside the week: `(start - offset) % 10080`
+for the start, the same length as before, and split it at `10080` if it runs past the end.
+Then part 1's `deployable` does the rest. Walk the result in order: trim each window's start
+to the earliest start, keep it if it's still at least the minimum length, and stop at `k`.
 
-**Walkthrough** the statement's example (`9000,0,60,3` and `0,180,allowed,120`):
+**Walkthrough** the statement's example:
 
 ```text
-cutoff 9000 + 0 = 9000; length 60; k = 3
-search [9000, 19080)
-local [0, 180) at UTC+2   -> UTC [-120, 60)
-copies, weeks -1 .. 3     -> [-120, 60), [9960, 10140),
-                             [20040, 20220), ...
-inside the search         -> [9960, 10140)
-  (Sunday 22:00 to Monday 01:00 UTC)
-60-minute windows         -> [9960, 10020], [10020, 10080],
-                             [10080, 10140]
+config: utc_now 1020, lead 0 -> earliest 1020
+        min length 10, k 5
+offset -480: UTC = local + 480
+allowed [540, 600)  -> [1020, 1080)
+freeze  [550, 565)  -> [1030, 1045)
+deployable          -> [1020, 1030), [1045, 1080)
+trim at 1020        -> unchanged
+lengths 10 and 35, both >= 10
+-> prints "1020 1030" and "1045 1080"
 ```
 
 **Steps:**
 
-1. Parse the first row: `now, lead, min_len, k`.
-2. For each later row: `s, e = start - offset, end - offset`; add `(s + w * 10080, e + w * 10080)`
-   for `w` in -1..3 (enough for a cutoff up to two weeks ahead).
+1. `now, lead, min_len, k` from the first row after the mode.
+2. For each window row: `length = end - start`; `s = (start - offset) % 10080`. If
+   `s + length <= 10080`, the UTC interval is `[s, s + length)`; otherwise it's
+   `[s, 10080)` and `[0, s + length - 10080)`.
 3. `deployable(rows)` with part 1's helpers.
-4. For each stretch: `start = max(start, cutoff)`, `end = min(end, cutoff + 10080)`; while
-   `start + min_len <= end` and fewer than `k` windows: emit `[start, start + min_len]` and add
-   `min_len`.
+4. For each window: `start = max(start, earliest)`; keep it if `start < end` and
+   `end - start >= min_len`; stop after `k`.
 
-**Complexity:** O(n log n) on 5n unrolled rows.
+**Complexity:** O(n log n); each row becomes at most two intervals.
 
 **Pitfalls:**
 
-- The offset sign: UTC+2 is 120 minutes **earlier** in UTC, so subtract.
-- `% 10080` on each endpoint: splits a wrapping interval and can give `start > end`.
-- Only one week of copies: not enough when the cutoff falls in next week.
+- The offset sign: `UTC = local - offset`, so `-480` adds 480 minutes.
+- `% 10080` on both ends: a whole-week `[0, 10080)` becomes `[x, x)`, which a check like
+  `start < end` throws away. Convert the start and keep the length (or treat `start == end`
+  after conversion as a full wrap).
+- Checking the minimum length before trimming, or dropping a window that is exactly the
+  minimum length (`>=`, not `>`).
+- Keeping a window that ends at or before the earliest start (after trimming it's empty).
 - An allowed interval in one zone and a freeze in another: convert both before subtracting.
-- `start + min_len < end`: drops a window that fits exactly.
 
-**Follow-ups:** OA strategy: route on `part` first; write `merge` and `subtract` as tested
-helpers before any time-zone code; then convert and unroll. Before coding part 2, write down
-your answers to the open conventions (coordinates past 10080, `<=` on the minimum length) on
-one line each, so you can flip one if a test fails. Production: real time zones change with
-daylight saving, so store zone names, not offsets, and convert per date.
+**Follow-ups:** OA strategy: route on the mode first; write and test `merge` and `subtract`
+before any time-zone code; then add `to_utc` and the final filter as separate steps. Write
+your reading of each open point (pieces checked separately, length after trimming) on one line,
+so you can flip it if a hidden test fails. Production: real time zones change with daylight
+saving, so store zone names, not offsets, and convert per date.
 """,
 ]
 
@@ -1402,52 +1411,42 @@ Make every step safe to repeat:
 
 DISCUSSION_ANSWERS["stripe-deploy-windows"] = [
     """
-Only the clipping step in `part2` changes:
+It's wrong whenever the minimum length matters: a 90-minute window from Sunday 23:00 to
+Monday 00:30 UTC is one continuous stretch in real time, but as two pieces of 60 and 30
+minutes it fails a 60-minute minimum on the Monday side and loses half its length.
+
+To return it as one window, stop cutting the timeline at the week boundary. Lay the week out
+starting from the earliest start time instead of from Monday 00:00:
 
 ```python
-start = max(start, cutoff)
-end = min(end, WEEK)       # was cutoff + WEEK
-if end - start <= min_len:
-    continue               # must be strictly longer
+WEEK = 10080
+def rotate(t, earliest):
+    # minutes after `earliest`, 0 .. WEEK - 1
+    return (t - earliest) % WEEK
 ```
 
-Don't change `<=` to `<` in the cutting loop instead: that would also drop the last window of
-every stretch whose length divides evenly, not just stretches that are too short. Everything
-else (UTC conversion, unrolling, merge and subtract) is unchanged. That's the
-reason to keep each convention on its own line: a variant becomes a two-line diff instead of a
-rewrite.
+Convert every interval's start with `rotate`, keep its length, split only at the new end of
+the line, then merge, subtract and filter as before. A stretch that crosses Monday 00:00 is now
+continuous. Add `earliest` back (mod 10080) when printing, and say in the output whether a
+window runs into next week.
 """,
     """
-Ask: "Should the output be UTC or local time? Minutes from which Monday? And should values
-stay in `[0, 10080)`, or can a window continue past 10080 into next week?"
+"The next k windows" really means looking forward in time from `utc_now + lead_time`, and the
+week repeats. Ask first: should a window earlier in the week count as next week's occurrence,
+and how should a window that ends after Sunday 23:59 be printed?
 
-Converting UTC minutes from this week's Monday to wrapped coordinates:
+If it should wrap:
 
-```python
-start % 10080      # [10080, 10140] -> [0, 60]
-```
+- Take `earliest % 10080` as the starting point, and search one full week from there:
+  `[earliest, earliest + 10080)`.
+- The rotation from the previous answer does exactly this: everything before `earliest` in
+  this week moves to the end of the search, as next week's occurrence.
+- Print in agreed coordinates: either minutes from this week's Monday (values can pass
+  10080), or minutes modulo 10080 plus a "next week" flag.
 
-Decide what happens to a window that crosses the boundary, such as `[10050, 10110]`. Either
-wrap only the start and keep `end = start + min_len` (`[10050, 10110]`, end past 10080), or
-split it into `[10050, 10080]` and `[0, 30]`. Taking `% 10080` of both ends gives
-`[10050, 30]`, which has `start > end`. For local output, add the offset back:
-`local = utc + offset`.
+The version in this problem doesn't wrap: it searches only the rest of this week.
 """,
     """
-**Expanding** makes wrap-around disappear: once every interval also exists shifted by ±1 week,
-an interval that crosses Sunday night is just an ordinary interval on a longer line. Merge,
-subtract and window-cutting work unchanged.
-
-**Splitting at the boundary** works but adds special cases: an allowed interval becomes two
-pieces, a freeze must be split the same way, and after subtracting you have to re-join a piece
-ending at 10080 with one starting at 0. `merge` won't do that, because 0 and 10080 aren't
-adjacent numbers.
-
-**`% 10080` on each endpoint** breaks immediately: UTC `[-120, 60)` becomes `[9960, 60)`, with
-`start > end`. `merge` skips it as empty (or sorts it wrongly), so that deployable time
-silently disappears.
-""",
-    f"""
 With daylight saving, a zone's UTC offset changes during the year: New York is UTC−5 in winter
 and UTC−4 in summer. "Monday 09:00 local" lands on a different UTC minute depending on the
 date, so one fixed offset per interval is wrong for part of the year. Some local times don't
@@ -1465,6 +1464,29 @@ local = datetime(2026, 3, 9, 9, 0, tzinfo=ny)
 # the offset is picked for that date
 utc = local.astimezone(ZoneInfo("UTC"))
 ```
+""",
+    """
+The windows change rarely; the questions are constant. So compute once, answer from a sorted
+list:
+
+- **Precompute** each service's deployable intervals for the week (this problem's
+  `deployable`), including organization-wide freezes, and store them sorted by start.
+- **Answer** "can I deploy now, and when next?" with a binary search on the starts:
+
+```python
+import bisect
+def next_window(starts, ends, t):
+    i = bisect.bisect_right(starts, t) - 1
+    if i >= 0 and t < ends[i]:
+        return t, ends[i]  # open now
+    if i + 1 < len(starts):
+        return starts[i + 1], ends[i + 1]
+    return None            # nothing this week
+```
+
+- **Recompute** only when a window or freeze changes, and push the new list to every server
+  that caches it. An emergency freeze must reach all of them quickly, so the cache should
+  be invalidated by an event, not just expire on a timer.
 """,
 ]
 

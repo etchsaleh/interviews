@@ -13,9 +13,9 @@ pitfalls found while building them.
   to the same system; earlier parts' tests keep running, so a later change must not break them.
   As in the OA, the Stripe problems here show **every part's statement from the start**; each
   part's tests run once the earlier ones pass, and editorials still unlock part by part.
-- **Some questions are a whole program** that reads commands from **stdin** and prints one line
-  per command (Request Routing System, Card Range Obfuscation). Most are a plain function that
-  takes a list of strings and returns a list or one string.
+- **Some questions are a whole program** that reads its input from **stdin** and prints lines
+  (Request Routing System, Card Range Obfuscation, Weekly Deployment Window Scheduler). Most are
+  a plain function that takes a list of strings and returns a list or one string.
 - **Scoring is the hidden test cases.** Nobody grades style or complexity unless a test times
   out. Algorithms are easy; points come from handling every rule exactly.
 - **Googling is allowed, but you may not paste more than 4 lines of code at once.** The idioms
@@ -54,7 +54,7 @@ Suggested order: easiest first, stdin programs in the middle, the hardest last.
 | 7 | [Split Tender Payments](/problem/stripe-split-tender) | function | greedy drain order, range lookup, refunds | `<` vs `<=` on expiry; float surcharge gives 114 not 115; sorted output |
 | 8 | [Request Routing System](/problem/stripe-region-router) | **stdin** | validation, haversine, ranking | `bool("false")` is `True`; validate before storing; antipodal points |
 | 9 | [Card Range Obfuscation](/problem/stripe-card-ranges) | **stdin** | intervals, gap filling | zero padding; 8-digit BINs; later overlapping range wins |
-| 10 | [Deployment Window Scheduler](/problem/stripe-deploy-windows) | function | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals; unroll the week, don't `%` endpoints |
+| 10 | [Weekly Deployment Window Scheduler](/problem/stripe-deploy-windows) | **stdin** | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals merge; split an interval that wraps past 10080; check the minimum length after trimming |
 
 Each problem's **Editorial** tab ends with an *OA strategy* follow-up, and the *Discussion*
 tab has the follow-up questions an interviewer might ask.
