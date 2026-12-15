@@ -1,0 +1,11 @@
+# Installs this copy of Colander in editable mode (your edits under src/ take
+# effect immediately) plus its runtime and test dependencies.
+-e .
+translationstring==1.4
+iso8601==2.1.0
+babel==2.19.0
+pytest==9.2.0
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
