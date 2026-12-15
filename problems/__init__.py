@@ -39,7 +39,7 @@ CATEGORY_NOTES = {
     "Multi-level": "one system extended over 4 levels in ~90 minutes, the progressive format many practical rounds use",
     "Product Engineering": "build a real product backend in stages: API, workflow, search, persistence, then an AI feature",
     "Applied AI": "LLM APIs, agents, RAG + evals and messy field data, as FDE / applied-AI rounds test them (multi-part)",
-    "Stripe": "online-assessment style: a whole program that reads commands on stdin and prints results, built up over timed parts (HackerRank format), plus four live phone-screen questions",
+    "Stripe": "online-assessment style: a whole program that reads commands on stdin and prints results, built up over timed parts (HackerRank format), plus five live phone-screen questions",
     "Google L4": "45-minute algorithm rounds where follow-ups unlock as parts: design-a-structure, graphs, trees, DP, binary search on the answer",
     "Google Screen": "30-minute phone-screen questions reported in 2026: one well-defined function each, with an O(n) or O(n log n) target",
     "Patterns": "one classic problem per interview pattern (linked lists, trees, stacks, two pointers, binary search, backtracking, tries, design, DP), each with a detailed editorial",

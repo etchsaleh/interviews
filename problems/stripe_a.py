@@ -4097,13 +4097,15 @@ RESERVE = {
     "title": "Merchant Payout Reserve Calculator",
     "difficulty": "Easy",
     "category": "Stripe",
+    "stage": "Phone screen",
     "tags": ["parsing", "money", "decimal", "hash map"],
     "entry": "main",
     "mode": "script",
     "target_minutes": 30,
     "timeout": 30,
     "description": """
-*A Stripe online assessment question: read standard input, print to standard output.*
+*A Stripe phone-screen question. The input comes on standard input; print the answer to
+standard output.*
 
 A merchant processes some amount of money each day. Stripe holds part of it back from the
 merchant's payout as a **reserve**. Work out how much.

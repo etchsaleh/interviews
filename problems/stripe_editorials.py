@@ -2250,8 +2250,9 @@ with sales 30000 instead: default 5% = 1500, capped at 1000
 - Breaking part 1: the first line `15000 5.0 1500` is not a count.
 - Reading `m` from a fixed line number when there are blank lines.
 
-**Follow-ups:** OA strategy: write `reserve(amount, rate, cap)` and `cents(x)` in part 1, so
-part 2 is just parsing two maps and a sum, and part 1 keeps passing through the same helpers.
+**Follow-ups:** Interview strategy: write `reserve(amount, rate, cap)` and `cents(x)` in
+part 1, so part 2 is just parsing two maps and a sum, and part 1 keeps passing through the same
+helpers. Re-run the part 1 examples after the change, before the interviewer asks.
 Production: store money as integer minor units or `Decimal`, never floats; version the policy
 table so a payout can be explained later; and record which policy (named or default) each
 source used.
