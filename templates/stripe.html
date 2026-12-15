@@ -2,11 +2,13 @@
 {% block title %}Stripe OA · PyPractice{% endblock %}
 {% block content %}
 <section class="progress-grid" id="progress-grid">
+  {% for label, ids in sets %}
   <div class="progress-card" data-ids="{{ ids|join(',') }}">
-    <div class="progress-label">Stripe OA questions solved</div>
+    <div class="progress-label">{{ label }}</div>
     <div class="progress-count"><span class="done">0</span> / {{ ids|length }}</div>
     <div class="bar"><span></span></div>
   </div>
+  {% endfor %}
 </section>
 <article class="prose guide">
   {{ guide_md|md }}

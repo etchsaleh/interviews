@@ -253,7 +253,11 @@ on hidden test cases. Everything for it is on the **[Stripe OA](/stripe)** page:
 rules, the ten reported questions in a suggested order
 (starting with [Chat Billing Calculation](/problem/stripe-chat-billing)), the patterns and traps
 they share, a minute-by-minute plan, a cheat sheet of idioms you can't paste, and the
-[Stripe OA speed drills](/drills?section=Stripe%20OA%20speed).
+[Stripe OA speed drills](/drills?section=Stripe%20OA%20speed). For the live phone screen, do
+[Transaction Fee Calculator](/problem/stripe-transaction-fees),
+[Invoice / Payment Reconciliation](/problem/stripe-invoice-reconciliation),
+[Email Subscription Scheduler](/problem/stripe-email-scheduler) and
+[Business Account Verification (KYC)](/problem/stripe-kyc-verification), testing your own code as you go.
 
 ## Optional: applied AI and forward-deployed roles
 

@@ -964,3 +964,4 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 .model-answer[open] > summary { border-bottom: 1px solid var(--border); }
 .model-answer > :not(summary) { margin-left: 12px; margin-right: 12px; }
 .io-pair > .io.error { grid-column: 1 / -1; }
+.stage-tag { background: var(--accent-soft); color: var(--accent); border-color: transparent; }

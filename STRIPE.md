@@ -1,7 +1,9 @@
-# Stripe online assessment
+# Stripe online assessment and phone screen
 
 Everything for the Stripe OA in one place: the format, how it is scored, the ten reported
 questions to practise on, the traps they share, and the idioms to have in your fingers.
+The [phone screen](#phone-screen-and-onsite-coding) is a live round with an interviewer, and
+has its own section and questions below.
 It pulls together the tips you collected, the reported write-ups behind each problem, and the
 pitfalls found while building them.
 
@@ -150,6 +152,46 @@ def find(x):                                              # iterative union-find
   [splitting and joining](/reference#splitting-and-joining-the-workhorses-of-parsing) in the
   Python Reference.
 - Problems → **Multi-level** and **Real-world** use the same cumulative, rule-heavy format.
+
+## Phone screen and onsite coding
+
+The phone screen (and the onsite coding rounds) use the same kind of practical, rule-heavy
+problem as the OA, but the round itself is different:
+
+- **45–60 minutes, live, with an interviewer.** The parts are revealed **one at a time**, so the
+  problems here unlock their parts as your tests pass instead of showing every part up front.
+- **No test runner and no hidden tests.** You call your own function on the examples. The
+  interviewer keeps asking you to re-run the earlier ones: *"you want to also make sure that
+  you're still supporting the original use case as well."*
+- **They watch how you test.** Keep the examples in a list and loop over them after every
+  change; add the edge case each new rule implies before they ask for it.
+- **Reading the long prompt eats the time.** Candidates report not finishing because parsing
+  the spec took too long. Read once, write the data model and the output format as comments,
+  then code.
+- **Reaching the last part is a strong signal, but not required.** Several reports finished 2 of
+  3 parts and still got an offer; for the reconciliation question, reports say 3 of 3 is the bar
+  on the phone screen. Ask what's expected.
+- **Expect drill-down questions** on your choices: why a stable sort, why a tuple key, what
+  happens with ties.
+
+| # | Problem | What it trains | The trap |
+|---|---------|----------------|----------|
+| 1 | [Transaction Fee Calculator](/problem/stripe-transaction-fees) | CSV by hand, rate tables, per-merchant counters | columns from the header, not fixed positions; round down; failed and pending pay 0 and don't count; the discount uses the count **before** this row |
+| 2 | [Invoice / Payment Reconciliation](/problem/stripe-invoice-reconciliation) | parsing a memo, tiered matching, tie-breaks | split the payment on `", "` and re-join the memo; ids keep their case; an exact amount beats an older close one; `<=` on the forgiveness boundary |
+| 3 | [Email Subscription Scheduler](/problem/stripe-email-scheduler) | event simulation, stable ordering | sort by the integer day, not the text; any offset, not just `-15`; a day's changes come before its emails; a renewal adds to the current expiry and moves `Expired` |
+| 4 | [Business Account Verification (KYC)](/problem/stripe-kyc-verification) | row validation, sets, error codes | strip every field; length 5 to 31 **inclusive**; blocked terms match as substrings (`WORKSHOP` contains `SHOP`); count **distinct** name words, at least half in integers; report the **first** failed check |
+
+A tiny harness to have in your fingers, since the round gives you none:
+
+```python
+cases = [
+    (("pay_1, 100, paying for: INV-7", ["INV-7, 2026-03-01, 250"], 0),
+     "Payment pay_1 paid 100 for invoice INV-7 due on 2026-03-01"),
+]
+for args, want in cases:
+    got = reconcile_payment(*args)
+    print("ok  " if got == want else "FAIL", args, "->", got)
+```
 
 ## The day before and the day of
 
