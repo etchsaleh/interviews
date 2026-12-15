@@ -512,7 +512,7 @@ assert max_overlap([(1, 2), (2, 3)]) == 1
         "complexity": "O(n log n) for the sort; the sweep is O(n).",
         "gotcha": "Ask whether touching intervals (`[1, 2]` and `[2, 3]`) overlap: it decides `<` vs `<=` and the event order on ties.",
         "anchor": "merge-intervals",
-        "transfer": ["g-meeting-rooms", "g-range-overwrite"],
+        "transfer": ["meeting-rooms-ii", "g-meeting-rooms", "g-range-overwrite"],
         "solves": ["56 Merge Intervals", "57 Insert Interval", "252 Meeting Rooms", "253 Meeting Rooms II",
                    "435 Non-overlapping Intervals", "452 Minimum Number of Arrows", "986 Interval List Intersections",
                    "1094 Car Pooling", "759 Employee Free Time"],

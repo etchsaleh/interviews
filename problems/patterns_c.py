@@ -1,6 +1,7 @@
-"""Patterns, part 3: prefix sums and the core DP shapes (0/1 knapsack, 2-D strings, LIS).
+"""Patterns, part 3: prefix sums, the core DP shapes (0/1 knapsack, 2-D strings, LIS), and
+meeting rooms (intervals with a heap).
 
-Candidates keep reporting DP in both onsite rounds; these four are the building blocks behind
+Candidates keep reporting DP in both onsite rounds; the four DP problems are the building blocks behind
 Nesting Shipping Crates (LIS) and Nightly Jobs Under Two Budgets (knapsack).
 """
 
@@ -371,6 +372,132 @@ before it in its run. 2-D chains (nesting boxes, envelopes) reduce to LIS after 
 dimension ascending and ties descending.
 
 **Python notes:** `bisect` works on any sorted list; no custom comparator needed for ints.
+""",
+    },
+    {
+        "id": "meeting-rooms-ii",
+        "title": "Meeting Rooms II",
+        "difficulty": "Medium",
+        "category": "Patterns",
+        "tags": ["intervals", "heap", "sorting", "sweep line"],
+        "entry": "min_meeting_rooms",
+        "description": """
+*LeetCode 253. The Google round [Booking the Conference Floor](/problem/g-meeting-rooms) starts
+from this problem and adds follow-ups.*
+
+Each meeting is a pair `[start, end]` of integers with `start < end`. A meeting occupies
+`[start, end)`, so a meeting that ends at 10 and one that starts at 10 can use the same room.
+Return the **fewest rooms** that hold every meeting without two overlapping meetings in one
+room. The meetings come in no particular order.
+
+```
+min_meeting_rooms([[0, 30], [5, 10], [15, 20]])   ->  2
+min_meeting_rooms([[7, 10], [2, 4]])              ->  1
+min_meeting_rooms([[1, 3], [3, 5]])               ->  1     (back to back)
+min_meeting_rooms([])                             ->  0
+```
+
+Up to 100,000 meetings; times are between 0 and 10^6.
+""",
+        "java_tip": """
+- `PriorityQueue<Integer>` → `heapq` on a plain list: `heapq.heappush(ends, x)`, `ends[0]`
+  peeks at the smallest, `heapq.heapreplace(ends, x)` pops the smallest and pushes `x` in one
+  step.
+- `Arrays.sort(intervals, (a, b) -> a[0] - b[0])` → `sorted(intervals)`: lists compare
+  item by item, so this sorts by start (then end).
+- `for (int[] m : intervals)` → `for start, end in sorted(intervals):` unpacks each pair.
+""",
+        "starter": """def min_meeting_rooms(intervals: list[list[int]]) -> int:
+    pass
+""",
+        "solution": """import heapq
+
+
+def min_meeting_rooms(intervals: list[list[int]]) -> int:
+    ends: list[int] = []  # end times of the meetings holding rooms
+    for start, end in sorted(intervals):
+        if ends and ends[0] <= start:  # the earliest-ending meeting is over
+            heapq.heapreplace(ends, end)  # reuse its room
+        else:
+            heapq.heappush(ends, end)  # every room is busy: open one
+    return len(ends)
+""",
+        "tests": [
+            {"args": [[[0, 30], [5, 10], [15, 20]]], "expected": 2},
+            {"args": [[[7, 10], [2, 4]]], "expected": 1, "label": "unsorted input"},
+            {"args": [[[1, 3], [3, 5]]], "expected": 1, "label": "back to back share a room"},
+            {"args": [[]], "expected": 0, "label": "no meetings"},
+            {"args": [[[4, 9]]], "expected": 1},
+            {"args": [[[1, 10], [2, 9], [3, 8]]], "expected": 3, "label": "nested meetings"},
+            {"args": [[[1, 5], [1, 5], [1, 5]]], "expected": 3, "label": "identical meetings"},
+            {"args": [[[1, 5], [5, 10], [5, 7]]], "expected": 2, "label": "two meetings start as one ends"},
+            {"args": [[[9, 10], [4, 9], [4, 17]]], "expected": 2},
+            {"args": [[[2, 11], [6, 16], [11, 16]]], "expected": 2},
+            {"args": [[[0, 5], [1, 2], [1, 10], [6, 9], [8, 12], [11, 13]]], "expected": 3},
+            {"gen": "args = [[[i, i + 1] for i in range(100_000)]]\nexpected = 1",
+             "label": "100,000 back-to-back meetings", "time_limit_ms": 1500},
+            {"gen": "args = [[[i, 10**6 - i] for i in range(100_000)]]\nexpected = 100_000",
+             "label": "100,000 nested meetings", "time_limit_ms": 1500},
+            {"gen": "import random\n"
+                    "rng = random.Random(253)\n"
+                    "meetings = []\n"
+                    "for _ in range(100_000):\n"
+                    "    s = rng.randint(0, 10**6 - 1)\n"
+                    "    meetings.append([s, min(10**6, s + rng.randint(1, 5_000))])\n"
+                    "args = [meetings]\n"
+                    "events = sorted([(e, -1) for _, e in meetings] + [(s, 1) for s, _ in meetings])\n"
+                    "running = expected = 0\n"
+                    "for _, change in events:\n"
+                    "    running += change\n"
+                    "    expected = max(expected, running)",
+             "label": "100,000 random meetings, against a sweep of +1/-1 events", "time_limit_ms": 2000},
+        ],
+        "followups": ["Return which room each meeting gets (keep `(end, room)` in the heap, and a heap of free room numbers).",
+                      "Rooms are numbered and a meeting takes the lowest free one, waiting if none is free: which room hosts the most meetings? (LeetCode 2402, part 2 of Booking the Conference Floor.)",
+                      "Can one person attend every meeting (LeetCode 252)? Sort by start and check neighbours."],
+        "editorial": """
+**How to spot it:** "how many at once", "fewest rooms / servers / cars" over a list of
+intervals is the **peak overlap**. Find it with a **min-heap of end times**, or a **sweep** over
+`+1`/`-1` events.
+
+**Brute force:** for each meeting, count the meetings running at its start time:
+O(n²), about 10^10 steps for 100,000 meetings. The peak overlap is always reached at some
+meeting's start, so this is correct, just slow.
+
+**Idea:** go through the meetings by start time. Keep the end times of the meetings that hold a
+room in a min-heap. The meeting that ends first is at the top. If it has ended by the time the
+next meeting starts (`end <= start`), that room is free: replace its end time. If not, every room
+is busy (all end times are later), so open a room. The heap never shrinks, so its final size is
+the answer.
+
+**Walkthrough** on `[[0, 30], [5, 10], [15, 20]]`:
+
+```
+meeting   heap before  top <= start?  action     heap after
+[0, 30]   []           -              open room  [30]
+[5, 10]   [30]         30 <= 5: no    open room  [10, 30]
+[15, 20]  [10, 30]     10 <= 15: yes  reuse      [20, 30]
+```
+
+Two rooms.
+
+**Steps:** `ends = []`; for `start, end in sorted(intervals)`: if `ends and ends[0] <= start`,
+`heapreplace(ends, end)`; else `heappush(ends, end)`. Return `len(ends)`.
+
+**Complexity:** O(n log n) time (the sort plus one heap operation per meeting), O(n) space.
+
+**Pitfalls:** `<` instead of `<=` (back-to-back meetings would need two rooms); not sorting by
+start first; popping every finished meeting instead of one, then returning the heap size at
+the end (the size has dropped below the peak: track the maximum if you pop more than one).
+
+**Follow-ups:** the sweep version needs no heap. Sort the starts and the ends separately and
+walk both with two pointers. When `starts[i] < ends[j]`, a room opens; otherwise one frees.
+Assigning actual room numbers needs a second heap of free room ids, as in Booking the
+Conference Floor. A stream of meetings arriving in start order works the same way, one meeting
+at a time.
+
+**Python notes:** `heapq.heapreplace` pops then pushes in one O(log n) step. It's faster than
+`heappop` followed by `heappush`, and it's safe here because the heap isn't empty.
 """,
     },
 ]
