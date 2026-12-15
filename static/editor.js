@@ -549,7 +549,7 @@ var PracticeEditor = (function () {
     var userTests = createEditor(document.getElementById("user-tests"), run);
     userTests.set(store(testsKey) || testsStarter);
     userTests.onChange(function () { store(testsKey, userTests.get()); });
-    function testsOpen() { return interview || testsPanel.classList.contains("open"); }
+    function testsOpen() { return !testsPanel.hidden && (interview || testsPanel.classList.contains("open")); }
     function setTestsOpen(open) {
       testsPanel.classList.toggle("open", open);
       testsToggle.setAttribute("aria-expanded", String(open));
@@ -568,6 +568,16 @@ var PracticeEditor = (function () {
     // "+" copies the selected case into an editable custom case that runs with every Run and Submit.
     var casesKey = key + ":cases";
     var params = paramNames();
+    // On single-function problems "+" covers custom cases, so the code panel stays out of the way
+    // behind a link in the test case panel. Classes, multi-part scripts and interview mode keep it.
+    var codeTestsKey = key + ":code-tests";
+    function codeTestsOptional() { return !!params && !interview; }
+    function showCodeTests(show) {
+      testsPanel.hidden = !show;
+      if (codeTestsOptional()) store(codeTestsKey, show ? "1" : null);
+      if (show) setTestsOpen(true);
+    }
+    testsPanel.hidden = codeTestsOptional() && store(codeTestsKey) !== "1";
     var board = { selected: 0, report: null, custom: loadCustom() };
 
     // Parameter names from the starter's `def entry(...)`: the labels above each input.
@@ -773,6 +783,19 @@ var PracticeEditor = (function () {
         if (r && r.stdout) body.appendChild(valueBox("stdout", r.stdout));
       }
       card.appendChild(body);
+      if (codeTestsOptional()) {
+        var foot = el("div", "case-foot");
+        var link = el("button", "link-btn", testsPanel.hidden ? "Write tests as code instead" : "Hide the code tests");
+        link.type = "button";
+        link.title = "Asserts, loops and setup in a small editor under your code";
+        link.addEventListener("click", function () {
+          showCodeTests(testsPanel.hidden);
+          renderBoard();
+          if (!testsPanel.hidden && userTests.cm) userTests.cm.focus();
+        });
+        foot.appendChild(link);
+        card.appendChild(foot);
+      }
 
       if (old) old.parentNode.replaceChild(card, old);
       else {

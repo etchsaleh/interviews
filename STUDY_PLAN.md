@@ -178,6 +178,10 @@ prioritised; what "ownership" means on the team; how they use AI tooling interna
 
 ## Optional: Google L4
 
+Everything for Google is also on the **[Google](/google)** page: the loop, a 45-minute round
+minute by minute, coding in a Google Doc, all 41 Google problems by topic, the follow-up chain,
+Python traps and templates to write from memory.
+
 **What the loop looks like** (from candidate reports in 2025–26; ask your recruiter which rounds
 **you** have, they'll tell you):
 

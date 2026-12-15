@@ -398,6 +398,9 @@ pre.error { color: var(--fail); background: var(--fail-soft); border-color: tran
 .case-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .case-meta { display: flex; align-items: center; gap: 8px; font: 12px var(--sans); color: var(--muted); }
 .case-remove { margin-left: auto; }
+.case-foot { padding: 0 14px 12px; margin-top: -4px; }
+.link-btn { background: none; border: 0; padding: 0; font: 500 12px var(--sans); color: var(--accent); cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
 .io { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .io-label { font: 500 12px var(--mono); color: var(--muted); }
 .io-val {

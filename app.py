@@ -215,6 +215,17 @@ def stripe_page():
     )
 
 
+@app.get("/google")
+def google_page():
+    return render_template(
+        "google.html",
+        guide_md=(HERE / "GOOGLE.md").read_text(encoding="utf-8"),
+        sets=[(label, [p["id"] for p in ALL_PROBLEMS if p["category"] == category])
+              for label, category in (("Google Screen problems solved", "Google Screen"),
+                                      ("Google L4 problems solved", "Google L4"))],
+    )
+
+
 @app.get("/system-design")
 def system_design():
     return render_template(
