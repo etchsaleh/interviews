@@ -3,6 +3,8 @@
 Full, offline rehearsals of two Stripe onsite rounds (Bug Squash and Integration). Each folder is what the candidate gets:
 run it on your own machine, in your own editor, with a 60-minute timer, as in the real round.
 Each kit's `README.md` has the quick start and the rules. No AI assistants for these rounds.
+The app's **Kits & IDE** page (`/kits`) downloads each kit as a .zip and opens the three Bug Squash
+kits in the browser (editor, pytest, step debugger); the starting states there are listed on the page.
 
 | Round | Kit | What you do | Starting state |
 |---|---|---|---|

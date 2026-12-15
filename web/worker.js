@@ -29,6 +29,19 @@ function start() {
   return ready;
 }
 
+var wheels = null;
+// pytest and the kits' dependencies (pure-Python wheels), unpacked on first use.
+function loadWheels() {
+  if (wheels) return wheels;
+  wheels = (async function () {
+    var bundle = await (await fetch(BASE + "data/wheels.json")).json();
+    Object.keys(bundle).forEach(function (name) {
+      py.unpackArchive(Uint8Array.from(atob(bundle[name]), function (c) { return c.charCodeAt(0); }), "wheel");
+    });
+  })();
+  return wheels;
+}
+
 self.onmessage = async function (e) {
   var msg = e.data;
   try {
@@ -40,6 +53,15 @@ self.onmessage = async function (e) {
     else if (msg.cmd === "user_tests") out = W.run_user_tests();
     else if (msg.cmd === "finish") out = W.finish(JSON.stringify(msg.results), JSON.stringify(msg.userTests || null));
     else if (msg.cmd === "playground") out = W.run_playground(msg.code);
+    else if (msg.cmd === "debug") out = W.debug(JSON.stringify(msg.problem), msg.code, msg.index, JSON.stringify(msg.options));
+    else if (msg.cmd === "export") out = W.export_zip(JSON.stringify(msg.items), JSON.stringify(msg.codes || {}), !!msg.all);
+    else if (msg.cmd === "kit_load") {
+      await loadWheels();
+      var bundle = await (await fetch(BASE + "data/kits/" + msg.kit.id + ".json")).text();
+      out = W.kit_load(JSON.stringify(msg.kit), bundle);
+    }
+    else if (msg.cmd === "kit_run") out = W.kit_run(msg.kit, JSON.stringify(msg.edits), JSON.stringify(msg.args || []));
+    else if (msg.cmd === "kit_debug") out = W.kit_debug(msg.kit, JSON.stringify(msg.edits), msg.nodeid, JSON.stringify(msg.options));
     self.postMessage({ id: msg.id, ok: true, value: JSON.parse(out) });
   } catch (err) {
     self.postMessage({ id: msg.id, ok: false, error: String(err && err.message || err) });

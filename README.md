@@ -24,7 +24,10 @@ Open http://127.0.0.1:5000.
 
 | Page | What it does |
 |---|---|
-| **Onsite kits** (`onsite_kits/`) | Offline mock rounds to run on your own machine: three Bug Squash repositories (Mako and Colander, each with three planted bugs, and a payments toolkit) and the BikeMap integration with a local mock API. See `onsite_kits/README.md` |
+| **Onsite kits** (`onsite_kits/`) | Mock onsite rounds: three Bug Squash repositories (Mako and Colander, each with three planted bugs, and a payments toolkit) and the BikeMap integration with a local mock API. See `onsite_kits/README.md` |
+| **Kits & IDE** (`/kits`, `/kit/<id>`) | Each kit as a .zip for PyCharm or VS Code, and the three Bug Squash kits workable in the app: a file tree, an editor for every file (edits saved in the browser, reset per file or all), pytest with *Run failed*, a 60-minute timer and the step debugger across the library and the tests. Also "download every problem", a PyCharm setup guide and the debugger keys side by side |
+| **Debugger** (problem pages and kits) | Click a line number for a breakpoint (with an optional condition), then **Debug** a test case or your own custom case. The run is recorded (`debugger.py`, `sys.settrace`), so you can step over (F8), into (F7), out (Shift+F8), resume (F9) and also step **back**; it shows variables (changes highlighted), watch expressions, the call stack (click a frame for its locals) and output, and can stop on exceptions. Up to 4,000 steps from the first breakpoint hit |
+| **Download for your IDE** (problem pages, `tools/export.py`) | A problem as a folder: `solution.py` (your current code), `test_solution.py` (every app test case as a pytest test, part by part), `problem.md`, and the reference solution and editorial under `spoilers/`. Breakpoints in `solution.py` work in PyCharm and VS Code; time limits switch off while a debugger is attached. `python tools/export.py --all --out ~/practice` exports every problem |
 | **Problems** (`/`) | 144 problems: Real-world (7), Multi-level (4), Product Engineering (1), Applied AI (4), Multi-part (6), Google L4 (34), Google Screen (7), Stripe (18), Patterns (28), Graphs (5), Queues (4), Caching (4), Python OOP (2), Fundamentals (12), APIs (8). Shows solved ticks and best times |
 | **Real-world** | Grounded multi-part rounds with no puzzle tricks: *Log Triage*, *Payment Reconciliation*, *Clinic Scheduling*, *Inventory Reorder*, *Normalize Nested Records* (flatten/unflatten JSON, CSV export), *Config Diff and Merge* (diff, deep merge, layered provenance) and *Monthly Sales Report* (Decimal parsing, pivot, fixed-width report). Each has scale tests that an O(n²) approach fails |
 | **Google L4** | 34 algorithm rounds in the format Google L4 candidates report: one problem plus follow-ups (unlocked as parts) in 45 minutes. Design-a-structure (snapshot array, timestamped store, trimmed stream average, range overwrite, URL router), graphs and trees (word ladder, org chart with binary lifting, alien order, islands online, bottleneck paths, expression trees, template expansion), intervals (meeting rooms, on-call timelines, rental fleets, weighted job scheduling), DP and search (query segmentation, ski routes, split workload), each cross-referenced with LeetCode where one matches. Practise them with **Doc mode** (interview mode with no highlighting, autocomplete or running code) |
@@ -74,12 +77,16 @@ Your code is saved in the browser (localStorage) as you type.
 [Pyodide](https://pyodide.org) in a Web Worker (`web/worker.js`, `web/local.js`,
 `web/web_runner.py`). Time limits are scaled for WebAssembly, and a test that overruns is
 stopped by terminating the worker and resuming on a fresh one. Problems that call the mock
-HTTP API can be read but not run there. Progress lives in that site's browser storage.
+HTTP API can be read but not run there. Progress lives in that site's browser storage. The
+Bug Squash kits run pytest in the browser too (pure-Python wheels from `--wheels`).
 
 ```bash
 npm pack pyodide@0.26.4 codemirror@5.65.16 && tar xzf pyodide-0.26.4.tgz && mkdir cm && tar xzf codemirror-5.65.16.tgz -C cm
 pip download tzdata --no-deps -d wheels
-python tools/build_static.py --pyodide package --tzdata wheels/tzdata-*.whl --codemirror-css cm/package/lib/codemirror.css
+pip download --no-deps --only-binary :all: --python-version 3.12 --platform any -d kitwheels \
+    pytest==8.3.3 pluggy==1.5.0 iniconfig==2.0.0 packaging==24.1 translationstring==1.4 iso8601==2.1.0
+# plus a pure-Python MarkupSafe wheel in kitwheels/ (see WHEELS in tools/build_static.py)
+python tools/build_static.py --pyodide package --tzdata wheels/tzdata-*.whl --codemirror-css cm/package/lib/codemirror.css --wheels kitwheels
 ```
 
 ## Adding a problem

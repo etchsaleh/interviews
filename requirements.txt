@@ -2,3 +2,5 @@ flask>=3.0
 requests>=2.31
 markdown>=3.5
 pytest>=8.0
+translationstring>=1.4  # the Colander kit, run in the app
+iso8601>=2.0  # the Colander kit, run in the app

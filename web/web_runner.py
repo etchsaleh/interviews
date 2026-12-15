@@ -11,6 +11,8 @@ code (harness.py, runner.py, pythonic.py) so both builds agree.
     run_user_tests() -> json                              # interview mode: the candidate's asserts
     finish(results_json) -> json                          # the same report runner.run_solution returns
     run_playground(code) -> json
+    debug(problem_json, code, index, options_json) -> json  # the step debugger (debugger.py)
+    kit_*(...)                                            # Bug Squash kits (pytest in the browser)
 """
 import contextlib
 import copy
@@ -21,6 +23,7 @@ import traceback
 import uuid
 
 import complexity
+import debugger
 import harness
 import runner
 from pythonic import review
@@ -153,3 +156,101 @@ def run_playground(code):
     if "load_error" in loaded:
         return json.dumps({"ok": False, "error": loaded["load_error"], "stdout": loaded["stdout"]})
     return json.dumps({"ok": True, "stdout": loaded["stdout"], "stderr": "", "cases": [], "passed": 0, "total": 0})
+
+
+def debug(problem_json, code, index, options_json):
+    """Record one test (index into the problem's full test list) for the step debugger."""
+    problem, options = json.loads(problem_json), json.loads(options_json)
+    custom = options.get("custom")
+    if custom:
+        out = debugger.debug_custom(code, custom.get("call", ""), custom.get("expected", ""),
+                                    options.get("breakpoints"), options.get("watches"))
+        return json.dumps(runner.custom_report(out))
+    out = debugger.debug_problem(problem, code, index, options.get("breakpoints"), options.get("watches"))
+    return json.dumps(runner.debug_report(problem, index, out))
+
+
+# --------------------------------------------------------------------------- Bug Squash kits
+_kits = {}
+
+
+def kit_load(kit_json, bundle_json):
+    """Write a kit's files under /kits/<id> (once). The page sends edits with every run."""
+    import base64
+    import os
+
+    kit, bundle = json.loads(kit_json), json.loads(bundle_json)
+    root = "/kits/" + kit["id"]
+    for rel, text in bundle["text"].items():
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "w", encoding="utf-8") as f:
+            f.write(text)
+    for rel, data in bundle["binary"].items():
+        os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+        with open(os.path.join(root, rel), "wb") as f:
+            f.write(base64.b64decode(data))
+    _kits[kit["id"]] = {"kit": kit, "root": root, "original": bundle["text"], "edited": set()}
+    return json.dumps({"ok": True})
+
+
+def _kit_sync(kit_id, edits):
+    import os
+
+    state = _kits[kit_id]
+    for rel in state["edited"] - set(edits):  # put back files whose edits were reset
+        with open(os.path.join(state["root"], rel), "w", encoding="utf-8") as f:
+            f.write(state["original"][rel])
+    for rel, text in edits.items():
+        path = os.path.normpath(os.path.join(state["root"], rel))
+        if not path.startswith(state["root"] + "/"):
+            continue
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    state["edited"] = set(edits)
+    return state
+
+
+def kit_run(kit_id, edits_json, args_json):
+    """pytest with `args` (test ids, or none for every test) on the kit with your edits."""
+    state = _kit_sync(kit_id, json.loads(edits_json))
+    kit = state["kit"]
+    args = json.loads(args_json) or list(kit["tests"])
+    ignore = ["--ignore=" + p for p in kit.get("browser_ignore") or []]
+    ignore += ["--deselect=" + p for p in kit.get("browser_deselect") or []]
+    out = debugger.run_pytest(state["root"], ["-q", "-rN", *ignore, *args], kit["sys_path"])
+    return json.dumps({"ok": True, **out})
+
+
+def kit_debug(kit_id, edits_json, nodeid, options_json):
+    """Record one test with the step debugger, across the kit's files."""
+    state = _kit_sync(kit_id, json.loads(edits_json))
+    kit, options = state["kit"], json.loads(options_json)
+    out = debugger.debug_pytest(state["root"], nodeid, options.get("breakpoints"), options.get("watches"),
+                                kit["sys_path"])
+    return json.dumps({"ok": True, **out})
+
+
+# --------------------------------------------------------------------------- IDE export
+def export_zip(items_json, codes_json, everything):
+    """A .zip for your IDE (see export.py): one problem, or every problem when `everything`."""
+    import base64
+
+    import export
+
+    items, codes = json.loads(items_json), json.loads(codes_json)
+    for item in items:  # exact tests for problems with integers JavaScript can't hold (see build_static)
+        if "tests_json" in item:
+            item["tests"] = json.loads(item.pop("tests_json"))
+    with open("harness.py", encoding="utf-8") as f:
+        harness_src = f.read()
+    with open("practice_helpers.py", encoding="utf-8") as f:
+        helpers_src = f.read()
+    if everything:
+        data = export.zip_bytes(export.all_files(items, codes, harness_src, helpers_src))
+        name = "pypractice-problems.zip"
+    else:
+        problem = items[0]
+        data = export.one_zip(problem, codes.get(problem["id"]), harness_src, helpers_src)
+        name = export.folder_name(problem) + ".zip"
+    return json.dumps({"ok": True, "name": name, "zip": base64.b64encode(data).decode()})

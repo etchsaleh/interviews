@@ -627,11 +627,11 @@ var PracticeEditor = (function () {
       });
     }
     function builtinCases() {
-      if (board.report) return board.report.cases.map(function (c, i) { return { test: c, index: i, result: c }; });
-      return visibleTests().map(function (x) { return { test: x.test, index: x.index, result: null }; });
+      if (board.report) return board.report.cases.map(function (c, i) { return { test: c, index: i, result: c, orig: board.ranIndices[i] }; });
+      return visibleTests().map(function (x) { return { test: x.test, index: x.index, result: null, orig: x.index }; });
     }
     // One line of test code per custom case: `assert CALL == EXPECTED`, or a bare CALL to see its result.
-    function customLine(c) {
+    function customCall(c) {
       var s = problem.structures || {}, kinds = s.args || [];
       var hasNodes = kinds.indexOf("node") >= 0, named = false;
       var args = c.values.map(function (raw, i) {
@@ -649,7 +649,11 @@ var PracticeEditor = (function () {
       if (s.result === "tree") call = "to_tree(" + call + ")";
       if (s.result === "node") call = "(" + call + ").val";
       var expected = String(c.expected || "").replace(/\s*\n\s*/g, " ").trim();
-      return expected ? "assert " + call + " == " + expected : call;
+      return { call: call, expected: expected };
+    }
+    function customLine(c) {
+      var x = customCall(c);
+      return x.expected ? "assert " + x.call + " == " + x.expected : x.call;
     }
     function addCustomCase() {
       if (!params) {  // classes and multi-part scripts: free-form asserts fit better than one call
@@ -769,7 +773,11 @@ var PracticeEditor = (function () {
         if (t.label) meta.push(t.label);
         if (t.time_limit_ms) meta.push("⏱ " + t.time_limit_ms + " ms limit");
         if (r && r.ms !== undefined) meta.push(r.ms + " ms");
-        if (meta.length) body.appendChild(el("div", "case-meta", meta.join(" · ")));
+        if (meta.length) {
+          var metaRow = el("div", "case-meta", meta.join(" · "));
+          if (!docMode) metaRow.appendChild(debugCaseButton(sel));
+          body.appendChild(metaRow);
+        }
         inputBoxes(body, t.input);
         var pair = el("div", "io-pair");
         if (!r) pair.appendChild(valueBox("Output", "—", "idle"));
@@ -820,6 +828,7 @@ var PracticeEditor = (function () {
         renderBoard();
       });
       bar.appendChild(remove);
+      if (!docMode) bar.appendChild(debugCaseButton(sel));
       body.appendChild(bar);
       params.forEach(function (name, i) {
         body.appendChild(editBox(name + " =", c.values[i] === undefined ? "" : c.values[i], "a Python value", function (v) {
@@ -1111,6 +1120,10 @@ var PracticeEditor = (function () {
         }
         if (report.stdout) results.appendChild(block("stdout (module level)", report.stdout));
         board.report = report;
+        board.ranIndices = problem.tests.map(function (t, i) { return i; }).filter(function (i) {
+          var t = problem.tests[i];
+          return (!nParts || t.part <= part) && (!(interview && !submit) || t.example);
+        });
         var panelReport = applyCustomResults(report.user_tests, customLines.length);
         var failing = firstFailing();
         if (failing >= 0) board.selected = failing;
@@ -1132,6 +1145,85 @@ var PracticeEditor = (function () {
     }
     runBtn.addEventListener("click", function () { run(false); });
     if (submitBtn) submitBtn.addEventListener("click", function () { run(true); });
+
+    // ---- Step debugger: breakpoints in the gutter, then step through one case.
+    var debugTarget = null;   // {index} for a built-in case, {custom: case} for one of yours
+    var debugHost = el("div", "debug-host");
+    results.parentNode.insertBefore(debugHost, results);
+    var dbg = window.PracticeDebugger && PracticeDebugger.create({
+      host: debugHost,
+      storeKey: "dbg:" + problem.id,
+      currentFile: function () { return "solution.py"; },
+      editorFor: function () { return editor.cm || null; },
+      docFor: function () { return editor.cm ? editor.cm.getDoc() : null; },
+      onClose: function () { document.body.classList.remove("debugging"); },
+      title: function () {
+        if (!debugTarget) return "Debugger";
+        if (debugTarget.custom) return "Debugging Custom " + (board.custom.indexOf(debugTarget.custom) + 1);
+        var t = problem.tests[debugTarget.index];
+        return "Debugging " + caseTitle(t, debugTarget.index);
+      },
+      verdict: function (r) {
+        if (r.custom && r.passed === null) return r.error ? "✗ raised an error" : "ran";
+        return r.passed ? "✓ passes" : r.error ? "✗ raises an error" : "✗ wrong answer";
+      },
+      note: "Time limits and memory checks don't apply here: recording slows your code down and uses memory.",
+      result: function (r) {
+        var box = el("div", "dbg-result");
+        if (r.error) box.appendChild(block("error", r.error, "error"));
+        else box.appendChild(block("returned", prettyRepr(r.actual)));
+        if (r.custom ? r.expected !== null : true) {
+          box.appendChild(block("expected", r.expected_label || (r.expected === null && !r.custom ? "computed with the generated input" : prettyRepr(r.expected))));
+        }
+        return box;
+      },
+      record: function (o) {
+        var body = { id: problem.id, code: editor.get(), breakpoints: o.breakpoints["solution.py"] || {}, watches: o.watches };
+        if (debugTarget.custom) {
+          var x = customCall(debugTarget.custom);
+          body.custom = { call: x.call, expected: x.expected };
+          body.index = 0;
+        } else {
+          body.index = debugTarget.index;
+        }
+        return post("/api/debug", body);
+      }
+    });
+    if (dbg && editor.cm && !docMode) dbg.attach(editor.cm);
+    function debugCase(sel) {
+      if (!dbg) return;
+      if (sel && sel.custom) debugTarget = { custom: sel.custom };
+      else if (sel) debugTarget = { index: sel.orig };
+      else return;
+      if (window.PracticeMobile && PracticeMobile.isSmall()) PracticeMobile.show("results");
+      document.body.classList.add("debugging");
+      dbg.start();
+    }
+    function debugCaseButton(sel) {
+      var b = el("button", "ghost small-btn case-debug", "Debug");
+      b.type = "button";
+      b.title = "Step through your code on this case (breakpoints: click a line number)";
+      b.addEventListener("click", function () { debugCase(sel); });
+      return b;
+    }
+    var debugBtn = document.getElementById("btn-debug");
+    if (debugBtn) {
+      debugBtn.hidden = docMode || !dbg;
+      debugBtn.addEventListener("click", function () {
+        var all = builtinCases().concat(board.custom.map(function (c) { return { custom: c }; }));
+        debugCase(all[board.selected] || all[0]);
+      });
+    }
+    // Download for your IDE: this problem as a pytest folder, with the code in the editor.
+    var downloadBtn = document.getElementById("btn-download");
+    if (downloadBtn) {
+      downloadBtn.hidden = docMode || !window.PracticeKits;
+      downloadBtn.addEventListener("click", function () {
+        PracticeKits.download(downloadBtn, document.getElementById("download-status"), function () {
+          return PracticeKits.exportProblem(problem.id, editor.get());
+        });
+      });
+    }
   }
 
   function initPlayground(baseUrl) {

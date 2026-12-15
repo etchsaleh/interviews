@@ -13,6 +13,7 @@ from harness import MARKER
 from pythonic import review
 
 HARNESS = Path(__file__).with_name("harness.py")
+DEBUGGER = Path(__file__).with_name("debugger.py")
 HELPERS = Path(__file__).with_name("practice_helpers.py")
 TIMEOUT_SECONDS = 20
 RUN_ID = "<run-id>"  # test arg placeholder, replaced with a fresh uuid on every run
@@ -163,3 +164,56 @@ def run_solution(problem, code, base_url=None, upto=None, examples_only=False, u
         report["user_tests"] = {**payload.get("user_tests", {"error": "Your tests did not run.", "stdout": ""}),
                                 "asserts": count_asserts(user_tests)}
     return report
+
+
+def debug_report(problem, index, out):
+    """Add the verdict to debugger.debug_problem's result (shared by the server and the browser)."""
+    if "load_error" in out:
+        return {"ok": False, "error": out["load_error"], "stdout": out.get("stdout", "")}
+    test = problem["tests"][index]
+    if "expected" in out:
+        test = {**test, "expected": out["expected"]}
+    passed = out["error"] is None and is_correct(problem, test, out["actual"], out.get("args"))
+    return {"ok": True, "index": index, "passed": passed, "actual": out["actual"], "error": out["error"],
+            "expected": test.get("expected"), "expected_label": test.get("expected_label"),
+            "stdout": out["stdout"], "recording": out["recording"]}
+
+
+def custom_report(out):
+    """debugger.debug_custom's result in the shape the page expects."""
+    if "load_error" in out:
+        return {"ok": False, "error": out["load_error"], "stdout": out.get("stdout", "")}
+    return {"ok": True, "custom": True, "passed": out["passed"], "actual": out["actual"], "error": out["error"],
+            "expected": out["expected"], "stdout": out["stdout"], "recording": out["recording"]}
+
+
+def debug_solution(problem, code, index, breakpoints=None, watches=None, base_url=None, custom=None):
+    """Record test `index` (or `custom` = {"call", "expected"}) with the step debugger, in a subprocess."""
+    if custom is None and not 0 <= index < len(problem["tests"]):
+        return {"ok": False, "error": "No such test."}
+    spec = {"kind": "problem", "index": index, "code": code, "breakpoints": breakpoints or {},
+            "watches": watches or [], "base_url": base_url,
+            "problem": {k: problem[k] for k in ("entry", "mode", "tests", "structures", "needs_base_url") if k in problem}}
+    if custom is not None:
+        spec.update(kind="custom", call=custom.get("call", ""), expected=custom.get("expected", ""))
+    workdir = Path(tempfile.mkdtemp(prefix="practice_debug_"))
+    try:
+        for f in (HARNESS, HELPERS, DEBUGGER):
+            shutil.copy(f, workdir / f.name)
+        try:
+            proc = subprocess.run([sys.executable, "-I", "debugger.py"], input=json.dumps(spec),
+                                  capture_output=True, text=True, cwd=workdir, timeout=problem.get("timeout", TIMEOUT_SECONDS))
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": "Time limit exceeded while debugging. Look for an infinite loop."}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    payload = _debug_payload(proc)
+    return custom_report(payload) if custom is not None else debug_report(problem, index, payload)
+
+
+def _debug_payload(proc):
+    import debugger
+    for line in reversed(proc.stdout.splitlines()):
+        if line.startswith(debugger.MARKER):
+            return json.loads(line[len(debugger.MARKER):])
+    return {"load_error": (proc.stderr or "The debugger exited without results.").strip()}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ kit.title }} · PyPractice{% endblock %}
+{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='kits.js') }}"></script>{% endblock %}
+{% block main_class %}workspace kit-workspace{% endblock %}
+{% block viewport %}width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover{% endblock %}
+{% block content %}
+<nav class="mobile-switch" role="tablist" aria-label="View">
+  <button type="button" data-view="question" role="tab">Issue</button>
+  <button type="button" data-view="code" role="tab">Code</button>
+  <button type="button" data-view="results" role="tab">Tests <span class="count" hidden></span></button>
+</nav>
+<section class="pane left">
+  <div class="problem-head">
+    <h1>{{ kit.title }}</h1>
+    <div><span class="tag stage-tag">Onsite: {{ kit.round }}</span>
+      <a class="small" href="{{ url_for('kits_page') }}">All kits</a></div>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="issue">{{ docs[0][0] }}</button>
+    <button class="tab" data-tab="files">Files</button>
+    {% if docs|length > 1 %}<button class="tab" data-tab="readme">{{ docs[1][0] }}</button>{% endif %}
+  </div>
+  <div class="tab-panel prose" id="tab-issue">
+    <p class="callout small">Starting state: <code>{{ kit.start }}</code>{% if kit.browser_start != kit.start %} (in the browser: <code>{{ kit.browser_start }}</code>){% endif %}. 60 minutes. Change only the
+      library code (don't edit the existing tests), and explain each fix out loud.{% if kit.browser_note %} {{ kit.browser_note }}{% endif %}</p>
+    {{ docs[0][1]|md }}
+  </div>
+  <div class="tab-panel" id="tab-files" hidden>
+    <p class="muted small">Edits are saved in this browser. <span class="kit-edited-count"></span></p>
+    <div class="kit-tree" id="kit-tree"><p class="muted small">Loading the files…</p></div>
+  </div>
+  {% if docs|length > 1 %}
+  <div class="tab-panel prose" id="tab-readme" hidden>{{ docs[1][1]|md }}</div>
+  {% endif %}
+</section>
+<section class="pane right">
+  <div class="toolbar">
+    <div class="timer" id="timer" title="Starts on your first edit. The real round is 60 minutes.">
+      <span class="clock" id="timer-clock">00:00</span>
+      <span class="muted small">/ 60:00</span>
+      <button id="timer-toggle" class="ghost small-btn" title="Pause / resume" aria-label="Pause or resume timer">❚❚</button>
+      <button id="timer-reset" class="ghost small-btn" title="Reset timer">↺</button>
+    </div>
+    <div class="buttons">
+      <button id="kit-download" class="ghost" type="button" title="The whole kit as a .zip, for PyCharm or VS Code">Download .zip</button>
+      <button id="kit-reset" class="ghost" type="button" title="Put every file back as it was">Reset all</button>
+      <button id="kit-run-failed" class="ghost" type="button" title="Rerun only the tests that failed last time">Run failed</button>
+      <button id="kit-run" class="primary" type="button">Run tests</button>
+    </div>
+  </div>
+  <div class="editor-bar">
+    <span class="editor-file" id="kit-file">ISSUE.md</span>
+    <span class="kit-file-state muted small" id="kit-file-state"></span>
+    <button type="button" class="ghost small-btn" id="kit-file-reset" hidden>Reset file</button>
+  </div>
+  <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>
+  <div class="results-dock">
+    <div id="results" class="results"><p class="muted">Run the tests to see which fail. Click a line number to set a breakpoint, then Debug a test.</p></div>
+  </div>
+</section>
+<script type="application/json" id="kit-data">{{ kit|tojson }}</script>
+{% endblock %}
+{% block scripts %}
+<script>PracticeKits.initWorkspace(JSON.parse(document.getElementById("kit-data").textContent));</script>
+{% endblock %}

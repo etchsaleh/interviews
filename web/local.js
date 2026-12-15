@@ -109,7 +109,72 @@ var PracticeLocal = (function () {
     return call({ cmd: "finish", results: results, userTests: userTests }, LOAD_MS);
   }
 
+  var DEBUG_MS = 30000;          // recording one test, including the untraced rest of the run
+
+  async function debug(body) {
+    var all = await content();
+    var problem = all.items[body.id];
+    if (!problem) return { ok: false, error: "This problem needs the server version of the app (it calls an HTTP API)." };
+    await ready();
+    var out = await call({ cmd: "debug", problem: problem, code: body.code, index: body.index,
+                           options: { breakpoints: body.breakpoints || {}, watches: body.watches || [], custom: body.custom || null } }, DEBUG_MS);
+    return out.timeout ? { ok: false, error: "Stopped after " + DEBUG_MS / 1000 + " s. Look for an infinite loop." } : out;
+  }
+
+  // ---- "Download for your IDE": problems as pytest folders (export.py, run in the worker)
+  var metaPromise = null;
+  function meta() {
+    if (!metaPromise) {
+      metaPromise = fetch("data/meta.json").then(function (r) { return r.json(); });
+      metaPromise.catch(function () { metaPromise = null; });
+    }
+    return metaPromise;
+  }
+  var EXPORT_MS = 60000;
+  async function exportZip(body) {
+    var all = await content(), text = await meta();
+    function item(id) { return Object.assign({}, text.items[id], all.items[id]); }
+    var ids = body.all ? Object.keys(text.items) : [body.id];
+    if (!body.all && !text.items[body.id]) {
+      return { ok: false, error: "This problem calls an HTTP API, so it downloads from the full app (python app.py) only." };
+    }
+    var codes = body.all ? (body.codes || {}) : {};
+    if (!body.all && typeof body.code === "string") codes[body.id] = body.code;
+    await ready();
+    var out = await call({ cmd: "export", items: ids.map(item), codes: codes, all: !!body.all }, EXPORT_MS);
+    return out.timeout ? { ok: false, error: "Building the .zip took too long." } : out;
+  }
+
+  // ---- Bug Squash kits: pytest and the step debugger on the kit's files, in the worker.
+  // A kit's files are written into the worker once; a fresh worker (after a kill) loads them again.
+  var loadedKits = {}, kitWorker = null;
+  var KIT_LOAD_MS = 120000, KIT_RUN_MS = 180000;
+  async function kit(body) {
+    await ready();
+    if (kitWorker !== worker) { loadedKits = {}; kitWorker = worker; }
+    if (!loadedKits[body.kit]) {
+      setStatus("Loading the kit and pytest…");
+      try {
+        var loaded = await call({ cmd: "kit_load", kit: body.info }, KIT_LOAD_MS);
+        if (loaded.timeout) return { ok: false, error: "Loading the kit took too long." };
+        loadedKits[body.kit] = true;
+      } finally { setStatus(""); }
+    }
+    var out = body.cmd === "debug"
+      ? await call({ cmd: "kit_debug", kit: body.kit, edits: body.edits || {}, nodeid: body.nodeid,
+                     options: { breakpoints: body.breakpoints || {}, watches: body.watches || [] } }, KIT_RUN_MS)
+      : await call({ cmd: "kit_run", kit: body.kit, edits: body.edits || {}, args: body.args || [] }, KIT_RUN_MS);
+    return out.timeout ? { ok: false, error: "Stopped after " + KIT_RUN_MS / 1000 + " s. Look for an infinite loop." } : out;
+  }
+
   async function post(url, body) {
+    if (url === "/api/debug" || url === "/api/export" || url === "/api/kit") {
+      try {
+        if (url === "/api/debug") return await debug(body);
+        if (url === "/api/export") return await exportZip(body);
+        return await kit(body);
+      } catch (err) { kill(); return { ok: false, error: "Python couldn't run in this browser: " + err.message }; }
+    }
     if (url !== "/api/run") throw new Error("Not available in the browser version: " + url);
     try {
       if (body.id === "playground") {

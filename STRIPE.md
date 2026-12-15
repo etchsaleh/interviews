@@ -307,9 +307,10 @@ Colander 2.0 checkout with three planted bugs in the reported areas (error aggre
 `paykit`, a small payments toolkit with many failing tests. Copy one, set a 60-minute timer,
 and work it exactly as above. Its `README.md` has the commands.
 
-**Practise in the debugger you'll use on the day.** This site's editor runs Python in the
-browser and has no step debugger, so do the kits in PyCharm (or VS Code). The Colander kit's
-`README.md` has a PyCharm checklist: point the project at the kit's `.venv`, set pytest as the
+**Practise in the debugger you'll use on the day.** The [Kits & IDE](/kits) page opens the
+three Bug Squash kits in this app (editor, pytest and a step debugger across the library) and
+downloads each one as a .zip. Use the app for quick reps, and do full rounds in PyCharm (or VS
+Code), since that is what you'll use on the day. The Colander kit's `README.md` has a PyCharm checklist: point the project at the kit's `.venv`, set pytest as the
 test runner, Debug a failing test, and confirm a breakpoint inside the library stops. Then
 practise Step Into / Step Over / Step Out, Evaluate Expression, a conditional breakpoint, and
 an exception breakpoint (stops where a `TypeError` is raised, not where it is reported).

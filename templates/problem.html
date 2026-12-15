@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ problem.title }} · PyPractice{% endblock %}
-{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script>{% endblock %}
+{% block head %}{% include "editor_assets.html" %}<script src="{{ url_for('static', filename='timer.js') }}"></script><script src="{{ url_for('static', filename='progress.js') }}"></script><script src="{{ url_for('static', filename='kits.js') }}"></script>{% endblock %}
 {% block main_class %}workspace{% endblock %}
 {% block viewport %}width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover{% endblock %}
 {% block content %}
@@ -107,6 +107,7 @@
         <input type="checkbox" id="doc-toggle"> Doc mode</label>
       <button id="btn-solution" class="ghost practice-only">Show solution</button>
       <button id="btn-reset" class="ghost">Reset</button>
+      <button id="btn-debug" class="ghost" title="Step through your code on the selected test case. Click a line number to set a breakpoint.">Debug</button>
       <button id="btn-run" class="primary">Run tests</button>
       <button id="btn-submit" class="primary interview-only">Submit</button>
     </div>
@@ -115,6 +116,8 @@
     <span class="editor-file">solution.py</span>
     <label class="toggle complete-toggle" title="Suggestions as you type (Ctrl/⌘+Space always works)"><input type="checkbox"> Autocomplete</label>
     <button type="button" class="ghost small-btn imports-btn" title="Which module has it? Java types mapped to Python">Imports</button>
+    <button type="button" class="ghost small-btn" id="btn-download" title="This problem as a folder for PyCharm or VS Code: your code as solution.py, the tests as pytest">Download</button>
+    <span class="muted small" id="download-status"></span>
   </div>
   <div class="keybar" data-for="code" aria-label="Insert a symbol"></div>
   <div class="editor-wrap"><textarea id="code" spellcheck="false"></textarea></div>

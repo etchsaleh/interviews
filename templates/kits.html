@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Kits and IDE · PyPractice{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='kits.js') }}"></script>{% endblock %}
+{% block content %}
+<article class="prose guide kits-page">
+  <h1>Kits and your own IDE</h1>
+  <p>Everything here works two ways: <strong>in the app</strong> (an editor, the tests and a step
+  debugger in your browser) or <strong>in your own IDE</strong> (download a .zip, open it in PyCharm
+  or VS Code, and debug with the real thing). The real Stripe onsite is on your own machine, so
+  practise there too.</p>
+
+  <h2 id="kits">Onsite kits</h2>
+  <p>Full mock rounds: a 60-minute timer, a codebase you've never seen, and the reports in
+  <code>ISSUE.md</code>. Don't edit the existing tests; fix the library.</p>
+  <div class="kit-cards">
+    {% for kit in kits %}
+    <section class="kit-card">
+      <div class="kit-round">{{ kit.round }}</div>
+      <h3>{{ kit.title }}</h3>
+      <p>{{ kit.summary }}</p>
+      <p class="muted small">Starting state: <code>{{ kit.start }}</code>{% if kit.browser and kit.browser_start != kit.start %} · in the browser: <code>{{ kit.browser_start }}</code>{% endif %}</p>
+      {% if kit.browser_note %}<p class="muted small">{{ kit.browser_note }}</p>{% endif %}
+      <div class="kit-actions">
+        {% if kit.browser %}<a class="link-button primary" href="{{ url_for('kit_page', kit_id=kit.id) }}">Open in the app</a>{% endif %}
+        <button type="button" class="ghost" data-download-kit="{{ kit.id }}" data-dir="{{ kit.dir }}">Download .zip</button>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+
+  <h2 id="ide">Practice problems in your IDE</h2>
+  <p>Any problem can go to your IDE as a folder with <code>solution.py</code>, the app's test
+  cases as pytest tests, and the statement. Each problem page has a <strong>Download</strong>
+  button next to the editor (it includes your current code), or take every problem at once:</p>
+  <p><button type="button" class="ghost" id="download-all">Download every problem (.zip)</button>
+    <span class="muted small" id="download-all-status"></span></p>
+  <p class="muted small">From the repository, <code>python tools/export.py --all --out ~/practice</code>
+  does the same.</p>
+
+  <h2 id="pycharm">Debugging in PyCharm</h2>
+  <ol>
+    <li><strong>Open the folder</strong> (an unzipped kit or problem) as a project.</li>
+    <li><strong>Interpreter:</strong> create a virtual environment in the folder
+      (<code>python3 -m venv .venv</code>, then <code>pip install -r requirements.txt</code> for a kit
+      or <code>pip install pytest</code> for a problem). Then Settings → Project → Python Interpreter →
+      Add Interpreter → Add Local Interpreter → existing environment → <code>.venv/bin/python</code>.</li>
+    <li><strong>Test runner:</strong> Settings → Tools → Python Integrated Tools → Testing → Default
+      test runner: <code>pytest</code>.</li>
+    <li><strong>Check it:</strong> click in the gutter of a library line to set a breakpoint, then
+      click the green arrow next to a failing test and choose <strong>Debug</strong>. It should stop on
+      your breakpoint. Do this before the interview day.</li>
+  </ol>
+  <table>
+    <thead><tr><th>Move</th><th>PyCharm (Windows/Linux keymap)</th><th>In the app</th></tr></thead>
+    <tbody>
+      <tr><td>Step over: run the line, stay in this function</td><td>F8</td><td>Step over (F8)</td></tr>
+      <tr><td>Step into: follow the call</td><td>F7</td><td>Step into (F7)</td></tr>
+      <tr><td>Step out: finish this function</td><td>Shift+F8</td><td>Step out (Shift+F8)</td></tr>
+      <tr><td>Resume to the next breakpoint</td><td>F9</td><td>Resume (F9)</td></tr>
+      <tr><td>Evaluate an expression</td><td>Alt+F8</td><td>Watches</td></tr>
+      <tr><td>Conditional breakpoint</td><td>right-click the breakpoint</td><td>condition box under Breakpoints</td></tr>
+      <tr><td>Stop where an exception is raised</td><td>Run → View Breakpoints → + → Python Exception Breakpoint</td><td>Resume stops on exceptions</td></tr>
+      <tr><td>Go back a step</td><td>not available (restart the run)</td><td>◀ (the app records the run)</td></tr>
+    </tbody>
+  </table>
+  <p>On macOS PyCharm's default keymap uses the same F7/F8 keys; Resume is ⌥⌘R and Evaluate is ⌥F8.
+  The Run menu always shows the keys for your keymap.</p>
+  <p>The app's debugger records the run and lets you step through the recording, which is why it
+  can step backwards. PyCharm pauses the real program: it can't step back, but you can change a
+  variable or call any function while paused. Use both: the app for quick practice, PyCharm for
+  the habits you'll need on the day.</p>
+</article>
+{% endblock %}
+{% block scripts %}
+<script>PracticeKits.initList();</script>
+{% endblock %}

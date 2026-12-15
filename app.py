@@ -24,7 +24,9 @@ import mock_llm
 from drills import DRILL_BY_ID, DRILLS, QUIZ, QUIZ_TOPICS, SECTIONS
 from problems import ALL_PROBLEMS, BY_ID, CATEGORY_NOTES, CATEGORY_ORDER
 from docfmt import example_tables
-from runner import example_indices, run_solution
+from runner import debug_solution, example_indices, run_solution
+import export
+import kits
 import fast_track
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
@@ -280,10 +282,85 @@ def api_run():
                                 user_tests=body.get("user_tests") or None))
 
 
+@app.post("/api/debug")
+def api_debug():
+    """Record one test for the step debugger (see debugger.py)."""
+    body = request.get_json(force=True)
+    problem = BY_ID.get(body.get("id")) or DRILL_BY_ID.get(body.get("id")) or abort(404)
+    return jsonify(debug_solution(problem, body.get("code", ""), int(body.get("index", 0)),
+                                  body.get("breakpoints") or {}, body.get("watches") or [], mock_base_url(),
+                                  body.get("custom")))
+
+
 @app.get("/api/solution/<problem_id>")
 def api_solution(problem_id):
     problem = BY_ID.get(problem_id) or DRILL_BY_ID.get(problem_id) or abort(404)
     return jsonify({"solution": problem["solution"]})
+
+
+@app.get("/kits")
+def kits_page():
+    return render_template("kits.html", kits=[kits.public(k) for k in kits.KITS])
+
+
+@app.get("/kit/<kit_id>")
+def kit_page(kit_id):
+    kit = kits.BY_ID.get(kit_id) or abort(404)
+    if not kit["browser"]:
+        abort(404)
+    docs = []
+    for name in reversed(kit["open_first"]):  # the issue (or spec) first, then the README
+        path = kits.kit_dir(kit) / name
+        if path.exists():
+            docs.append((name, path.read_text(encoding="utf-8")))
+    return render_template("kit.html", kit=kits.public(kit), docs=docs)
+
+
+@app.get("/api/kit/<kit_id>/bundle")
+def api_kit_bundle(kit_id):
+    """The kit's files for the workspace, and the whole kit as a base64 .zip."""
+    import base64
+
+    kit = kits.BY_ID.get(kit_id) or abort(404)
+    bundle = kits.browser_files(kit) if kit["browser"] else {"text": {}, "binary": {}}
+    bundle["zip"] = base64.b64encode(kits.kit_zip(kit)).decode()
+    return jsonify(bundle)
+
+
+@app.post("/api/kit")
+def api_kit():
+    """pytest on a kit with your edits ({"cmd": "run", "args": [...]}), or record one test for the
+    step debugger ({"cmd": "debug", "nodeid": ...})."""
+    body = request.get_json(force=True)
+    kit = kits.BY_ID.get(body.get("kit")) or abort(404)
+    edits = body.get("edits") or {}
+    if body.get("cmd") == "debug":
+        spec = {"kind": "pytest_debug", "nodeid": body.get("nodeid", ""),
+                "breakpoints": body.get("breakpoints") or {}, "watches": body.get("watches") or []}
+    else:
+        spec = {"kind": "pytest", "args": ["-q", "-rN", *(body.get("args") or kit["tests"])]}
+    return jsonify(kits.run(kit, edits, spec))
+
+
+@app.post("/api/export")
+def api_export():
+    """A problem (with your code), or every problem, as pytest folders for your IDE (export.py)."""
+    import base64
+
+    body = request.get_json(force=True)
+    root = Path(__file__).resolve().parent
+    harness_src = (root / "harness.py").read_text()
+    helpers_src = (root / "practice_helpers.py").read_text()
+    if body.get("all"):
+        data = export.zip_bytes(export.all_files(ALL_PROBLEMS, body.get("codes") or {}, harness_src, helpers_src))
+        name = "pypractice-problems.zip"
+    else:
+        problem = BY_ID.get(body.get("id")) or abort(404)
+        if not export.exportable(problem):
+            return jsonify({"ok": False, "error": "This problem is graded by custom code and can't be exported."})
+        data = export.one_zip(problem, body.get("code"), harness_src, helpers_src)
+        name = export.folder_name(problem) + ".zip"
+    return jsonify({"ok": True, "name": name, "zip": base64.b64encode(data).decode()})
 
 
 if __name__ == "__main__":
