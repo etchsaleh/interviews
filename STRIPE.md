@@ -1,9 +1,10 @@
-# Stripe online assessment and phone screen
+# Stripe online assessment, phone screen and onsite
 
 Everything for the Stripe OA in one place: the format, how it is scored, the ten reported
 questions to practise on, the traps they share, and the idioms to have in your fingers.
 The [phone screen](#phone-screen-and-onsite-coding) is a live round with an interviewer, and
-has its own section and questions below.
+has its own section and questions below, and the [virtual onsite](#virtual-onsite-backend-api-engineer)
+section covers the five onsite rounds from Stripe's interview guide.
 It pulls together the tips you collected, the reported write-ups behind each problem, and the
 pitfalls found while building them.
 
@@ -194,6 +195,259 @@ for args, want in cases:
     print("ok  " if got == want else "FAIL", args, "->", got)
 ```
 
+## Virtual onsite (Backend / API engineer)
+
+From Stripe's own interview guide for the role. The onsite is about **5 hours** of video calls
+on one Zoom link (one day or split over two). The **first 5 minutes of each round** go to
+settling in and checking your setup. There may be a second Stripe person on the call: they're
+shadowing to learn to interview, and you work with the main interviewer. Expect an answer
+within about a week.
+
+**Two rules that differ from the OA and the phone screen:**
+
+- **You code on your own computer**, in your own editor, in the language you're most fluent in
+  (not your employer's machine). Docs and Stack Overflow are allowed.
+- **No AI tools**, including AI answers in search results, except in the AI-enabled round,
+  where only HackerRank's built-in assistant is allowed.
+
+**What every round is judged on:** problem solving, the design and layout of your code,
+correctness (explicit reasoning and tests, edge and error cases), debugging, idiomatic use of
+the language, being productive in your tools, navigating an unfamiliar codebase,
+communication, and fit with Stripe's operating principles (read them on Stripe's jobs culture
+page before the day). Treat the interviewer as a collaborator: work out loud and ask about
+constraints as they come up.
+
+| Round | What happens | What they evaluate |
+|---|---|---|
+| Design challenge | No coding. The interviewer gives the context and you design a system together. It doesn't need Stripe knowledge or anything esoteric. | communication, interaction and collaboration, problem solving |
+| Bug Squash | Clone a large, well-written repository in your language; its tests fail because of bugs in the code (the tests are correct). Track the bugs down and fix them. | tooling, forward progress, understanding code, collaboration |
+| AI-enabled programming | 60 minutes in HackerRank's AI coding environment: about 10 minutes of intro and setup, then 45 on a multi-part problem whose parts are revealed as you go. Using the built-in agent is encouraged. | system architecting, critical oversight of AI output, correctness and debugging, collaboration |
+| Integration | Implement a spec inside existing code, using libraries and the documentation you're given. One question in the onsite is built around **HTTP requests to a public API**. | helping yourself, abstractions and code, correctness / testing / debugging, collaboration |
+| Experience & goals | One of the most technically challenging projects you've worked on (ideally one you led), and what you want next. | career fit, communication, work experience |
+
+### Before the day: your machine
+
+- [ ] Python and your editor work: create a virtual environment, `pip install requests pytest`,
+  run a script and a test file, and set a breakpoint once (`breakpoint()` or your IDE's
+  debugger).
+- [ ] Do the environment-setup walkthrough the recruiter sends (about 15 minutes), and clone and
+  run the repositories it lists. Check again on the day, even on a familiar machine.
+- [ ] Pick a drawing tool for the design round and try sharing it on Zoom: a whiteboard app,
+  Zoom's whiteboard, slides, or a camera pointed at paper.
+- [ ] Practise with an IDE AI assistant (Copilot, Cursor or similar) before the AI-enabled round.
+
+### Bug Squash: have a method, not luck
+
+Finding the bug by accident without a strategy doesn't count for much, and fixing it isn't
+strictly required to pass. They watch **how** you narrow it down.
+
+1. **Run the failing test first** and read the assertion: expected vs actual is your first
+   clue. `pytest path/to/test_file.py::test_name -x` runs just that one.
+2. **Learn what the code is for** before reading it line by line: the README, the public entry
+   point the test calls, and the one or two modules it goes through.
+3. **State a hypothesis out loud** ("the index isn't advanced when an inner array closes"),
+   then confirm or refute it with a breakpoint, and adjust. Stripe's guide says print
+   debugging is fine, but the reports below say a working debugger is what's watched.
+4. **Narrow, don't wander:** follow the data from the test's input to the wrong value;
+   `git grep name` to find definitions and callers, `pytest --pdb` to stop at the failure,
+   `pytest -l` to print the locals in the traceback.
+5. **Fix minimally, then run the whole suite**, not just the one test.
+
+The guide's sample is a JSON library (Moshi, in Java): a reader reports its current JSON path,
+and array indices come out wrong. Consuming a string or number advanced the array index, but
+finishing a nested array or object didn't. The fix advances the parent's index when the inner
+array or object ends. The bug isn't in a parser's hard part: it's a missed line of bookkeeping
+that a methodical trace from the test finds quickly.
+
+**Reported Bug Squash repositories** (all Python; you get a downloaded archive or checkout with
+the failing tests named):
+
+| Repository | Frequency | What the bugs are |
+|---|---|---|
+| **Mako** (template engine) | high | 3 failing tests in a `debug-mako` folder, 45–60 minutes. Reported bugs: a missing folder-vs-file check on a path (`lookup.py`); a missing `visit_*` method so some AST arguments never reach the output (`_ast_util.py` / `pyparser.py`); a `ControlLine` check that filters comments where it should filter comment-only lines (`parsetree.py`); sometimes a template-compiler bug in the last 10 minutes. |
+| **requests** (HTTP client) | medium | A `POST` that gets a **307** redirect must be re-sent with the same body. A string body works; a **stream** body (`io.BytesIO`) hangs until `ReadTimeout`, including one the caller already read part of (it must resume at that position, not at 0). |
+| **Colander** (validation) | medium | Validators combine their errors into a dict with `asdict()`. Reported bugs: aggregation crashes on `None` or empty messages; nested errors aren't combined the same way; an empty list and a list of nulls get defaults differently during serialization. |
+
+**What the reports say about the bar:**
+
+- **2 of 3 bugs is widely reported as passing.** One Colander candidate fixed about 2.5 of 3 and
+  was hired; another fixed one. One interviewer stopped a candidate after bug 2: "good enough".
+- **Debugger use is graded.** Two candidates whose setup broke (a Python version incompatible
+  with the Mako checkout; a VS Code debugger failing on a package conflict, about 15 minutes
+  lost) fell back to prints and were rejected. Check that the IDE **stops at a breakpoint
+  inside the library**, not just that it's installed.
+- **Interviewers help little, by design**, and may ask whether your change is the right fix or
+  just one that makes the test pass. Explain the cause, not only the diff.
+- **Read the neighbouring tests:** suites are often families of near-identical tests, and the
+  passing neighbours of a failing one show which input breaks it.
+
+**How requests rewinds a stream body** (checked against the library's current source): when
+`PreparedRequest.prepare_body` (`models.py`) gets a body with `tell()`, it records
+`self._body_position = body.tell()`. `PreparedRequest.copy` carries `_body_position` over, and
+`SessionRedirectMixin.resolve_redirects` (`sessions.py`) calls `rewind_body` (`utils.py`) to
+seek back to it before re-sending a 307 or 308. The planted bug breaks that chain: the
+retried stream reads `b''` while `Content-Length` still promises the original length, so both
+sides wait. Rewinding to `0` instead of the recorded position fails the partly read case
+(`" world"` expected).
+
+**Practise it for real** (about 10 minutes; tried in this environment): clone requests,
+`pip install -r requirements-dev.txt` in a virtual environment, and run
+`python -m pytest tests/test_requests.py -k 307`; both tests pass. Now replace the
+`rewind_body(prepared_request)` call in `sessions.py` with `pass` and run them again: they
+hang, since the upstream tests set no timeout. Trace from there with breakpoints in
+`resolve_redirects`. The same works for Mako: `pip install -e ".[testing]"`, then
+`python -m pytest test/ -v`. The latest Mako release is 1.4.3; use whatever version the
+interviewer hands you. Plant a bug, close the file, and come back to it the next day.
+
+### AI-enabled programming
+
+- **Plan before you prompt:** understand the part and sketch the solution's shape first, then
+  give the agent clear intent and explicit constraints.
+- **Review everything it writes:** push back on over-engineering, requirement mismatches and
+  logic errors, and take over yourself when it misses.
+- **Narrate why** you prompt, accept or reject.
+- **Be ready for "How do you know this is correct?"**: test cases, manual checks and edge-case
+  reasoning. The parts are revealed one at a time, so the [phone screen
+  problems](#phone-screen-and-onsite-coding) are the closest practice format here.
+
+**The reported question: a transaction rule parser** (reported very often, most recently in
+November 2026; also used as a tech screen). It has replaced one traditional coding round in
+many loops since about April 2026, sometimes with only a few days' warning. You drive the
+assistant rather than typing everything, and only about 30 minutes is coding time. A README
+comes with the task: read it first.
+
+- **Input:** a list of transactions and a list of rules. Each rule is an action (`accept` or
+  `block`), then `if`, then a condition. Rules run **in order** and the **first matching rule
+  wins**; later rules aren't evaluated.
+- **Part 1:** flag conditions: `BLOCK if fraud_flag`, `ACCEPT if trusted_partner`.
+- **Part 2:** comparisons (`amount > 10000`) combined with `AND` / `OR`.
+- **Part 3:** nested conditions with parentheses. More parts follow than anyone finishes.
+- **A variant** starts with string equality, where the field and the literal can be on either
+  side of `=`. It defaults to `accept` when no rule matches, and the input is well-formed;
+  boolean fields with `AND` / `OR` come next, then parentheses.
+- **Ask about precedence:** one staff-level session wanted `AND` / `OR` **without** operator
+  precedence. Don't assume Python's (`and` before `or`); get the rule from the README or the
+  interviewer.
+- **Expect the edge-case probe:** a merchant name containing `and` or `or`. Tokenize (quoted
+  strings, identifiers, operators, parentheses) instead of splitting the raw text on the words.
+
+**What the reports say:**
+
+- **The task is easy and the rubric is inconsistent.** Lean too hard on the AI and they question
+  whether you understand the code; write too much yourself and they say you underused it. An
+  SDE-2 candidate finished two parts, narrated throughout, wrote good tests, and still got a No
+  Hire on this round.
+- **Passing every part isn't the end.** After all three parts passed, one interviewer asked the
+  candidate to improve the structure of the AI-written part 3. Review generated code for
+  readability before calling it done.
+- **Check the model selector at the start.** One candidate stayed on a default model that made
+  repeated mistakes; another reports a faster model was available. Naming and test cases get
+  close scrutiny.
+- **The AI may silently drop a condition or over-engineer.** Catching that is the signal, so keep
+  narrating while it works.
+- **Practising against an agent that plants bugs on purpose can mislead you** into treating
+  bug-hunting as the goal.
+- Some senior sessions used Codex as the agent, with string rules on excluded card or merchant
+  names; that version's exact syntax isn't known.
+
+A shape to ask the assistant for, so each part only adds grammar:
+
+```text
+tokenize(text) -> tokens        quoted strings, names, numbers, operators, ( )
+parse(tokens)  -> tree          Flag(name) | Compare(field, op, value) | And(a, b) | Or(a, b)
+evaluate(tree, txn) -> bool
+decide(rules, txn) -> action    first rule whose condition is true; else the default
+```
+
+### Integration: HTTP and libraries
+
+Read the spec and docs before coding, and test as you go: you're changing an existing system
+and mustn't break it. The **APIs** problems (start with [GET: Active User Names](/problem/api-active-users)) practise
+exactly the HTTP part (`GET`
+with query parameters, `POST` with JSON, 404s, pagination, bearer tokens, retries, combining
+two endpoints); they call a local mock API, so run them in the full app. The calls to know
+without looking up:
+
+```python
+import requests
+
+r = requests.get(url, params={"page": 2}, headers={"Authorization": f"Bearer {token}"}, timeout=10)
+r.raise_for_status()                      # 4xx / 5xx -> exception
+data = r.json()
+r = requests.post(url, json={"title": "x"}, timeout=10)   # sends JSON with the right header
+if r.status_code == 404: ...
+```
+
+**The reported question: Bikemap** (reported very often; most candidates finish 3 of 5 parts,
+and 3.5 has passed). You clone a starter repository with data files and a task list, code on
+your own machine, and share your screen. **AI tools aren't allowed in this round**, even in
+loops where another round allows an agent. The interviewer may say little.
+
+1. **Read the route** from a JSON file (a GeoJSON `FeatureCollection`; the track is the
+   `LineString` at `features[0]["geometry"]["coordinates"]`) and print the first 10 points.
+   Establish the **coordinate order** now: GeoJSON is `[longitude, latitude]`. Handle a missing
+   or malformed file.
+2. **Download the map:** `POST` the JSON payload from the starter code (center, width, height,
+   zoom) to the static-map API and save the **binary** response as a PNG.
+3. **Draw the route:** add markers (`color`, `label`, `coord`) and paths (`color`, ordered
+   `positions`) to the payload. One reported prompt: a white `Start` marker on the first
+   coordinate, a blue `Stripe` marker on the last, and paths alternating blue and brown
+   **every ten line segments**. The payload in that version takes `{"lat": ..., "lon": ...}`
+   objects, so swap carefully. Another version draws locally with Pillow instead.
+4. **Landmarks:** read a second file and, for each landmark, find the nearest point on the
+   track (a haversine function may be supplied). Ask whether distance to the segments is
+   wanted, or just to the points.
+5. A speed or timing calculation, rarely reached.
+
+A variant reads the route from CSV and has four parts, ending with the landmark distances.
+
+**The traps:**
+
+- **Coordinate order** backwards draws the route in the wrong place, silently.
+- **Ten segments means eleven points per colour**, with neighbouring groups sharing an
+  endpoint, and a last group shorter than ten must still be drawn:
+  `[coords[i:i + 11] for i in range(0, len(coords) - 1, 10)]`.
+- **Send JSON with `json=`:** `data=payload` form-encodes it, `json=json.dumps(payload)`
+  encodes it twice, and passing both `data=` and `json=` ignores the JSON.
+- **The response is bytes:** `r.raise_for_status()`, then
+  `open("map.png", "wb").write(r.content)`, never `r.json()` or `r.text`.
+- **Don't lose 5 minutes on auth headers and JSON parsing**: have the snippets warm.
+- Reading the long prompt takes longer than coding it: map the starter code before editing.
+
+Follow-up questions reported: thousands of coordinates; running it as a service for many
+users; a slow API or one that returns errors; how you'd test it.
+
+```python
+import json, math
+import requests
+from PIL import Image, ImageDraw          # pip install pillow, for the local-drawing version
+
+with open("ride.json") as f:
+    coords = json.load(f)["features"][0]["geometry"]["coordinates"]   # [lon, lat]
+r = requests.post(url, json=payload, headers={"Authorization": f"Bearer {key}"}, timeout=10)
+r.raise_for_status()
+with open("map.png", "wb") as f:
+    f.write(r.content)
+
+img = Image.open("map.png"); draw = ImageDraw.Draw(img)
+draw.line([(10, 10), (60, 40)], fill="blue", width=3)
+draw.ellipse([(96, 96), (104, 104)], fill="white")   # an 8-pixel dot at (100, 100)
+img.save("map.png")
+```
+
+Practise one full round against any free public JSON API: read JSON, `POST`, save bytes,
+paginate, and draw on the image with Pillow.
+
+### Design challenge and Experience & goals
+
+- Design: use the flow and checklists in [System Design](/system-design): clarify requirements
+  and scale, sketch the API and data model, then the components, then the trade-offs.
+- Experience & goals: have two or three flexible project stories ready (see
+  [Behavioural prep](/plan#behavioural-prep)): a technically challenging project and how you
+  approached it, a technical contribution that let others succeed, and a cross-functional
+  project. Don't share anything your employers would consider confidential. Know what you want
+  in your next role, and bring real questions for each interviewer, technical or not.
+
 ## The day before and the day of
 
 - [ ] Solve two of the ten cold, against the clock, without looking at the editorial.
@@ -201,3 +455,5 @@ for args, want in cases:
 - [ ] Have a blank local file ready with the stdin template, in case you want to test there.
 - [ ] Know how HackerRank's "Run" (examples only) differs from "Submit" (hidden tests).
 - [ ] In the OA: submit after every part. A passing part 2 beats a half-finished part 4.
+- [ ] Before the onsite: run the setup checklist above on the machine you'll use, the day before
+  and again that morning.
