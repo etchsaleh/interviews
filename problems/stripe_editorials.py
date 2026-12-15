@@ -2172,3 +2172,147 @@ the price ladder version, the subscription versions) next to the invoice. Recomp
 those must give the same total, and later price changes never alter a past invoice.
 """,
 ]
+
+EDITORIALS["stripe-payout-reserve"] = [
+    """
+**What this part adds:** read `volume rate_percent max_reserve` from one line and print
+`min(volume * rate / 100, max_reserve)` with two decimal places.
+
+**How to spot it:** **money arithmetic plus exact output format.** There is no algorithm to
+find; the points are in parsing, using exact decimal arithmetic, and printing `750.00`
+rather than `750.0` or `750`.
+
+**Brute force:** this is already the direct formula. The only slow way to get it wrong is
+trial and error on the output format, so print with an explicit format from the start.
+
+**Idea:** parse the three tokens as `Decimal` (exact for inputs like `5.0` or `12345.67`),
+apply the rate, cap with `min`, and round to cents once with `quantize`.
+
+**Walkthrough** both examples:
+
+```text
+15000 5.0 1500   15000 * 5.0 / 100 = 750      min(750, 1500)  = 750     -> 750.00
+35000 5 1500     35000 * 5   / 100 = 1750     min(1750, 1500) = 1500    -> 1500.00
+```
+
+**Steps:**
+
+1. `volume, rate, cap = map(Decimal, sys.stdin.read().split())`.
+2. `reserve = min(volume * rate / 100, cap)`.
+3. `print(reserve.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))`.
+
+**Complexity:** O(1).
+
+**Pitfalls:**
+
+- `print(round(x, 2))` prints `750.0`: format with two places (`f"{x:.2f}"` or `quantize`).
+- `int()` on the inputs: rates and amounts can have decimals (`5.0`, `12345.67`).
+- Dividing by 100 too early with floats and losing cents on large amounts; `Decimal` built
+  from the strings is exact.
+- Capping at `max_reserve` with `max` instead of `min`.
+""",
+    """
+**What this part adds:** the volume and the policy become maps by source. Apply each source's
+own rate and cap (or `default`'s), sum, and round the total once. The part 1 input must still
+work.
+
+**Idea:** read the policies into a dict `name -> (rate, cap)`; for each source, look up
+`policies.get(name, policies["default"])`, compute the capped reserve, and add it up. Tell the
+two inputs apart by the first line: three tokens is part 1, one token is part 2.
+
+**Walkthrough** the statement's example plus a source without a policy:
+
+```text
+source          amount   policy          rate * amount   capped
+subscriptions   10000    subscriptions   300             300   (cap 750)
+charity          2000    charity           0               0   (cap 0)
+total                                                    300  -> 300.00
+
+with sales 30000 instead: default 5% = 1500, capped at 1000
+```
+
+**Steps:**
+
+1. Split the non-blank lines into tokens; if the first has 3 tokens, run part 1 and stop.
+2. `n = int(first)`; the next `n` lines are sources; then `m` and `m` policy lines.
+3. `total = sum(min(amount * rate / 100, cap) for each source)` with `Decimal` values.
+4. Print the total rounded to cents.
+
+**Complexity:** O(n + m) time, O(m) space for the policy dict.
+
+**Pitfalls:**
+
+- Capping the **sum** instead of each source: subscriptions 30,000 and advertising 30,000 give
+  750 + 1,200 = 1,950, not a single capped total.
+- `policies[name]` raising `KeyError` for `sales`: fall back to `default`.
+- Rounding each source and summing the rounded values: three sources of 0.3333 give 0.99, but
+  the total is 1.00.
+- Breaking part 1: the first line `15000 5.0 1500` is not a count.
+- Reading `m` from a fixed line number when there are blank lines.
+
+**Follow-ups:** OA strategy: write `reserve(amount, rate, cap)` and `cents(x)` in part 1, so
+part 2 is just parsing two maps and a sum, and part 1 keeps passing through the same helpers.
+Production: store money as integer minor units or `Decimal`, never floats; version the policy
+table so a payout can be explained later; and record which policy (named or default) each
+source used.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-payout-reserve"] = [
+    """
+Binary floats can't represent most decimal fractions, so `0.1 + 0.2 == 0.30000000000000004`,
+and errors grow with large amounts and long sums. Two safe choices in Python:
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+rate = Decimal("2.5")                    # from the string, never Decimal(2.5) via a float
+reserve = Decimal("12345.67") * rate / 100
+print(reserve.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))   # 308.64
+
+cents = 1234567                          # or integer minor units throughout
+```
+
+Integer cents are fastest and exact for sums; `Decimal` is easier when rates have decimals.
+Either way, round once, at the point the amount becomes real money (the payout line).
+""",
+    """
+It's a business and regulatory decision, not a coding one, so ask. Common choices: **half up**
+(0.005 becomes 0.01, what most people expect on invoices) and **half even**, also called
+banker's rounding (0.005 becomes 0.00 and 0.015 becomes 0.02, which removes the upward bias over
+many transactions). Python's built-in `round` on floats is half even **and** works on the
+binary value, so `round(2.675, 2)` gives `2.67`. With `Decimal`, the mode is explicit:
+`quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` or `ROUND_HALF_EVEN`. For a reserve,
+rounding in the merchant's favour (down) is another defensible policy. Whatever is chosen, put
+it in one helper and test the exact half-cent case.
+""",
+    """
+Keep a ledger of holds instead of one number. Each day creates a hold with its release date;
+the reserve balance is the sum of holds not yet released.
+
+```python
+from collections import deque
+
+class RollingReserve:
+    def __init__(self, hold_days):
+        self.hold_days = hold_days
+        self.holds = deque()                 # (release_day, amount), in day order
+        self.balance = 0
+
+    def add_day(self, day, amount):
+        self.holds.append((day + self.hold_days, amount))
+        self.balance += amount
+
+    def release_until(self, day):
+        released = 0
+        while self.holds and self.holds[0][0] <= day:
+            released += self.holds.popleft()[1]
+        self.balance -= released
+        return released                      # paid out to the merchant today
+```
+
+A cap then applies to the balance (hold only `min(amount, cap - balance)`). Store holds in a
+table keyed by merchant and release date, so a daily job can release them and every payout
+can be traced to the holds it includes.
+""",
+]

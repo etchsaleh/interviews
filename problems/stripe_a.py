@@ -4028,6 +4028,318 @@ c: s5 costs 0                              -> 0
 PROBLEMS.append(BILLING_USAGE)
 
 
+
+# ============================================================ merchant payout reserve
+RESERVE_SOLUTION = """import sys
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def reserve(amount: Decimal, rate_percent: Decimal, cap: Decimal) -> Decimal:
+    return min(amount * rate_percent / 100, cap)        # cap each source on its own
+
+
+def cents(x: Decimal) -> str:
+    return str(x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))   # round once, at the end
+
+
+def main() -> None:
+    lines = [line.split() for line in sys.stdin.read().splitlines() if line.strip()]
+    if not lines:
+        return
+    if len(lines[0]) == 3:                              # part 1: "volume rate max_reserve"
+        volume, rate, cap = map(Decimal, lines[0])
+        print(cents(reserve(volume, rate, cap)))
+        return
+    n = int(lines[0][0])                                # part 2: sources, then policies
+    sources = lines[1:1 + n]
+    m = int(lines[1 + n][0])
+    policies = {name: (Decimal(rate), Decimal(cap)) for name, rate, cap in lines[2 + n:2 + n + m]}
+    default = policies["default"]
+    total = sum((reserve(Decimal(amount), *policies.get(name, default)) for name, amount in sources),
+                Decimal(0))
+    print(cents(total))
+
+
+if __name__ == "__main__":
+    main()
+"""
+
+RESERVE_BRUTE = """
+from fractions import Fraction as _F
+import random as _random
+
+def _brute(text):
+    # Exact fractions; None when the total is within a millionth of a cent of a half cent.
+    rows = [line.split() for line in text.splitlines() if line.strip()]
+    def one(amount, rate, cap):
+        return min(_F(amount) * _F(rate) / 100, _F(cap))
+    if len(rows[0]) == 3:
+        total = one(*rows[0])
+    else:
+        n = int(rows[0][0])
+        pol = {r[0]: r[1:] for r in rows[n + 2:]}
+        total = sum((one(a, *pol.get(s, pol["default"])) for s, a in rows[1:n + 1]), _F(0))
+    c = total * 100
+    if abs((c - int(c)) - _F(1, 2)) < _F(1, 10**6):
+        return None
+    q = int(c + _F(1, 2))
+    return f"{q // 100}.{q % 100:02d}"
+
+def _money(rng, hi):
+    return str(rng.randint(0, hi)) if rng.random() < .5 else f"{rng.randint(0, hi * 100) / 100:.2f}"
+
+def _rate(rng):
+    return rng.choice(["0", "1", "2.5", "3", "5.0", "6", "7.25", "12.5", "100"])
+"""
+
+RESERVE = {
+    "id": "stripe-payout-reserve",
+    "title": "Merchant Payout Reserve Calculator",
+    "difficulty": "Easy",
+    "category": "Stripe",
+    "tags": ["parsing", "money", "decimal", "hash map"],
+    "entry": "main",
+    "mode": "script",
+    "target_minutes": 30,
+    "timeout": 30,
+    "description": """
+*A Stripe online assessment question: read standard input, print to standard output.*
+
+A merchant processes some amount of money each day. Stripe holds part of it back from the
+merchant's payout as a **reserve**. Work out how much.
+
+The merchant profile has a `current_processing_volume` and a numeric timestamp (not used in the
+calculation). The policy has a `reserve_rate_percent` (`5.0` means 5%) and a `max_reserve`.
+Apply the rate to the volume, then cap the result at `max_reserve`:
+
+```text
+reserve = min(volume * rate_percent / 100, max_reserve)
+```
+
+With a 5% rate and a $1,500 cap:
+
+- volume $15,000 → reserve $750
+- volume $35,000 → 5% would be $1,750, capped to $1,500
+
+**Input:** one line with three numbers, `volume rate_percent max_reserve`.
+
+**Output:** the reserve with exactly two decimal places.
+
+```text
+15000 5.0 1500
+```
+
+prints `750.00`.
+""",
+    "parts": [
+        {
+            "title": "One volume, one policy",
+            "description": """
+Amounts are non-negative and at most 10¹²; they and the rate may have decimals. The tests never
+land exactly on half a cent, so any rounding to two decimals gives the same answer.
+
+```text
+35000 5 1500
+```
+
+prints `1500.00`.
+""",
+        },
+        {
+            "title": "Per-source policies",
+            "description": """
+The processing volume is now a **map**: each entry is the money that came from one source. The
+policy is a map too, with a rate and a cap for each source:
+
+| source | reserve rate | max reserve |
+|---|---|---|
+| subscriptions | 3% | $750 |
+| advertising | 6% | $1,200 |
+| charity | 0% | $0 |
+| default | 5% | $1,000 |
+
+Return the merchant's **total** reserve:
+
+- Apply each source's own rate and cap **separately**, then sum.
+- A source with no policy of its own (such as `sales`) uses the `default` policy.
+- Policies for sources the merchant has no volume from are ignored.
+- Round only the final total.
+
+**Input:**
+
+```text
+n                         number of sources (0 or more; names are distinct)
+source amount             n lines
+m                         number of policies (names are distinct; default is always present)
+source rate max_reserve   m lines
+```
+
+Names have no spaces; `n, m ≤ 100,000`; amounts are non-negative.
+
+**Part 1's tests still run**, so your program must accept both inputs: a first line with three
+numbers is a part 1 input, a first line with a single number is a part 2 input.
+
+```text
+2
+subscriptions 10000
+charity 2000
+4
+subscriptions 3 750
+advertising 6 1200
+charity 0 0
+default 5 1000
+```
+
+prints `300.00`: subscriptions contribute $300 (3% of $10,000, under the $750 cap) and charity $0.
+""",
+        },
+    ],
+    "discussion": [
+        "Where do floats go wrong with money, and what would you use instead in Python?",
+        "A reserve comes out at exactly half a cent. How should it round, and who decides?",
+        "A real reserve is released after some days (a rolling reserve). How would you extend this to hold each day's reserve and release it later?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `BigDecimal` → `decimal.Decimal`. Build it from the **string** (`Decimal("5.0")`), not from a
+  float, and `x.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)` rounds to cents.
+- `String.format("%.2f", x)` → `f"{x:.2f}"`. `round(x, 2)` returns a number, and
+  `print(round(750.0, 2))` prints `750.0`, not `750.00`.
+- `map.getOrDefault(k, d)` → `policies.get(k, default)`.
+- `line.split()` splits on any run of whitespace and ignores spaces at the ends.
+- `min(a, b)` works on two `Decimal`s, or a `Decimal` and an `int`.
+""",
+    "starter": """import sys
+
+
+def main() -> None:
+    lines = sys.stdin.read().splitlines()
+    # part 1: one line "volume rate_percent max_reserve"
+    # print the reserve with two decimal places
+
+
+if __name__ == "__main__":
+    main()
+""",
+    "solution": RESERVE_SOLUTION,
+    "tests": [
+        TR(1, """
+            result = _run('15000 5.0 1500')
+        """, ["750.00"], label="example: under the cap"),
+        TR(1, """
+            result = [_run('35000 5 1500'), _run('30000 5 1500'), _run('29999.99 5 1500')]
+        """, [["1500.00"], ["1500.00"], ["1500.00"]], label="capped; exactly at the cap; just under rounds to it"),
+        TR(1, """
+            result = [_run('0 5 1500'), _run('15000 5 0'), _run('15000 0 1500')]
+        """, [["0.00"], ["0.00"], ["0.00"]], label="zero volume, zero cap, zero rate"),
+        TR(1, """
+            result = [_run('12345.67 2.5 1000'), _run('999.99 3.3 100'), _run('20 5 100'), _run('  7  10   50  ')]
+        """, [["308.64"], ["33.00"], ["1.00"], ["0.70"]], label="cents and decimals; always two places; extra spaces"),
+        TR(1, """
+            result = [_run('1000000000000 100 1000000000000'), _run('987654321098.76 7.25 1000000000000')]
+        """, [["1000000000000.00"], ["71604938279.66"]], label="amounts up to 10^12"),
+        TR(1, RESERVE_BRUTE + textwrap.dedent("""
+            rng = _random.Random(11)
+            bad = []
+            for _ in range(300):
+                text = f"{_money(rng, 10**6)} {_rate(rng)} {_money(rng, 10**5)}"
+                want = _brute(text)
+                if want is not None and _run(text) != [want]:
+                    bad.append(text)
+            result = bad[:3]
+        """), [], label="randomized against exact fractions"),
+        TR(2, """
+            result = _run('''
+                2
+                subscriptions 10000
+                charity 2000
+                4
+                subscriptions 3 750
+                advertising 6 1200
+                charity 0 0
+                default 5 1000
+            ''')
+        """, ["300.00"], label="example from the statement"),
+        TR(2, """
+            result = _run('''
+                2
+                sales 30000
+                advertising 10000
+                4
+                subscriptions 3 750
+                advertising 6 1200
+                charity 0 0
+                default 5 1000
+            ''')
+        """, ["1600.00"], label="a source without a policy uses default (capped at 1000)"),
+        TR(2, """
+            result = _run('''
+                2
+                subscriptions 30000
+                advertising 30000
+                4
+                default 5 1000
+                subscriptions 3 750
+                advertising 6 1200
+                charity 0 0
+            ''')
+        """, ["1950.00"], label="each source capped before summing; default listed first"),
+        TR(2, """
+            result = [_run('''
+                0
+                1
+                default 5 1000
+            '''), _run('''
+                1
+                charity 50000
+                2
+                charity 0 0
+                default 5 1000
+            ''')]
+        """, [["0.00"], ["0.00"]], label="no sources; a 0% source contributes nothing"),
+        TR(2, """
+            result = _run('''
+                3
+                a 11.11
+                b 11.11
+                c 11.11
+                1
+                default 3 1000
+            ''')
+        """, ["1.00"], label="round the total once (rounding each source gives 0.99)"),
+        TR(2, """
+            import random
+            rng = random.Random(7)
+            n = 100_000
+            src = [f"s{i} {rng.randint(0, 10**8) / 100:.2f}" for i in range(n)]
+            pol = [f"s{i} {rng.choice(['1', '2.5', '4'])} {rng.randint(0, 5000)}" for i in range(0, n, 2)]
+            pol.append("default 3 250")
+            result = _run("\\n".join([str(n)] + src + [str(len(pol))] + pol))
+        """, ["126036940.55"], label="100,000 sources, 50,001 policies", time_limit_ms=3000),
+        TR(2, RESERVE_BRUTE + textwrap.dedent("""
+            rng = _random.Random(5)
+            names = ["subscriptions", "advertising", "charity", "sales", "donations", "refunds", "default"]
+            bad = []
+            for _ in range(300):
+                if rng.random() < .2:
+                    text = f"{_money(rng, 10**6)} {_rate(rng)} {_money(rng, 10**5)}"
+                else:
+                    src = rng.sample(names, rng.randint(0, len(names)))
+                    pol = rng.sample([x for x in names if x != "default"], rng.randint(0, 6)) + ["default"]
+                    rng.shuffle(pol)
+                    text = "\\n".join([str(len(src))] + [f"{s} {_money(rng, 10**5)}" for s in src] + [str(len(pol))]
+                                     + [f"{p} {_rate(rng)} {_money(rng, 5000)}" for p in pol])
+                want = _brute(text)
+                if want is not None and _run(text) != [want]:
+                    bad.append(text)
+            result = bad[:3]
+        """), [], label="randomized against exact fractions (both input kinds)"),
+    ],
+}
+
+PROBLEMS.append(RESERVE)
+
 # Editorials live in one module so every part follows the same template.
 from problems.stripe_editorials import DISCUSSION_ANSWERS as _ANSWERS  # noqa: E402
 from problems.stripe_editorials import EDITORIALS as _EDITORIALS  # noqa: E402

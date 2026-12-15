@@ -1,6 +1,6 @@
 # Stripe online assessment and phone screen
 
-Everything for the Stripe OA in one place: the format, how it is scored, the ten reported
+Everything for the Stripe OA in one place: the format, how it is scored, the eleven reported
 questions to practise on, the traps they share, and the idioms to have in your fingers.
 The [phone screen](#phone-screen-and-onsite-coding) is a live round with an interviewer, and
 has its own section and questions below.
@@ -41,7 +41,7 @@ pitfalls found while building them.
 8. **When the statement is ambiguous, pick one reading, write it on one line, move on.** If a
    hidden test fails, that line is the first thing to flip.
 
-## The ten reported questions
+## The eleven reported questions
 
 Suggested order: easiest first, stdin programs in the middle, the hardest last.
 
@@ -54,9 +54,10 @@ Suggested order: easiest first, stdin programs in the middle, the hardest last.
 | 5 | [Incident Monitor](/problem/stripe-merchant-alerts) | function | sliding window, alert state machine | window `[T-29, T]`; sum counts, not lines; a 200 can resolve a 500 |
 | 6 | [Financial Account Ledger](/problem/stripe-ledger) | function | event simulation, calendar rules, limits | at the cutoff is late; limits on the *effective* day; equal to a limit is fine |
 | 7 | [Split Tender Payments](/problem/stripe-split-tender) | function | greedy drain order, range lookup, refunds | `<` vs `<=` on expiry; float surcharge gives 114 not 115; sorted output |
-| 8 | [Request Routing System](/problem/stripe-region-router) | **stdin** | validation, haversine, ranking | `bool("false")` is `True`; validate before storing; antipodal points |
-| 9 | [Card Range Obfuscation](/problem/stripe-card-ranges) | **stdin** | intervals, gap filling | zero padding; 8-digit BINs; later overlapping range wins |
-| 10 | [Weekly Deployment Window Scheduler](/problem/stripe-deploy-windows) | **stdin** | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals merge; split an interval that wraps past 10080; check the minimum length after trimming |
+| 8 | [Merchant Payout Reserve Calculator](/problem/stripe-payout-reserve) | **stdin** | money, per-key policies with a default | print `750.00`, not `750.0`; cap each source before summing; unknown sources use `default`; round only the total; part 1 input must still work |
+| 9 | [Request Routing System](/problem/stripe-region-router) | **stdin** | validation, haversine, ranking | `bool("false")` is `True`; validate before storing; antipodal points |
+| 10 | [Card Range Obfuscation](/problem/stripe-card-ranges) | **stdin** | intervals, gap filling | zero padding; 8-digit BINs; later overlapping range wins |
+| 11 | [Weekly Deployment Window Scheduler](/problem/stripe-deploy-windows) | **stdin** | interval merge/subtract, time zones, wrap-around | `UTC = local - offset`; touching intervals merge; split an interval that wraps past 10080; check the minimum length after trimming |
 
 Each problem's **Editorial** tab ends with an *OA strategy* follow-up, and the *Discussion*
 tab has the follow-up questions an interviewer might ask.
@@ -69,7 +70,7 @@ tab has the follow-up questions an interviewer might ask.
   (state, event) pairs in a table and ignore everything else. Skip an event whose id was
   already seen. (Async Events; Incident Monitor's active and resolved alerts.)
 - **Money.** Integer cents, exact rates, rounding once at the end, exact output format.
-  (Chat Billing, Usage Billing, Split Tender, Ledger.)
+  (Chat Billing, Usage Billing, Split Tender, Ledger, Payout Reserve.)
 - **Intervals.** Sort by start, merge touching ranges, subtract, fill gaps.
   (Card Ranges, Deployment Windows.)
 - **Time.** Windows (`[T-29, T]`), expiry (`now < valid_before`), business days, cutoffs, time
@@ -143,7 +144,7 @@ def find(x):                                              # iterative union-find
     return x
 ```
 
-## Practice beyond the ten
+## Practice beyond the eleven
 
 - [Stripe OA speed drills](/drills?section=Stripe%20OA%20speed): split, `zip`, loops,
   sorting nested JSON with a `lambda` key, `cmp_to_key`. Then the *Stripe OA traps* topic in
@@ -195,7 +196,7 @@ for args, want in cases:
 
 ## The day before and the day of
 
-- [ ] Solve two of the ten cold, against the clock, without looking at the editorial.
+- [ ] Solve two of the eleven cold, against the clock, without looking at the editorial.
 - [ ] Type the cheat sheet once from memory.
 - [ ] Have a blank local file ready with the stdin template, in case you want to test there.
 - [ ] Know how HackerRank's "Run" (examples only) differs from "Submit" (hidden tests).
