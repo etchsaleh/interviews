@@ -1,0 +1,27 @@
+# Stripe onsite practice kits
+
+Full, offline rehearsals of two Stripe onsite rounds. Each folder is what the candidate gets:
+run it on your own machine, in your own editor, with a 60-minute timer, as in the real round.
+Each kit's `README.md` has the quick start and the rules. No AI assistants for these rounds.
+
+| Round | Kit | What you do | Starting state |
+|---|---|---|---|
+| Bug Squash | [`rep_bug_squash_mako_3bugs`](rep_bug_squash_mako_3bugs) | A vendored copy of the Mako template engine (MIT licence, `LICENSE` inside) with three bugs in unrelated subsystems, described as user reports in `ISSUE.md` | `6 failed, 511 passed` |
+| Bug Squash | [`rep2_bug_squash_paykit`](rep2_bug_squash_paykit) | `paykit`, a small payments toolkit (HTTP client with retries, money and currency, webhooks, ledger) with many failing tests; choosing what to fix first is part of it | `10 failed, 9 passed` |
+| Integration | [`int_m2_bikemap`](int_m2_bikemap) | Turn a GeoJSON ride into a rendered map and statistics through a local mock maps API (`python -m mock_map`): 5 parts in `SPEC.md`, API reference in `DOCS.md` | `39 passed` (part 1 is new code) |
+
+Requires Python 3.11+ and git; everything else installs from each kit's `requirements.txt` and
+runs offline afterwards.
+
+```bash
+cp -R onsite_kits/rep_bug_squash_mako_3bugs ~/attempt-mako && cd ~/attempt-mako
+git init -q && git add -A && git commit -qm start      # so `git diff` shows only your changes
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m pytest -q
+```
+
+Rules for every kit: don't edit the existing tests (add new ones in a new file), change only
+the library code, think out loud, and stop when the timer ends. Answer keys aren't included.
+The app has a quicker, browser-based version of the integration task:
+the *BikeMap: Ride to Map Integration* problem.

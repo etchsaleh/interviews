@@ -300,6 +300,11 @@ hang, since the upstream tests set no timeout. Trace from there with breakpoints
 `python -m pytest test/ -v`. The latest Mako release is 1.4.3; use whatever version the
 interviewer hands you. Plant a bug, close the file, and come back to it the next day.
 
+**Full mock rounds:** the repository's `onsite_kits/` folder has two complete Bug Squash
+kits to run on your own machine: a Mako checkout with three planted bugs (6 failing tests) and
+`paykit`, a small payments toolkit with many failing tests. Copy one, set a 60-minute timer,
+and work it exactly as above. Its `README.md` has the commands.
+
 ### AI-enabled programming
 
 - **Plan before you prompt:** understand the part and sketch the solution's shape first, then
@@ -408,7 +413,9 @@ A variant reads the route from CSV and has four parts, ending with the landmark 
 
 **Practise it:** [BikeMap: Ride to Map Integration](/problem/stripe-bikemap) rebuilds parts 1–4
 (the GeoJSON swap, the render request, retries that skip `4xx`, pagination and invalid
-landmark records) with a fake HTTP client, so the tests check exactly what you send.
+landmark records) with a fake HTTP client, so the tests check exactly what you send. For the
+full version (all 5 parts against a local mock API, on your own machine), use the BikeMap kit
+in the repository's `onsite_kits/` folder.
 
 **The traps:**
 
