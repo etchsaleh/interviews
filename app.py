@@ -213,7 +213,8 @@ def stripe_page():
         "stripe.html",
         guide_md=(HERE / "STRIPE.md").read_text(encoding="utf-8"),
         sets=[("Stripe OA questions solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and not p.get("stage")]),
-              ("Phone screen questions solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and p.get("stage")])],
+              ("Phone screen questions solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and p.get("stage", "").startswith("Phone")]),
+              ("Onsite practice solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and p.get("stage", "").startswith("Onsite")])],
     )
 
 

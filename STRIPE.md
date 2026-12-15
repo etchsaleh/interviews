@@ -182,6 +182,7 @@ problem as the OA, but the round itself is different:
 | 3 | [Email Subscription Scheduler](/problem/stripe-email-scheduler) | event simulation, stable ordering | sort by the integer day, not the text; any offset, not just `-15`; a day's changes come before its emails; a renewal adds to the current expiry and moves `Expired` |
 | 4 | [Business Account Verification (KYC)](/problem/stripe-kyc-verification) | row validation, sets, error codes | strip every field; length 5 to 31 **inclusive**; blocked terms match as substrings (`WORKSHOP` contains `SHOP`); count **distinct** name words, at least half in integers; report the **first** failed check |
 | 5 | [Merchant Payout Reserve Calculator](/problem/stripe-payout-reserve) | stdin parsing, money, per-key policies with a default | print `750.00`, not `750.0`; cap each source before summing; unknown sources use `default`; round only the total; the part 1 input must still work |
+| 6 | [Store Closing Time Penalty](/problem/stripe-store-closing) | prefix sums, one-pass scan, a stack for nested blocks | `0..n` inclusive; earliest hour on ties (`<`, not `<=`); one pass, not part 1 at every hour; an inner store's hours aren't the outer store's (ask); answers in the order stores end |
 
 A tiny harness to have in your fingers, since the round gives you none:
 
@@ -350,6 +351,10 @@ comes with the task: read it first.
 - Some senior sessions used Codex as the agent, with string rules on excluded card or merchant
   names; that version's exact syntax isn't known.
 
+**Practise it:** [Transaction Rule Parser](/problem/stripe-rule-parser) has the three parts
+with every rule stated (precedence, missing fields, types). Solve it by driving your editor's AI
+assistant the way the round expects: plan, delegate one piece, review, test.
+
 A shape to ask the assistant for, so each part only adds grammar:
 
 ```text
@@ -400,6 +405,10 @@ loops where another round allows an agent. The interviewer may say little.
 5. A speed or timing calculation, rarely reached.
 
 A variant reads the route from CSV and has four parts, ending with the landmark distances.
+
+**Practise it:** [BikeMap: Ride to Map Integration](/problem/stripe-bikemap) rebuilds parts 1–4
+(the GeoJSON swap, the render request, retries that skip `4xx`, pagination and invalid
+landmark records) with a fake HTTP client, so the tests check exactly what you send.
 
 **The traps:**
 

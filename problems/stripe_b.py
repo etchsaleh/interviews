@@ -1962,3 +1962,427 @@ it, and record which version verified each account so a decision can be explaine
 ]
 KYC["editorial"] = EDITORIALS["stripe-kyc-verification"]
 KYC["discussion_answers"] = DISCUSSION_ANSWERS["stripe-kyc-verification"]
+
+
+# ============================================================ store closing time
+STORE_SOLUTION = '''def compute_penalty(log: str, closing_time: int) -> int:
+    hours = log.split()
+    if not 0 <= closing_time <= len(hours):
+        return -1
+    # open hours are [0, closing_time); closed hours are [closing_time, n)
+    return hours[:closing_time].count("N") + hours[closing_time:].count("Y")
+
+
+def get_closing_with_min_penalty(log: str) -> int:
+    hours = log.split()
+    penalty = hours.count("Y")              # closing at 0 misses every customer
+    best, best_hour = penalty, 0
+    for hour, seen in enumerate(hours, start=1):
+        penalty += 1 if seen == "N" else -1     # that hour moves from closed to open
+        if penalty < best:                      # strict: keep the earliest hour on ties
+            best, best_hour = penalty, hour
+    return best_hour
+
+
+def get_all_closings(log: str) -> list[int]:
+    stack, result = [], []
+    for token in log.split():
+        if token == "BEGIN":
+            stack.append([])                    # a new store starts inside the current one
+        elif token == "END":
+            result.append(get_closing_with_min_penalty(" ".join(stack.pop())))
+        else:
+            stack[-1].append(token)             # an hour belongs to the innermost open store
+    return result
+'''
+
+STORE_BRUTE = """
+import random as _random
+
+def _penalty(hours, c):
+    return sum(h == "N" for h in hours[:c]) + sum(h == "Y" for h in hours[c:])
+
+def _best(hours):
+    scores = [_penalty(hours, c) for c in range(len(hours) + 1)]
+    return scores.index(min(scores))           # index() finds the earliest minimum
+
+def _all(tokens):
+    # Recursive descent instead of a stack: returns (answers, position after END).
+    out = []
+    def block(i):                               # tokens[i] is just after a BEGIN
+        own = []
+        while tokens[i] != "END":
+            if tokens[i] == "BEGIN":
+                i = block(i + 1)
+            else:
+                own.append(tokens[i]); i += 1
+        out.append(_best(own))
+        return i + 1
+    i = 0
+    while i < len(tokens):
+        i = block(i + 1)                        # every top-level token is a BEGIN
+    return out
+
+def _gen_blocks(rng, depth=0):
+    parts = ["BEGIN"]
+    for _ in range(rng.randint(0, 5)):
+        if depth < 3 and rng.random() < .25:
+            parts += _gen_blocks(rng, depth + 1)
+        else:
+            parts.append(rng.choice("YN"))
+    return parts + ["END"]
+"""
+
+STORE = {
+    "id": "stripe-store-closing",
+    "title": "Store Closing Time Penalty",
+    "difficulty": "Medium",
+    "category": CATEGORY,
+    "stage": "Phone screen",
+    "tags": ["prefix sums", "strings", "stack", "parsing"],
+    "entry": "get_all_closings",
+    "mode": "script",
+    "target_minutes": 45,
+    "timeout": 30,
+    "description": """
+*A Stripe phone-screen question (senior SWE), in three parts. Part 2 is the same problem as
+LeetCode 2483, Minimum Penalty for a Shop.*
+
+A store logs, for each hour, whether any customer came: `"Y"` (yes) or `"N"` (no), separated
+by spaces. Hour `i` is the `i`-th entry, counting from 0. If the store **closes at hour
+`c`**, it is open for hours `0` to `c - 1` and closed from hour `c` to the end; `c` can be any
+value from `0` (never opens) to `n` (open every logged hour).
+
+The **penalty** for closing at `c`:
+
+- **+1** for every hour the store is **open** and **no** customer comes (`N`), and
+- **+1** for every hour the store is **closed** and a customer **does** come (`Y`).
+
+```python
+def compute_penalty(log: str, closing_time: int) -> int: ...
+```
+
+**Part 1:** return the penalty for closing at `closing_time`, or `-1` if `closing_time` is
+outside `0..n`.
+
+```text
+compute_penalty("Y Y N Y", 0)  ->  3     closed all day: 3 customers missed
+compute_penalty("Y Y N Y", 2)  ->  1     open 0-1 (no N), closed 2-3: one Y missed
+compute_penalty("Y Y N Y", 4)  ->  1     open all day: one hour with no customer
+compute_penalty("Y Y N Y", 5)  -> -1
+```
+""",
+    "parts": [
+        {
+            "title": "Penalty for a closing time",
+            "description": """
+The log may be empty (`n = 0`, so only `closing_time = 0` is valid). Up to 100,000 hours.
+""",
+        },
+        {
+            "title": "Best closing time",
+            "description": """
+```python
+def get_closing_with_min_penalty(log: str) -> int: ...
+```
+
+Return the closing time with the **minimum** penalty; if several tie, the **earliest**.
+
+```text
+"Y Y N Y":  penalties for closing at 0..4 are 3, 2, 1, 2, 1  ->  2
+"N N N"  ->  0          "Y Y Y"  ->  3          ""  ->  0
+```
+
+Logs have up to 100,000 hours, so calling part 1 for every closing time (O(n²)) is too slow.
+""",
+        },
+        {
+            "title": "Many stores in one log",
+            "description": """
+```python
+def get_all_closings(log: str) -> list[int]: ...
+```
+
+The log now holds several stores. Each store's hours sit between a `BEGIN` and its matching
+`END`, and stores can be **nested**: a `BEGIN` inside a store starts a new store, and that inner
+store's hours belong **only to it**, not to the store around it. Return each store's best
+closing time (part 2), in the order the stores **end**.
+
+The input is well-formed: `BEGIN` and `END` always match, and every `Y` / `N` is inside some
+store. A store with no hours (`BEGIN END`) closes at 0.
+
+```text
+"BEGIN BEGIN BEGIN Y Y N Y END Y Y N N END Y N Y N END"
+
+innermost store  Y Y N Y   ends first   ->  2
+middle store     Y Y N N   ends second  ->  2
+outer store      Y N Y N   ends last    ->  1     (penalties 2, 1, 2, 1, 2)
+
+result: [2, 2, 1]
+```
+
+*Reports of this part differ on whether an outer store also counts its inner stores' hours;
+this version doesn't. In the interview, ask.*
+""",
+        },
+    ],
+    "discussion": [
+        "Why is the best closing time found in one pass, and how would you explain the running penalty to the interviewer?",
+        "The log is a stream that never fits in memory and stores can nest deeply. What changes in part 3?",
+        "Part 3's statement is ambiguous about nested hours. How would you handle that in the interview, and what would change if outer stores also count the inner hours?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `log.split()` splits on any whitespace and returns `[]` for an empty string; no need to
+  special-case `""`.
+- `list.count("N")` counts in C, fast; `hours[:c]` slices like `subList`, but copies.
+- `for hour, seen in enumerate(hours, start=1):` gives the index too.
+- A list is the stack: `stack.append(x)`, `stack.pop()`, `stack[-1]` to peek (`Deque.push` /
+  `pop` / `peek`).
+- `scores.index(min(scores))` is the earliest minimum, if you build the whole list.
+""",
+    "starter": '''def compute_penalty(log: str, closing_time: int) -> int:
+    pass
+
+
+def get_closing_with_min_penalty(log: str) -> int:
+    pass
+
+
+def get_all_closings(log: str) -> list[int]:
+    pass
+''',
+    "solution": STORE_SOLUTION,
+    "tests": [
+        T(1, 'result = [compute_penalty("Y Y N Y", c) for c in range(5)]', [3, 2, 1, 2, 1],
+          label="example: every closing time"),
+        T(1, 'result = [compute_penalty("Y Y N Y", -1), compute_penalty("Y Y N Y", 5), compute_penalty("", 0), compute_penalty("", 1)]',
+          [-1, -1, 0, -1], label="out of range is -1; an empty log only closes at 0"),
+        T(1, 'result = [compute_penalty("N N N", 3), compute_penalty("N N N", 0), compute_penalty("Y", 1), compute_penalty("  Y   N ", 1)]',
+          [3, 0, 0, 0], label="all N; one hour; extra spaces"),
+        T(1, textwrap.dedent("""
+            log = " ".join("Y" if i % 3 else "N" for i in range(100_000))
+            result = [compute_penalty(log, 0), compute_penalty(log, 50_000), compute_penalty(log, 100_000)]
+        """), [66666, 16667 + 33333, 33334], label="100,000 hours", time_limit_ms=2000),
+        T(2, 'result = [get_closing_with_min_penalty(s) for s in ["Y Y N Y", "N N N", "Y Y Y", ""]]',
+          [2, 0, 3, 0], label="examples"),
+        T(2, 'result = [get_closing_with_min_penalty(s) for s in ["Y N Y N", "N Y", "Y N N Y Y Y N N N"]]',
+          [1, 0, 6], label="ties keep the earliest hour"),
+        T(2, textwrap.dedent("""
+            log = " ".join(["Y"] * 60_000 + ["N"] * 40_000)
+            log2 = " ".join(["N"] * 50_000 + ["Y"] * 50_000)
+            result = [get_closing_with_min_penalty(log), get_closing_with_min_penalty(log2)]
+        """), [60000, 0], label="100,000 hours: one pass, not part 1 at every hour", time_limit_ms=1500),
+        T(2, STORE_BRUTE + textwrap.dedent("""
+            rng = _random.Random(3)
+            bad = []
+            for _ in range(500):
+                hours = [rng.choice("YN") for _ in range(rng.randint(0, 12))]
+                if get_closing_with_min_penalty(" ".join(hours)) != _best(hours):
+                    bad.append(" ".join(hours))
+            result = bad[:3]
+        """), [], label="randomized against trying every closing time"),
+        T(3, 'result = get_all_closings("BEGIN BEGIN BEGIN Y Y N Y END Y Y N N END Y N Y N END")', [2, 2, 1],
+          label="example from the statement"),
+        T(3, 'result = [get_all_closings("BEGIN Y Y END BEGIN N N END"), get_all_closings("BEGIN END"), get_all_closings("")]',
+          [[2, 0], [0], []], label="stores one after another; an empty store; an empty log"),
+        T(3, 'result = get_all_closings("BEGIN Y BEGIN N END Y BEGIN END N END")', [0, 0, 2],
+          label="the outer store's hours continue after an inner store ends (Y Y N -> 2)"),
+        T(3, textwrap.dedent("""
+            log = " ".join(["BEGIN"] * 5_000 + ["Y", "N"] + ["END", "Y"] * 4_999 + ["END"])
+            result = get_all_closings(log)
+            result = [len(result), result[0], result[1], result[-1]]
+        """), [5000, 1, 1, 1], label="5,000 nested stores (deep nesting, no recursion limit)", time_limit_ms=3000),
+        T(3, STORE_BRUTE + textwrap.dedent("""
+            rng = _random.Random(9)
+            bad = []
+            for _ in range(300):
+                tokens = []
+                for _ in range(rng.randint(0, 3)):
+                    tokens += _gen_blocks(rng)
+                if get_all_closings(" ".join(tokens)) != _all(tokens):
+                    bad.append(" ".join(tokens))
+            result = bad[:3]
+        """), [], label="randomized nested logs against a recursive parser"),
+    ],
+}
+
+PROBLEMS.append(STORE)
+
+EDITORIALS["stripe-store-closing"] = [
+    """
+**What this part adds:** count the penalty for one closing time: `N`s before it plus `Y`s from
+it on, or `-1` if it's out of range.
+
+**How to spot it:** **prefix sums over a binary string.** Each closing time splits the log into
+an open prefix and a closed suffix; the penalty counts one letter in each. Part 2 then asks for
+the best split, which is the classic "best split point" scan.
+
+**Brute force:** for part 1 the direct count is already right: O(n). The brute force matters
+in part 2, where calling this for every closing time is O(n²).
+
+**Idea:** `hours = log.split()`; check `0 <= closing_time <= len(hours)`; return
+`hours[:c].count("N") + hours[c:].count("Y")`.
+
+**Walkthrough** `"Y Y N Y"`:
+
+```text
+hour        0  1  2  3
+log         Y  Y  N  Y
+
+close at 2: open 0-1 -> Y Y (no N: 0)    closed 2-3 -> N Y (one Y: 1)    penalty 1
+close at 0: open none (0)                closed 0-3 -> three Y (3)       penalty 3
+close at 4: open 0-3 -> one N (1)        closed none (0)                 penalty 1
+```
+
+**Steps:**
+
+1. Split on whitespace.
+2. Return `-1` unless `0 <= closing_time <= n` (`n` itself is allowed).
+3. Count `N` in the open hours and `Y` in the closed hours.
+
+**Complexity:** O(n).
+
+**Pitfalls:**
+
+- Iterating over the raw string, so the spaces count as hours.
+- `closing_time < n` instead of `<= n`: closing after the last hour is valid.
+- Counting the closing hour itself as open: the store is closed **at** hour `c`.
+""",
+    """
+**What this part adds:** find the earliest closing time with the minimum penalty, in one pass.
+
+**Idea:** start at closing time 0, where the penalty is the number of `Y`s. Moving the closing
+time from `c` to `c + 1` moves hour `c` from closed to open: if it was a `Y`, that customer is
+no longer missed (−1); if it was an `N`, it's now an empty open hour (+1). Track the minimum,
+replacing it only on a **strictly** smaller penalty so ties keep the earliest hour.
+
+**Walkthrough** `"Y Y N Y"`:
+
+```text
+close at   0   1   2   3   4
+hour moved     Y   Y   N   Y
+change        -1  -1  +1  -1
+penalty    3   2   1   2   1
+best       0   1   2   2   2      (1 at hour 4 ties, so 2 stays)
+```
+
+**Steps:**
+
+1. `penalty = hours.count("Y")`, `best_hour = 0`.
+2. For `hour = 1..n`: adjust by hour `hour - 1`; if `penalty < best`, record it.
+3. Return `best_hour`.
+
+**Complexity:** O(n) time, O(n) for the split list (O(1) extra if you scan the string).
+
+**Pitfalls:**
+
+- `<=` when updating the best: returns the **latest** tie, not the earliest.
+- Calling part 1 for every hour: O(n²), about 10¹⁰ steps at 100,000 hours. (The reported hint
+  does exactly this; say why you're not, then do the one-pass version.)
+- Forgetting closing time `n`, after the last hour.
+""",
+    """
+**What this part adds:** a log of many, possibly nested, stores between `BEGIN` and `END`;
+return each store's best closing time in the order the stores end.
+
+**Idea:** a stack of hour lists. `BEGIN` pushes an empty list; a `Y` or `N` goes on the top
+list (the innermost store that's open); `END` pops the top list and runs part 2 on it. Because
+`END` always closes the innermost store, the pops come out in exactly the order asked.
+
+**Walkthrough** `"BEGIN BEGIN BEGIN Y Y N Y END Y Y N N END Y N Y N END"`:
+
+```text
+token       stack (top on the right)            output
+BEGIN x3    [] [] []
+Y Y N Y     [] [] [Y Y N Y]
+END         [] []                                2     (best of Y Y N Y)
+Y Y N N     [] [Y Y N N]
+END         []                                   2
+Y N Y N     [Y N Y N]
+END                                              1
+```
+
+**Steps:**
+
+1. For each token: `BEGIN` → push `[]`; `END` → pop and append part 2's answer; else append the
+   hour to `stack[-1]`.
+2. Return the answers.
+
+**Complexity:** O(total tokens): every hour is pushed once and scanned once.
+
+**Pitfalls:**
+
+- Recursion for nesting: thousands of nested `BEGIN`s pass Python's recursion limit (1000);
+  the explicit stack doesn't.
+- Adding an inner store's hours to the outer store too (the other reading; ask first).
+- Returning answers in `BEGIN` order: the outer store started first but ends last.
+- Losing the outer store's hours that come **after** an inner store ends.
+
+**Follow-ups:** the other reading of nesting (an outer store counts every hour inside it):
+when you pop, also extend the new top list with the popped hours, and the walkthrough becomes
+`[2, 6, ...]`. Streaming: keep only a running penalty, minimum and best hour per open store
+(three ints) instead of the hours, so memory is O(depth). Validation: return an error for an
+`END` with an empty stack or a `BEGIN` still open at the end, rather than crashing.
+""",
+]
+
+DISCUSSION_ANSWERS["stripe-store-closing"] = [
+    """
+Moving the closing time one hour later changes exactly one hour's status: it was closed and
+becomes open. Nothing else changes, so the penalty changes by exactly ±1:
+
+```python
+penalty = hours.count("Y")                 # close at 0
+for hour, seen in enumerate(hours, start=1):
+    penalty += 1 if seen == "N" else -1
+```
+
+Say it as "the penalty for closing at c + 1 is the penalty for c, adjusted by hour c". It's the
+same idea as prefix sums: `penalty(c) = N's in [0, c) + Y's in [c, n)`, and both counts change
+by one per step. Mention that it turns O(n²) into O(n), and that ties are kept by updating only
+on a strictly smaller penalty.
+""",
+    """
+Don't store the hours: each open store only needs its running penalty, its best penalty and
+the best hour, plus how many hours it has seen. Part 2's scan works one hour at a time, except
+that it starts from "the number of Y's", which you don't know yet. Fix that by tracking the
+penalty **relative** to closing at 0: start at 0, add +1 for N and −1 for Y; the best hour is
+where this relative value is smallest, because the true penalty is that value plus a constant
+(the total Y count).
+
+```python
+stack.append([0, 0, 0, 0])                 # BEGIN: [relative, best, best_hour, hours_seen]
+top = stack[-1]                            # an hour: update the innermost store
+top[3] += 1
+top[0] += 1 if token == "N" else -1
+if top[0] < top[1]:
+    top[1], top[2] = top[0], top[3]
+emit(stack.pop()[2])                       # END
+```
+
+Memory is O(nesting depth) and the input can be read token by token from a stream.
+""",
+    """
+Say the ambiguity out loud before coding: "Does an outer store include the hours of stores
+nested inside it?" Show it on the example, where the two readings give different answers for
+the middle store (`Y Y N N` alone gives 2; with the inner store's hours,
+`Y Y N Y Y Y N N` gives 6). If the interviewer says "your choice", pick one, write it as a
+comment at the top, and make the other easy to switch to.
+
+With the stack, the other reading is one line: when a store ends, add its hours to the store
+around it.
+
+```python
+hours = stack.pop()
+result.append(get_closing_with_min_penalty(" ".join(hours)))
+if stack:
+    stack[-1].extend(hours)                # outer stores also count these hours
+```
+
+Asking this kind of question early is part of what the phone screen grades.
+""",
+]
+STORE["editorial"] = EDITORIALS["stripe-store-closing"]
+STORE["discussion_answers"] = DISCUSSION_ANSWERS["stripe-store-closing"]

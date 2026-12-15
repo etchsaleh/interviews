@@ -257,8 +257,12 @@ they share, a minute-by-minute plan, a cheat sheet of idioms you can't paste, an
 [Transaction Fee Calculator](/problem/stripe-transaction-fees),
 [Invoice / Payment Reconciliation](/problem/stripe-invoice-reconciliation),
 [Email Subscription Scheduler](/problem/stripe-email-scheduler),
-[Business Account Verification (KYC)](/problem/stripe-kyc-verification) and
-[Merchant Payout Reserve Calculator](/problem/stripe-payout-reserve), testing your own code as you go.
+[Business Account Verification (KYC)](/problem/stripe-kyc-verification),
+[Merchant Payout Reserve Calculator](/problem/stripe-payout-reserve) and
+[Store Closing Time Penalty](/problem/stripe-store-closing), testing your own code as you go.
+For the virtual onsite, read the onsite section of that page and do
+[Transaction Rule Parser](/problem/stripe-rule-parser) (with an AI assistant) and
+[BikeMap: Ride to Map Integration](/problem/stripe-bikemap) (without one).
 
 ## Optional: applied AI and forward-deployed roles
 
