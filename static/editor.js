@@ -371,7 +371,7 @@ var PracticeEditor = (function () {
       return callText(entry, input, problem.needs_base_url);
     }
     function caseTitle(c, i) {
-      var parts = [(nParts ? "Part " + c.part + " · " : "") + "Test " + (i + 1)];
+      var parts = [(nParts ? "Part " + c.part + " · " : "") + "Case " + (i + 1)];
       if (c.label) parts.push(c.label);
       if (c.time_limit_ms) parts.push("⏱ " + c.time_limit_ms + " ms limit");
       return parts.join(" · ");
@@ -564,6 +564,300 @@ var PracticeEditor = (function () {
     }
     refreshOnReveal([editor, userTests]);
 
+    // ---- Test case board: a pill per case, the inputs by parameter name, Output next to Expected.
+    // "+" copies the selected case into an editable custom case that runs with every Run and Submit.
+    var casesKey = key + ":cases";
+    var params = paramNames();
+    var board = { selected: 0, report: null, custom: loadCustom() };
+
+    // Parameter names from the starter's `def entry(...)`: the labels above each input.
+    function paramNames() {
+      if (isScript || isClass) return null;
+      var m = new RegExp("def\\s+" + entry + "\\s*\\(").exec(problem.starter);
+      if (!m) return null;
+      var src = problem.starter, depth = 0, cur = "", out = [];
+      for (var i = m.index + m[0].length; i < src.length; i++) {
+        var ch = src[i];
+        if ("([{".indexOf(ch) >= 0) depth++;
+        else if (")]}".indexOf(ch) >= 0) { if (depth === 0) break; depth--; }
+        if (ch === "," && depth === 0) { out.push(cur); cur = ""; continue; }
+        cur += ch;
+      }
+      out.push(cur);
+      var names = out.map(function (p) { return p.split(/[:=]/)[0].replace(/^\s*\*+/, "").trim(); })
+        .filter(function (n) { return n && n !== "self" && n !== "/"; });
+      if (problem.needs_base_url && names[0] === "base_url") names.shift();
+      return names;
+    }
+    function loadCustom() {
+      try { return JSON.parse(store(casesKey) || "[]").filter(function (c) { return c && Array.isArray(c.values); }); }
+      catch (err) { return []; }
+    }
+    function saveCustom() {
+      store(casesKey, board.custom.length ? JSON.stringify(board.custom.map(function (c) {
+        return { values: c.values, expected: c.expected || "" };
+      })) : null);
+    }
+    // Grids read better one row per line, as in the problem statements.
+    function prettyRepr(v, whole) {
+      var flat = pyRepr(v);
+      if (Array.isArray(v) && v.length > 1 && flat.length > 36 && v.every(function (r) {
+        return Array.isArray(r) && r.every(function (x) { return x === null || typeof x !== "object"; });
+      })) {
+        flat = "[" + v.map(pyRepr).join(",\n ") + "]";
+      }
+      return whole || flat.length <= 2400 ? flat : flat.slice(0, 2400) + " … (" + (flat.length - 2400) + " more characters)";
+    }
+    function splitInput(input) {
+      return !isScript && !isClass && Array.isArray(input) && params && params.length === input.length;
+    }
+    function visibleTests() {
+      return problem.tests.map(function (t, i) { return { test: t, index: i }; }).filter(function (x) {
+        return !(nParts && x.test.part > currentPart()) && !(interview && !x.test.example);
+      });
+    }
+    function builtinCases() {
+      if (board.report) return board.report.cases.map(function (c, i) { return { test: c, index: i, result: c }; });
+      return visibleTests().map(function (x) { return { test: x.test, index: x.index, result: null }; });
+    }
+    // One line of test code per custom case: `assert CALL == EXPECTED`, or a bare CALL to see its result.
+    function customLine(c) {
+      var s = problem.structures || {}, kinds = s.args || [];
+      var hasNodes = kinds.indexOf("node") >= 0, named = false;
+      var args = c.values.map(function (raw, i) {
+        var v = String(raw).replace(/\s*\n\s*/g, " ").trim() || "None";
+        if (kinds[i] === "list") return "build_list(" + v + ")";
+        if (kinds[i] === "cycle") return "build_list(*" + v + ")";
+        if (kinds[i] === "tree" && hasNodes && !named) { named = true; return "(root := build_tree(" + v + "))"; }
+        if (kinds[i] === "tree") return "build_tree(" + v + ")";
+        if (kinds[i] === "node") return "find_node(root, " + v + ")";
+        return v;
+      });
+      if (problem.needs_base_url) args.unshift("base_url");
+      var call = entry + "(" + args.join(", ") + ")";
+      if (s.result === "list") call = "to_list(" + call + ")";
+      if (s.result === "tree") call = "to_tree(" + call + ")";
+      if (s.result === "node") call = "(" + call + ").val";
+      var expected = String(c.expected || "").replace(/\s*\n\s*/g, " ").trim();
+      return expected ? "assert " + call + " == " + expected : call;
+    }
+    function addCustomCase() {
+      if (!params) {  // classes and multi-part scripts: free-form asserts fit better than one call
+        setTestsOpen(true);
+        setTimeout(function () { userTests.refresh(); if (userTests.cm) userTests.cm.focus(); }, 0);
+        return;
+      }
+      var builtin = builtinCases(), values;
+      if (board.selected >= builtin.length) {  // copying a custom case
+        var other = board.custom[board.selected - builtin.length];
+        values = other ? other.values.slice() : [];
+      } else {
+        var sel = builtin[board.selected];
+        var source = sel && splitInput(sel.test.input) ? sel.test.input : null;
+        if (!source) {  // a generated input is too big to edit: start from the first literal example
+          var lit = problem.tests.filter(function (t) { return splitInput(t.input); })[0];
+          source = lit ? lit.input : params.map(function () { return null; });
+        }
+        values = source.map(function (v) { return prettyRepr(v, true); });
+      }
+      board.custom.push({ values: values, expected: "" });
+      saveCustom();
+      board.selected = builtin.length + board.custom.length - 1;
+      renderBoard();
+    }
+
+    function statusOf(result) { return !result ? "idle" : result.passed ? "pass" : "fail"; }
+
+    function valueBox(label, text, cls) {
+      var box = el("div", "io " + (cls || ""));
+      box.appendChild(el("div", "io-label", label));
+      box.appendChild(el("pre", "io-val", text));
+      return box;
+    }
+    function inputBoxes(container, input) {
+      if (input && input.generated) { container.appendChild(valueBox("generated input", input.generated.trim())); return; }
+      if (isScript) { container.appendChild(valueBox("test", input[0])); return; }
+      if (isClass) { container.appendChild(valueBox("calls", pyRepr(input[0]) + "\n" + pyRepr(input[1]))); return; }
+      if (!splitInput(input)) { container.appendChild(valueBox("call", inputText(input))); return; }
+      input.forEach(function (v, i) { container.appendChild(valueBox(params[i] + " =", prettyRepr(v))); });
+    }
+    function autoGrow(area) {
+      area.style.height = "auto";
+      area.style.height = Math.min(area.scrollHeight + 2, 220) + "px";
+    }
+    function editBox(label, value, placeholder, onInput) {
+      var box = el("label", "io edit");
+      box.appendChild(el("span", "io-label", label));
+      var area = document.createElement("textarea");
+      area.className = "io-val";
+      area.spellcheck = false;
+      area.rows = 1;
+      area.value = value;
+      area.placeholder = placeholder || "";
+      area.addEventListener("input", function () { onInput(area.value); autoGrow(area); });
+      area.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(false); }
+      });
+      box.appendChild(area);
+      return box;
+    }
+
+    function renderBoard() {
+      var old = document.getElementById("case-board");
+      var builtin = builtinCases();
+      var custom = board.custom.map(function (c, i) { return { custom: c, index: i, result: c.result || null }; });
+      var all = builtin.concat(custom);
+      if (board.selected >= all.length) board.selected = Math.max(0, all.length - 1);
+
+      var card = el("div", "case-board");
+      card.id = "case-board";
+      var head = el("div", "case-head");
+      head.appendChild(el("span", "case-heading", "Test cases"));
+      var ran = all.filter(function (c) { return c.result && !(c.custom && !c.custom.expected); });
+      if (ran.length) {
+        head.appendChild(el("span", "case-count", ran.filter(function (c) { return c.result.passed; }).length + " / " + ran.length + " passed"));
+      } else if (!board.report) {
+        head.appendChild(el("span", "case-count muted", "not run yet"));
+      }
+      card.appendChild(head);
+
+      var tabs = el("div", "case-tabs" + (all.length > 10 ? " compact" : ""));
+      tabs.setAttribute("role", "tablist");
+      all.forEach(function (c, i) {
+        var st = c.custom && c.result && !c.custom.expected && c.result.passed ? "shown" : statusOf(c.result);
+        var b = el("button", "case-tab " + st + (c.custom ? " custom" : "") + (i === board.selected ? " active" : ""));
+        b.type = "button";
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(i === board.selected));
+        b.appendChild(el("span", "dot"));
+        var name = c.custom ? "Custom " + (c.index + 1) : "Case " + (c.index + 1);
+        // Many cases: number-only pills so they fit in two rows (custom ones keep a "C" prefix).
+        b.appendChild(document.createTextNode(all.length > 10 ? (c.custom ? "C" : "") + (c.index + 1) : name));
+        b.setAttribute("aria-label", name);
+        b.title = c.custom ? name + " (yours)" : caseTitle(c.test, c.index);
+        b.addEventListener("click", function () { board.selected = i; renderBoard(); });
+        tabs.appendChild(b);
+      });
+      var add = el("button", "case-add", "+");
+      add.type = "button";
+      add.title = params ? "Add a test case (copies the selected case's inputs)" : "Add your own asserts in Custom tests";
+      add.setAttribute("aria-label", "Add a test case");
+      add.addEventListener("click", addCustomCase);
+      tabs.appendChild(add);
+      card.appendChild(tabs);
+
+      var sel = all[board.selected];
+      var body = el("div", "case-body");
+      if (!sel) {
+        body.appendChild(el("p", "muted small", "No test cases to show yet."));
+      } else if (sel.custom) {
+        renderCustomBody(body, sel);
+      } else {
+        var t = sel.test, r = sel.result;
+        var meta = ["Case " + (sel.index + 1)];
+        if (nParts) meta.push("Part " + t.part);
+        if (t.label) meta.push(t.label);
+        if (t.time_limit_ms) meta.push("⏱ " + t.time_limit_ms + " ms limit");
+        if (r && r.ms !== undefined) meta.push(r.ms + " ms");
+        if (meta.length) body.appendChild(el("div", "case-meta", meta.join(" · ")));
+        inputBoxes(body, t.input);
+        var pair = el("div", "io-pair");
+        if (!r) pair.appendChild(valueBox("Output", "—", "idle"));
+        else if (r.error) pair.appendChild(valueBox("Output", r.error, "error"));
+        else pair.appendChild(valueBox("Output", prettyRepr(r.actual), r.passed ? "pass" : "fail"));
+        var expected = t.expected_label || (t.expected === null && t.input && t.input.generated
+          ? "computed with the generated input" : prettyRepr(t.expected));
+        pair.appendChild(valueBox("Expected", expected));
+        body.appendChild(pair);
+        if (r && r.error) importHelp(body, r.error);
+        if (r && r.stdout) body.appendChild(valueBox("stdout", r.stdout));
+      }
+      card.appendChild(body);
+
+      if (old) old.parentNode.replaceChild(card, old);
+      else {
+        var anchor = results.querySelector(".ut-block, .hints, .complexity, pre.error");
+        results.insertBefore(card, anchor && anchor.parentNode === results ? anchor : null);
+      }
+      Array.prototype.forEach.call(card.querySelectorAll("textarea.io-val"), autoGrow);  // needs the card in the page
+      var active = tabs.querySelector(".case-tab.active");
+      if (active && active.scrollIntoView && tabs.scrollWidth > tabs.clientWidth) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+
+    function renderCustomBody(body, sel) {
+      var c = sel.custom, r = sel.result;
+      var bar = el("div", "case-meta");
+      bar.appendChild(document.createTextNode("Custom " + (sel.index + 1) + " · yours: runs with every Run and Submit · Ctrl/⌘+Enter runs"));
+      var remove = el("button", "ghost small-btn case-remove", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", function () {
+        board.custom.splice(sel.index, 1);
+        saveCustom();
+        board.selected = Math.max(0, board.selected - 1);
+        renderBoard();
+      });
+      bar.appendChild(remove);
+      body.appendChild(bar);
+      params.forEach(function (name, i) {
+        body.appendChild(editBox(name + " =", c.values[i] === undefined ? "" : c.values[i], "a Python value", function (v) {
+          c.values[i] = v; c.result = null; saveCustom();
+        }));
+      });
+      var pair = el("div", "io-pair");
+      if (!r) pair.appendChild(valueBox("Output", "Run to see what your code returns", "idle"));
+      else if (r.error) pair.appendChild(valueBox("Output", r.error, "error"));
+      else pair.appendChild(valueBox("Output", r.got, !c.expected ? "" : r.passed ? "pass" : "fail"));
+      pair.appendChild(editBox("Expected", c.expected || "", "optional: leave empty to just see the output", function (v) {
+        c.expected = v; c.result = null; saveCustom();
+      }));
+      body.appendChild(pair);
+    }
+
+    // Split the user-tests report: the first lines are the custom cases, the rest is the free-form panel.
+    function applyCustomResults(ut, nLines) {
+      board.custom.forEach(function (c) { c.result = null; });
+      if (!ut || !nLines) return ut;
+      var cases = ut.cases || [];
+      cases.forEach(function (c) {
+        if (c.line <= nLines && board.custom[c.line - 1]) board.custom[c.line - 1].result = c;
+      });
+      var m = !cases.length && ut.error && /line (\d+)/.exec(ut.error);
+      if (m) {  // a syntax error stops every test from running
+        var bad = +m[1];
+        board.custom.forEach(function (c, i) {
+          c.result = { passed: false, error: i + 1 === bad ? ut.error
+            : "Not run: fix the syntax error in " + (bad <= nLines ? "Custom " + bad : "Custom tests") + " first." };
+        });
+      }
+      var rest = cases.filter(function (c) { return c.line > nLines; }).map(function (c) {
+        return Object.assign({}, c, { line: c.line - nLines });
+      });
+      var error = ut.error;
+      if (m && +m[1] <= nLines) error = "Not run: fix the syntax error in Custom " + m[1] + " first.";
+      else if (m) error = ut.error.replace(/line (\d+)/, function (_, n) { return "line " + (n - nLines); });
+      else if (error && /^line \d+:/.test(error)) {
+        var failed = rest.filter(function (c) { return !c.passed; })[0];
+        error = failed ? "line " + failed.line + ": " + (failed.error || failed.source + " failed").trim().split("\n").pop() : null;
+      }
+      return { cases: rest, error: error, stdout: ut.stdout, asserts: ut.asserts };
+    }
+    function firstFailing() {
+      var all = builtinCases().concat(board.custom.map(function (c) { return { result: c.result || null, custom: c }; }));
+      for (var i = 0; i < all.length; i++) {
+        var r = all[i].result;
+        if (r && !r.passed && !(all[i].custom && !all[i].custom.expected && !r.error)) return i;
+      }
+      return -1;
+    }
+    function resetBoard(message) {
+      board.report = null;
+      board.custom.forEach(function (c) { c.result = null; });
+      results.innerHTML = "";
+      if (message) results.appendChild(el("p", "muted", message));
+      renderBoard();
+    }
+    resetBoard();
+
     // Timer: starts on the first edit, stops when every test (of the last part) passes.
     var bestKey = "best:" + problem.id;
     var bestEl = document.getElementById("timer-best");
@@ -600,7 +894,7 @@ var PracticeEditor = (function () {
       store(roundKey, null);
       timer.reset();
       resetParts();
-      results.innerHTML = "<p class='muted'>Reset to the starter code. Run your code to see test results.</p>";
+      resetBoard("Reset to the starter code.");
     });
     confirmClick(document.getElementById("btn-solution"), "Replace your code? Click again", function () {
       getSolution(problem.id).then(function (data) {
@@ -695,7 +989,7 @@ var PracticeEditor = (function () {
       var passed = checks.filter(function (c) { return c.passed; }).length;
       var ok = !ut.error && passed === checks.length;
       count.textContent = checks.length ? passed + " / " + checks.length + " pass" : cases.length ? "ran" : "";
-      var d = el("details", "case " + (ok ? "pass" : "fail"));
+      var d = el("details", "case ut-block " + (ok ? "pass" : "fail"));
       d.open = true;
       d.appendChild(el("summary", "", (ok ? "✓ " : "✗ ") + "Custom tests" +
         (checks.length ? " · " + passed + " of " + checks.length + " pass" : "")));
@@ -729,17 +1023,23 @@ var PracticeEditor = (function () {
       submit = submit === true;
       if (docMode && !submit) {
         results.innerHTML = "<p class='muted'>Doc mode: nothing runs until you Submit. Trace a small example by hand first, like in Google's shared doc.</p>";
+        renderBoard();
         return;
       }
       setBusy(true);
       results.innerHTML = "<p class='muted'>Running…</p>";
+      renderBoard();
       var part = currentPart();
+      var customLines = params ? board.custom.map(customLine) : [];
+      var panelCode = userTestCode();
+      var testCode = customLines.concat(panelCode ? [panelCode] : []).join("\n") || null;
       post("/api/run", {
         id: problem.id, code: editor.get(), upto: part,
         examples_only: interview && !submit,
-        user_tests: userTestCode()
+        user_tests: testCode
       }).then(function (report) {
         if (!report.ok) {
+          board.report = null;
           PracticeProgress.log({ kind: "run", id: problem.id, passed: 0, total: 0, part: part, interview: interview, submit: submit, error: true });
           mobileResults(0, 0);
           return renderError(results, report);
@@ -787,19 +1087,12 @@ var PracticeEditor = (function () {
           renderDryRun();  // the next part may have its own example
         }
         if (report.stdout) results.appendChild(block("stdout (module level)", report.stdout));
-        renderUserTests(report.user_tests);
-
-        report.cases.forEach(function (c, i) {
-          var d = el("details", "case " + (c.passed ? "pass" : "fail"));
-          if (!c.passed) d.open = true;
-          d.appendChild(el("summary", "", (c.passed ? "✓ " : "✗ ") + caseTitle(c, i) + "  ·  " + c.ms + " ms"));
-          d.appendChild(block(isScript ? "test" : "call", inputText(c.input)));
-          d.appendChild(block("expected", c.expected_label || shortRepr(c.expected)));
-          if (c.error) { d.appendChild(block("error", c.error, "error")); importHelp(d, c.error); }
-          else d.appendChild(block(isScript ? "result" : "returned", shortRepr(c.actual)));
-          if (c.stdout) d.appendChild(block("stdout", c.stdout));
-          results.appendChild(d);
-        });
+        board.report = report;
+        var panelReport = applyCustomResults(report.user_tests, customLines.length);
+        var failing = firstFailing();
+        if (failing >= 0) board.selected = failing;
+        renderBoard();
+        renderUserTests(panelCode ? panelReport : null);
         renderHints(results, report.hints);
         // Interview mode: state the complexity yourself first; the estimate appears after a submit.
         // The editorial's target is a hint, so it only shows once every test passes (never in interview mode).

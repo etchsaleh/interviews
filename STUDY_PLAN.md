@@ -228,6 +228,11 @@ that chain, and their Discussion section covers the stream and memory questions.
    [Routing Requests to Handlers](/problem/g-url-router)), and arrays, strings and counting
    ([Sliding Parcels on a Conveyor](/problem/g-lr-swaps), [Duplicate-Free Ranges](/problem/g-unique-ranges),
    [Most Active Users in a Chat Log](/problem/g-active-users), [Is This a Winning Mahjong Hand?](/problem/g-mahjong)).
+   For the phone screen itself, the **Google Screen** set has seven reported 30-minute questions:
+   [Tilt a 2048 Board](/problem/gs-tilt-2048), [Count Distinct Elements in Every Window](/problem/gs-distinct-window),
+   [Find the Median of a Large Array](/problem/gs-median-large), [Root of the Largest Tree](/problem/gs-largest-tree-root),
+   [Longest-Match String Tokenization](/problem/gs-tokenize), [Largest Value in Two BSTs](/problem/gs-common-bst)
+   and [Largest Island Perimeter](/problem/gs-island-perimeter).
 3. Every round: **clarify** (some problems are stated loosely on purpose), agree on the approach,
    code, **dry-run** one example line by line, then state the complexity; then take the follow-up.
 4. Prepare **6–7 STAR stories with numbers** for Googleyness and practise them out loud with the

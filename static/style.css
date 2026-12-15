@@ -371,6 +371,48 @@ body.interview .user-tests .editor-wrap { display: block; }
 .kv .v { margin: 0; padding: 9px 11px; white-space: pre-wrap; word-break: break-word; font-size: 12.25px; }
 pre.error { color: var(--fail); background: var(--fail-soft); border-color: transparent; white-space: pre-wrap; word-break: break-word; }
 
+/* test case board: pills per case, labelled inputs, Output next to Expected */
+.case-board { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); margin-bottom: 12px; box-shadow: var(--shadow-xs); }
+.case-head { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px 0; }
+.case-heading { font: 600 13px var(--sans); color: var(--text); }
+.case-count { font: 500 12px var(--sans); color: var(--text-2); margin-left: auto; }
+.case-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 12px; border-bottom: 1px solid var(--border); }
+.case-tabs.compact { gap: 5px; }
+.case-tabs.compact .case-tab { height: 26px; min-width: 40px; padding: 0 9px; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; justify-content: center; }
+.case-tabs.compact .case-add { height: 26px; width: 26px; }
+.case-tab, .case-add {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid transparent; background: var(--surface-2); color: var(--text-2);
+  font: 500 12.5px var(--sans); cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s, color .12s;
+}
+.case-tab:hover, .case-add:hover { background: var(--surface-3); color: var(--text); }
+.case-tab.active { background: var(--surface); border-color: var(--border-strong); color: var(--text); box-shadow: var(--shadow-xs); }
+.case-tab .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); opacity: .55; flex: 0 0 auto; }
+.case-tab.pass .dot { background: var(--pass); opacity: 1; }
+.case-tab.fail .dot { background: var(--fail); opacity: 1; }
+.case-tab.shown .dot { background: var(--accent); opacity: 1; }
+.case-tab.fail { color: var(--fail); }
+.case-tab.custom { border-style: dashed; border-color: var(--border-strong); }
+.case-tab.custom.active { border-style: solid; }
+.case-add { width: 28px; padding: 0; justify-content: center; font-size: 16px; line-height: 1; color: var(--muted); }
+.case-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.case-meta { display: flex; align-items: center; gap: 8px; font: 12px var(--sans); color: var(--muted); }
+.case-remove { margin-left: auto; }
+.io { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.io-label { font: 500 12px var(--mono); color: var(--muted); }
+.io-val {
+  margin: 0; padding: 9px 12px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid transparent;
+  font: 12.5px/1.55 var(--mono); color: var(--text); white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto;
+}
+textarea.io-val { resize: vertical; width: 100%; box-sizing: border-box; min-height: 36px; outline: none; }
+textarea.io-val:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); background: var(--surface); }
+.io-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.io.idle .io-val { color: var(--faint); }
+.io.pass .io-val { background: var(--pass-soft); }
+.io.fail .io-val { background: var(--fail-soft); color: var(--fail); }
+.io.error .io-val { background: var(--fail-soft); color: var(--fail); font-size: 12px; }
+@media (max-width: 640px) { .io-pair { grid-template-columns: 1fr; } }
+
 .hints {
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin: 12px 0;
   padding: 10px 14px 10px 14px; box-shadow: inset 3px 0 0 var(--warn);
@@ -918,3 +960,4 @@ body.doc-mode .editor-file::after { content: " · doc mode: trace it by hand, th
 .model-answer > summary { cursor: pointer; padding: 6px 12px; font: 500 13px var(--sans); color: var(--text-2); }
 .model-answer[open] > summary { border-bottom: 1px solid var(--border); }
 .model-answer > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.io-pair > .io.error { grid-column: 1 / -1; }
