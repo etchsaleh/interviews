@@ -219,6 +219,15 @@ that chain, and their Discussion section covers the stream and memory questions.
    [Alien Order](/problem/g-alien-order), [Meeting Rooms](/problem/g-meeting-rooms),
    [Longest Healthy Stretch](/problem/g-healthy-stretch), [Warehouse Robot](/problem/g-warehouse-robot)
    (a custom simulation, the kind you won't find on LeetCode), then the rest of the set.
+   Thirteen more come from recent reports: interval sweeps
+   ([On-Call Coverage Timeline](/problem/g-oncall-timeline), [Rental Fleet and CPU Pool](/problem/g-rental-fleet),
+   [Booking Paid Gigs](/problem/g-job-profit)), graphs
+   ([Hiking Across Rising Water](/problem/g-bottleneck-path), [Merging Ordered Playlists](/problem/g-merge-orders),
+   [Expanding Config Templates](/problem/g-template-expand), [Disk Usage of a Folder](/problem/g-folder-sizes)),
+   trees and tries ([Flipping One Input of a Circuit](/problem/g-expr-flips),
+   [Routing Requests to Handlers](/problem/g-url-router)), and arrays, strings and counting
+   ([Sliding Parcels on a Conveyor](/problem/g-lr-swaps), [Duplicate-Free Ranges](/problem/g-unique-ranges),
+   [Most Active Users in a Chat Log](/problem/g-active-users), [Is This a Winning Mahjong Hand?](/problem/g-mahjong)).
 3. Every round: **clarify** (some problems are stated loosely on purpose), agree on the approach,
    code, **dry-run** one example line by line, then state the complexity; then take the follow-up.
 4. Prepare **6–7 STAR stories with numbers** for Googleyness and practise them out loud with the

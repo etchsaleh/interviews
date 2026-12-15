@@ -3045,3 +3045,505 @@ Then `patrol` with `times = 0`, 1, 4, 5 and 10^18 against a naive loop for small
 simulation that collects cells in a set.
 """,
 ]
+
+DISCUSSION_ANSWERS["g-lr-swaps"] = [
+    r"""
+A move swaps a piece with an **empty** slot, never with another piece, so the order of
+the pieces (the string with the `X`s removed) never changes. That forces the matching:
+the k-th piece of `start` must become the k-th piece of `end`. Once the matching is fixed,
+every condition is about one matched pair (same letter, `L` not moving right, `R` not
+moving left), so one left-to-right pass checks them all.
+
+The conditions are also enough: move the left-moving pieces in left-to-right order and the
+right-moving ones in right-to-left order. Each then finds empty slots all the way to its
+target, because the pieces it would bump into either moved already or move away from it.
+""",
+    r"""
+Each move shifts exactly one piece by one slot. Pieces can't pass each other, so piece k
+always ends at the k-th piece position of `end`. An `L` can only move left and an `R`
+only right, so a piece can't wander: it takes exactly `|i - j|` moves. Every successful
+sequence therefore has `sum(|i - j|)` moves, whatever the order of the moves.
+""",
+    r"""
+`B` still can't pass other pieces, so the order check stays: same sequence of letters
+after removing `X`s, matched k-th to k-th. Only the direction check changes: for a `B`
+there is none. The proof that the conditions are enough still works (move left-going
+pieces left to right, right-going ones right to left).
+
+What breaks is part 3's claim. A `B` can step back and forth, so sequences of moves can
+now have different lengths. `sum(|i - j|)` is still the **fewest** moves, because each
+piece can go straight to its target.
+""",
+]
+
+DISCUSSION_ANSWERS["g-oncall-timeline"] = [
+    r"""
+Build a lookup `person[name] = (employee_id, team)` once, and emit those tuples in each
+segment instead of bare names. With:
+
+- n = number of rotations,
+- P = number of people,
+- S = number of segments, and k_i = people in segment i:
+
+time is O(n log n + Σ k_i log k_i): sorting the change times, plus sorting each segment's
+list. Space is O(P) for the lookup plus O(Σ k_i) for the output. The extra fields change
+nothing asymptotically; they only make each output entry bigger. If Σ k_i is large, keep
+the active people in a sorted structure so each segment is copied, not re-sorted.
+""",
+    r"""
+Split the timeline into time ranges, one reducer per range. Each shard sends every
+rotation to each range it overlaps, clipped to that range. Each reducer runs the same
+sweep on its clipped rotations and gets correct segments inside its range: clipping keeps
+everyone who was already on call at the range's start.
+
+Then stitch: walk the ranges in order and join the last segment of one range with the
+first of the next when they touch and have the same people. Only the change events (or
+clipped rotations) move between machines, not the whole data set.
+""",
+    r"""
+Count touching meetings as overlapping by treating each meeting as the closed range
+`[start, end]`. At the same time, process **starts before ends** instead of summing the
+changes, and take the peak after each start. `[[1, 3], [3, 5]]` then peaks at 2, at the
+single moment 3.
+
+The ranges change shape too: a count can hold at a single instant, so a result such as
+`[3, 3]` (a point) becomes possible. With integer minutes, a simpler model is "a meeting
+occupies minutes start..end inclusive": put the `-1` at `end + 1`.
+""",
+]
+
+DISCUSSION_ANSWERS["g-rental-fleet"] = [
+    r"""
+Maximizing the number of orders served with k cars has a known greedy: process orders by
+**return time**. Give each order the car whose last return is the **latest one at or
+before** its pickup (the best fit); if no car is back, reject it. Choosing by earliest
+return keeps the most room for later orders. Best fit keeps the cars that come back early
+for the orders that need them.
+
+```python
+from bisect import bisect_right, insort
+
+def most_served(orders, k):
+    free = [float("-inf")] * k   # car back times
+    served = 0
+    for _, p, r in sorted(orders,
+                          key=lambda o: o[2]):
+        i = bisect_right(free, p) - 1
+        if i >= 0:
+            free.pop(i)
+            insort(free, r)
+            served += 1
+    return served
+```
+
+That's O(n · k) with a plain list; a balanced tree makes it O(n log k).
+""",
+    r"""
+A new car is added only when the lot is empty: every existing car is out on a rental that
+covers this pickup time. At that moment, those rentals plus this order overlap, so the
+fleet size is the overlap at some moment. Every assignment needs at least the peak
+overlap. So the greedy never uses more cars than the peak, and nobody can use fewer.
+Which free car it takes doesn't change how many cars there are, only which car serves
+which order.
+""",
+    r"""
+Orders now arrive out of pickup order, so you can't run the sweep. The useful fact: rentals
+are intervals, so k cars are enough **exactly when** no moment has more than k rentals
+overlapping. Keep a structure over time that supports "add 1 on `[pickup, return)`" and
+"max over a range" (a segment tree over compressed times). Accept a booking when adding it
+keeps the maximum at most k.
+
+What to promise: "a car will be available", not "car #3". Assign the actual cars later
+(at pickup time, or by re-running the sweep each day), since an early fixed choice can
+paint you into a corner that a re-plan would avoid.
+""",
+]
+
+DISCUSSION_ANSWERS["g-job-profit"] = [
+    r"""
+After sorting by end time, the gigs that end by the time gig k starts form a **prefix** of
+the sorted list, found with one binary search. `best[prefix]` is then a single lookup.
+
+Sorting by start time works too, but from the other side: process gigs right to left,
+with `best[i]` = most profit from gigs i onwards. Then `best[i] = max(best[i + 1],
+profit[i] + best[first gig starting at or after end[i]])`. Sorting by start and
+recursing forwards on prefixes doesn't work: the earlier gigs compatible with gig k aren't
+a prefix in start order.
+""",
+    r"""
+Compatibility becomes `end + 1 <= start`, i.e. `end < start` for integers. Only the
+binary search changes:
+
+```python
+fits = bisect_left(ends, start, 0, k - 1)
+```
+
+`bisect_left` counts the ends strictly below `start`. Everything else stays.
+""",
+    r"""
+Yes, if gigs really arrive in order of end time. The DP is filled in end order anyway:
+append the new end to `ends`, `fits = bisect_right(ends, start)` over the earlier ends, and
+`best.append(max(best[-1], best[fits] + profit))`. Each arrival is O(log n), and `best[-1]`
+is the answer so far.
+
+If arrivals come in any order, a new gig can raise `best` for every later end, and gigs
+that start after it can now chain on it. There's no cheap local update: recompute `best`
+from the new gig's end onwards (O(n) per arrival), or collect arrivals and recompute in
+batches.
+""",
+]
+
+DISCUSSION_ANSWERS["g-unique-ranges"] = [
+    r"""
+If `values[l..r+1]` has no repeat, neither does `values[l..r]`. So the smallest valid
+`l` for `r + 1` is at least the smallest valid `l` for `r`: `start` never decreases. In
+the code, that's the `max` in `lowest = max(lowest, last[value] + 1)`.
+
+Part 2 relies on it twice:
+
+- `bisect_left(start, left, left, right + 1)` needs `start` sorted;
+- the split into "runs cut off by `left`" (a prefix of the range) and "runs fully inside"
+  (the rest) only works because the first group is contiguous.
+""",
+    r"""
+Track the **second** previous occurrence instead of the first. With `last2` holding the
+last two positions of each value, set `lowest2 = max(lowest2, second_previous + 1)` when a
+value appears for the third time. `start2[r]` is the smallest `l` such that no value
+appears three times in `values[l..r]`. The query is still `start2[right] <= left`, O(1).
+
+In general, "no value more than t times" uses the t-th previous occurrence, kept with a
+small deque per value.
+""",
+    r"""
+`start` itself is 10^9 integers (several GB), and the `last` dict needs one entry per
+distinct value. Two observations help:
+
+- `start` is non-decreasing, so store only the positions where it changes (a step
+  function). A query becomes a binary search over those breakpoints, and there are often far
+  fewer of them than values.
+- Computing `start` needs, for each position, the previous equal value. Get it without a
+  huge dict by sorting `(value, index)` pairs externally on disk, then take a running max.
+
+Keep the compressed breakpoints in memory (or memory-mapped) and answer queries from them.
+""",
+]
+
+DISCUSSION_ANSWERS["g-template-expand"] = [
+    r"""
+Add an escape: `%%` means a literal `%`. Match it in the same left-to-right scan, so the
+regex decides what each `%` is:
+
+```python
+REF = re.compile(r"%%|%([A-Za-z0-9_]+)%")
+
+def expand(template, values):
+    def lookup(m):
+        if m.group(1) is None:
+            return "%"          # it was %%
+        return values[m.group(1)]
+    return REF.sub(lookup, template)
+
+expand("100%%%USER%", {"USER": "ada"})
+# '100%ada'
+```
+
+Without an escape, `100%USER%` is ambiguous by design, and no rule can recover the intent.
+""",
+    r"""
+`define` does two walks:
+
+- the cycle check, through everything the new value can reach;
+- invalidation, through every name that (transitively) uses the redefined name and is
+  cached.
+
+If thousands of names use it, the cost is proportional to those thousands, and the next
+`render` of each one recomputes its value. It's paid once per `define`, which is rare by
+the problem's own assumptions.
+
+If `define` were frequent, store versions instead: each name keeps a version number, and
+each cache entry remembers the versions of what it used. `render` checks them lazily, so
+the cost moves to the names that are actually read.
+""",
+    r"""
+**Length only:** memoize lengths instead of strings. A name's length is its literal text
+plus the lengths of its references:
+
+```python
+def length(name, values, memo):
+    if name not in memo:
+        text = values[name]
+        refs = REF.findall(text)
+        plain = len(REF.sub("", text))
+        memo[name] = plain + sum(
+            length(r, values, memo) for r in refs)
+    return memo[name]
+```
+
+(recursive for brevity; use part 2's stack for deep chains). Python ints don't overflow, so
+2^1000 characters is fine to report.
+
+**Streaming:** a generator that walks the template with an explicit stack and yields
+literal pieces as it meets them, instead of building strings. Memory is O(depth), not
+O(output).
+""",
+]
+
+DISCUSSION_ANSWERS["g-url-router"] = [
+    r"""
+At each segment the search can try a literal branch and then a placeholder branch. If both
+exist at every level and the match fails only at the end, it can try up to 2^d branches for
+d segments: for example, routes `/a/a/a/.../x` plus `/{p}/{q}/.../y` and a path of `a`s
+ending in `z`.
+
+To bound it, memoize failures: remember `(node, i)` pairs that can't match the rest of the
+path. There are at most `nodes × segments` such pairs, so the search becomes polynomial.
+In practice routers also bound it by limiting depth, or by rejecting ambiguous routes when
+they're added.
+""",
+    r"""
+Left-to-right precedence is simple to explain and fast, but it can surprise people:
+`/a/{x}` wins over `/{y}/b` for `/a/b`, even though `/{y}/b` also has one literal.
+
+Other reasonable rules:
+
+- **most literal segments wins**, with a tie-break;
+- **registration order**;
+- **reject ambiguity at registration**: refuse to add a route that could match the same
+  path as an existing one with equal priority.
+
+For a shipped API, I'd pick a deterministic rule, document it, and warn (or fail) on
+overlapping registrations. A silent precedence rule is where routing bugs hide.
+""",
+    r"""
+Store handlers per method on the route's node: `node.handlers = {"GET": h, "POST": h2}`.
+Lookup takes `(method, path)`:
+
+1. Find the best route that matches the path **and** has the method. That's a search with
+   an extra condition at the end, so backtracking may skip a route without the method.
+2. If none, but some route matches the path at all, return **405 Method Not Allowed**, with
+   an `Allow` header listing the methods of the best path-only match.
+3. Otherwise return 404.
+
+Separating "path matched" from "method matched" is what makes 405 possible.
+""",
+]
+
+DISCUSSION_ANSWERS["g-expr-flips"] = [
+    r"""
+In a tree, a leaf sits in exactly **one** child subtree of each of its ancestors. Flipping it
+changes at most one input of every ancestor, and the other input is fixed at its original
+value. So the question at each ancestor is simply "with the other input fixed, does a change
+in this input change the output?". That's the per-operator rule, and the effect at the root
+is the AND of those answers along the path.
+""",
+    r"""
+With shared inputs (a DAG), one flip can reach a gate through **both** inputs. `XOR(x, x)`
+is always False: flipping `x` changes both inputs and the output stays the same. The
+per-path rule would say "XOR always passes", which is wrong. The paths reconverge, and their
+effects can cancel.
+
+Correct options: re-evaluate the cone above each input (O(n) per input, O(n²) total in the
+worst case), or symbolic methods (binary decision diagrams), which is what circuit tools use
+for this kind of analysis.
+""",
+    r"""
+Keep every node's value and a parent pointer. When an input changes, recompute its parent,
+then the parent's parent, and so on. Stop as soon as a node's value doesn't change: nothing
+above it can change either. In the worst case that's O(depth) per change, and often much
+less.
+
+If part 2's question must stay answerable, store the **local** flag on each edge ("does a
+change in this child pass through its parent?"). It depends only on the sibling's value, so
+after an update only the edges next to the changed path need refreshing, in the same walk.
+A leaf's answer is then the AND of the flags on its path, O(depth) on demand.
+""",
+]
+
+DISCUSSION_ANSWERS["g-active-users"] = [
+    r"""
+With unfriending, a user's count can drop, and the leader may stop being the leader. The
+single `best` variable can no longer recover: who is next?
+
+Keep buckets instead: `count → users with that count`, plus the current maximum. A change of
+±1 moves a user to the neighbouring bucket in O(1). When the top bucket empties, the maximum
+drops by exactly one (counts change by one). That's the "All O(1)" structure
+(LeetCode 432).
+
+The tie rule needs care: "reached the count first" becomes ambiguous when counts go down
+and up again. Simpler: break ties by name, and keep each bucket ordered (a heap with lazy
+deletion), for O(log n) per change.
+""",
+    r"""
+Counts only increase, so a user can enter the top list only by their own count going up.
+Maintain the current top 10 as a small sorted list:
+
+- On `register`, for each of the two users: if they're in the list, re-sort it; else if they
+  now beat the last entry, replace it and re-sort.
+- `top(k)` for k ≤ 10 is a slice.
+
+Both are O(10). (If counts could go down, someone outside the list could overtake a falling
+member, and the list would need a fallback such as the buckets above.)
+""",
+    r"""
+Three passes of a map-reduce style job:
+
+1. **Normalize and dedupe:** emit `(min(a, b), max(a, b))`, drop self-pairs, and
+   deduplicate by shuffling on the pair.
+2. **Count partners:** for each pair emit `(a, 1)` and `(b, 1)`; shuffle by user and sum.
+   Pairs are already unique, so the sum is the number of distinct partners.
+3. **Top 100:** each partition computes its local top 100. Every user lives in exactly one
+   partition, so the global top 100 is inside the union of the local lists: merge them on
+   one machine.
+
+If exact counts are too expensive, a per-user HyperLogLog sketch estimates distinct
+partners in small fixed memory.
+""",
+]
+
+DISCUSSION_ANSWERS["g-folder-sizes"] = [
+    r"""
+GNU `du` counts a hard-linked file **once** per run by default: it remembers the inodes it
+has seen (the `-l` / `--count-links` option counts every link). That's part 2's `seen` set,
+keyed by inode instead of name.
+
+Directories can't be hard-linked (apart from the `.` and `..` entries the file system
+manages itself). Linked directories could form cycles, so every tree walk (`du`, `find`,
+backups) would need cycle detection. `..` would also become ambiguous, since a directory
+would have several parents.
+""",
+    r"""
+Each update walks every ancestor: with a million levels that's a million steps per update.
+
+Trade O(1) queries for O(log n) both ways with an **Euler tour** and a **Fenwick tree**:
+
+- Number entries in DFS order; each entry's subtree is a contiguous range `[tin, tout]`.
+- Store each file's size at its position in a Fenwick tree.
+- `query(x)` is the range sum over `[tin[x], tout[x]]`; `set_file_size` is one point update.
+
+Both are O(log n), whatever the depth. Adding files needs spare positions (or rebuilding
+the numbering).
+""",
+    r"""
+`move(entry, new_folder)` in part 3's structure:
+
+1. Validate: `new_folder` is a folder, and `entry` is not `new_folder` or one of its
+   ancestors (walk up from `new_folder`; moving a folder into its own subtree creates a
+   cycle).
+2. `_add_up(old_parent, -size[entry])`.
+3. Set `parent[entry] = new_folder`.
+4. `_add_up(new_folder, size[entry])`.
+
+O(depth). With the Euler-tour version, moves break the contiguous ranges. That needs
+heavier structures (Euler-tour trees or link-cut trees), a sign that the simpler parent-walk
+is the right default.
+""",
+]
+
+DISCUSSION_ANSWERS["g-bottleneck-path"] = [
+    r"""
+**Binary search plus BFS:** sort the distinct heights; for a candidate `t`, BFS using only
+cells ≤ `t`; find the smallest `t` that connects start and end. That's O(R·C · log V) for V
+distinct heights. Each check is a simple, cache-friendly BFS with no heap.
+
+**Heap (Dijkstra):** O(R·C · log(R·C)), and it stops as soon as the end is popped, often
+much earlier.
+
+A third option is **union-find**: add cells in increasing height, joining each with its
+already-added neighbours, until start and end are connected. The height of the last cell
+added is the answer.
+
+All three are fine in an interview; the heap version is usually the shortest to write
+correctly.
+""",
+    r"""
+Remember where each cell's best value came from, and walk back from the end:
+
+```python
+parent = {start: None}
+# when best[(nr, nc)] improves:
+#     parent[(nr, nc)] = (r, c)
+
+def path_to(end):
+    out, cell = [], end
+    while cell is not None:
+        out.append(cell)
+        cell = parent[cell]
+    return out[::-1]
+```
+
+Update `parent` only when `best` improves, together with it. The parent then always matches
+the recorded best value.
+""",
+    r"""
+The grid no longer fits in memory, so work tile by tile:
+
+- **Per tile:** for the cells on the tile's border, precompute the minimax cost between
+  every pair of border cells using only that tile (one heap search per border cell).
+- **Across tiles:** run the heap search on a much smaller graph: border cells, with edges
+  inside tiles (the precomputed costs) and between neighbouring tiles' border cells.
+
+Only the start's and end's tiles need a search inside them at query time. This is the same
+idea as route planners that precompute shortcuts between region boundaries.
+""",
+]
+
+DISCUSSION_ANSWERS["g-mahjong"] = [
+    r"""
+Take the smallest value v with tiles left, with c copies. Nothing smaller is left, so each
+copy of v is in a triplet `v v v` or in a run that **starts** at v (`v, v+1, v+2`). If r runs
+start there, the other c − r copies form triplets, so c − r must be a multiple of 3:
+r ≡ c (mod 3).
+
+If r ≥ 3, three runs `(v, v+1, v+2)` use exactly the same tiles as the triplets `v v v`,
+`v+1 v+1 v+1`, `v+2 v+2 v+2`. Swapping them keeps the split valid. So if any split works, one
+with r = c mod 3 works. The greedy only tries that one, and fails exactly when no split
+exists.
+""",
+    r"""
+Nothing in the method depends on the length. For a hand of 3k + 1 tiles, try each of the 9
+possible tiles (skipping a fifth copy if that rule stays). For each, check the 3k + 2 tiles
+with the same pair loop and greedy over counts. Each check is O(9 · 9) once the counts are
+built, so the whole thing is O(9 · 81) plus O(3k) to count. Validation changes to "length ≡ 1
+(mod 3)" instead of exactly 13.
+""",
+    r"""
+With 14 tiles in hand, try each **distinct** tile as the discard (at most 14 choices). For
+the 13 left, compute `winning_tiles` (part 2), and score the discard by how many tiles win.
+A better score counts **copies still available**: for each winning tile, 4 minus the copies
+you can see (in your hand, on the table). Pick the discard with the best score. That's at most
+14 × 9 winning checks: instant.
+
+If no discard leaves a hand one tile from winning, players use the "shanten" number (how many
+tiles away from ready). That needs a search over partial melds, not just the greedy check.
+""",
+]
+
+DISCUSSION_ANSWERS["g-merge-orders"] = [
+    r"""
+The order "a before c" in a list `[a, b, c]` follows from "a before b" and "b before c". So
+the constraints from one list are the **transitive closure** of its neighbour pairs. Any
+topological order of the neighbour graph keeps every path's order, so it keeps every pair's.
+That's O(L) edges per list of length L instead of O(L²), with the same answer.
+""",
+    r"""
+Suppose x and y are both ready at some step: neither has an unplaced predecessor. Then there
+is no path from x to y (y would have an unplaced predecessor on it), and none from y to x.
+Kahn's algorithm completes from **any** choice of ready item when the graph has no cycle. So
+placing x next and placing y next both lead to complete orders, and they differ at this
+position: at least two orders exist.
+
+If the graph has a cycle, no order exists at all, and the answer is `None` either way.
+""",
+    r"""
+Keep the graph and the current order (a position per item). When a new list adds an edge
+u → v:
+
+- if `pos[u] < pos[v]`, the order already respects it: nothing to do;
+- otherwise, search from v for u, only among items whose position lies between `pos[v]` and
+  `pos[u]`. Finding u means a cycle. Otherwise, reorder just that region so the reachable
+  items come after u.
+
+This is incremental topological sorting (the Pearce–Kelly algorithm). The simple version, a
+DFS from v looking for u on every new edge, is O(graph) per edge but easy to get right.
+""",
+]
