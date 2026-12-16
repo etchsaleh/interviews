@@ -183,6 +183,25 @@ problem as the OA, but the round itself is different:
 | 4 | [Business Account Verification (KYC)](/problem/stripe-kyc-verification) | row validation, sets, error codes | strip every field; length 5 to 31 **inclusive**; blocked terms match as substrings (`WORKSHOP` contains `SHOP`); count **distinct** name words, at least half in integers; report the **first** failed check |
 | 5 | [Merchant Payout Reserve Calculator](/problem/stripe-payout-reserve) | stdin parsing, money, per-key policies with a default | print `750.00`, not `750.0`; cap each source before summing; unknown sources use `default`; round only the total; the part 1 input must still work |
 | 6 | [Store Closing Time Penalty](/problem/stripe-store-closing) | prefix sums, one-pass scan, a stack for nested blocks | `0..n` inclusive; earliest hour on ties (`<`, not `<=`); one pass, not part 1 at every hour; an inner store's hours aren't the outer store's (ask); answers in the order stores end |
+| 7 | [Stripe Capital Loan Ledger](/problem/stripe-capital) | command parsing, composite keys, integer money | loan ids are unique **per merchant**: key on `(merchant, loan)`; `amount * percent // 100`, multiply first, no floats; never below 0; leave out merchants owing 0; an invalid line changes nothing |
+| 8 | [Accept-Language Header Parser](/problem/stripe-accept-language) | string parsing, ordered de-duplication | header order decides, not the supported list; `fr` matches `fr-CA` but not `fra-FR`; a tag appears once; `*` adds only the **remaining** tags, in supported order |
+| 9 | [Mutually Ranked Apartment Swaps](/problem/stripe-mutual-rank) | lookups both ways, reasoning about a local change | same rank on both sides; `mine[-1]` is the last entry, not an error; a bump moves **two** users, check both; don't mutate the input to find out |
+
+Rows 7–9 come from an older collection of Stripe reports. **Store Closing** appears there as a
+server log instead: `1` means the server crashed that hour, `0` that it ran, and removing it
+plays the role of closing (a crash hour while on the network costs 1, an up hour after removal
+costs 1), so the digits mean the opposite of the store version: `find_best_removal_time("0 0 1 1")`
+is 2. Its last part differs too: only **innermost** `BEGIN … END` pairs count and unmatched
+`BEGIN`s are discarded, so `"BEGIN BEGIN BEGIN 1 1 BEGIN 0 0 END 1 1 BEGIN"` has the one log
+`0 0` and returns `[2]`. Ask which nesting rule applies before coding the stack.
+
+**Onsite coding (older reports):** [Move Money Between Accounts](/problem/stripe-money-transfer):
+move money so every account ends at 100 or more, any working plan, then check a plan someone
+hands you. The traps: feasibility is one sum (`total >= 100 * n`); a donor may give only what
+is above the minimum; a plan is checked **step by step**, not just at the end. The follow-up
+(fewest transfers) is NP-hard in general: say so and offer a heuristic. The same collection
+lists load balancer, invoicer and rate limiter questions with no statement, so they aren't
+rebuilt here.
 
 A tiny harness to have in your fingers, since the round gives you none:
 
@@ -268,6 +287,20 @@ the failing tests named):
 | **Mako** (template engine) | high | 3 failing tests in a `debug-mako` folder, 45–60 minutes. Reported bugs: a missing folder-vs-file check on a path (`lookup.py`); a missing `visit_*` method so some AST arguments never reach the output (`_ast_util.py` / `pyparser.py`); a `ControlLine` check that filters comments where it should filter comment-only lines (`parsetree.py`); sometimes a template-compiler bug in the last 10 minutes. |
 | **requests** (HTTP client) | medium | A `POST` that gets a **307** redirect must be re-sent with the same body. A string body works; a **stream** body (`io.BytesIO`) hangs until `ReadTimeout`, including one the caller already read part of (it must resume at that position, not at 0). |
 | **Colander** (validation) | medium | Validators combine their errors into a dict with `asdict()`. Reported bugs: aggregation crashes on `None` or empty messages; nested errors aren't combined the same way; an empty list and a list of nulls get defaults differently during serialization. |
+
+Older reports, from loops that let candidates use Java, name **Jackson-core** and **Moshi** (both
+JSON libraries) as the Bug Squash repositories; the method is the same in any language.
+
+**Time and scope:**
+
+- **Timebox each bug to about 20 minutes.** If it isn't found by then, say your best
+  hypothesis, leave a comment where you think the cause is, and move to the next failing test;
+  a partial trace on two bugs beats silence on one.
+- **Reproduce, trace, hypothesise, fix minimally, then run the full suite.** The fix is usually
+  one or two lines; a large diff means you're patching the symptom.
+- **Look for shared mutable state:** a default argument that's a list or dict, an object
+  returned and then modified by the caller, a shallow copy where a deep one was needed
+  (`list(x)` and `dict(x)` copy one level only; `copy.deepcopy` copies all of it).
 
 **What the reports say about the bar:**
 
@@ -440,6 +473,40 @@ in the repository's `onsite_kits/` folder.
 - **Don't lose 5 minutes on auth headers and JSON parsing**: have the snippets warm.
 - Reading the long prompt takes longer than coding it: map the starter code before editing.
 
+**Another reported question: request replay** (older reports). Read recorded requests and
+their responses from a JSON file, re-send each request to the API, and check that the new
+response code matches the recorded one. Objects created during the replay get **new ids**, so
+keep a map from each recorded id to the new one and rewrite later requests that refer to it
+(a charge on a customer created earlier in the file). Only the outline survives in the source,
+so there's no practice problem for it; the APIs problems cover the HTTP part, and the id map is
+one `dict`.
+
+**Habits that save time in this round:**
+
+- **Outline first, 3 to 5 minutes:** write the steps as comments (load, call, transform,
+  output) and confirm them with the interviewer before coding.
+- **Keep HTTP in a small client class** (base URL, auth header, timeout, one `get` method) and
+  the logic in plain functions that take its results. The logic is then testable without the
+  network, and retries live in one place.
+- **Paginate with a generator** that yields items page by page (cursor pagination passes the
+  last id seen, `starting_after` in Stripe's API, until `has_more` is false) rather than
+  building one big list first.
+- **Retry only what can succeed later:** `429`, `5xx` and timeouts, with exponential backoff
+  and a little random jitter, and a cap on attempts. A `400` or `404` will fail the same way
+  again.
+- **Don't over-engineer:** no framework, no abstractions the task doesn't need.
+
+```python
+def iter_items(client, path):
+    params = {"limit": 100}
+    while True:
+        page = client.get(path, params=params)
+        yield from page["data"]
+        if not page["has_more"]:
+            return
+        params["starting_after"] = page["data"][-1]["id"]
+```
+
 Follow-up questions reported: thousands of coordinates; running it as a service for many
 users; a slow API or one that returns errors; how you'd test it.
 
@@ -468,6 +535,9 @@ paginate, and draw on the image with Pillow.
 
 - Design: use the flow and checklists in [System Design](/system-design): clarify requirements
   and scale, sketch the API and data model, then the components, then the trade-offs.
+- Design topics in older reports: a **payment webhook** delivery system (retries, ordering,
+  idempotent receivers), a **metrics / counter logging** system, **IAM** (roles, permissions,
+  checking access fast), and a **ledger** (double entry, immutable records, balances).
 - Experience & goals: have two or three flexible project stories ready (see
   [Behavioural prep](/plan#behavioural-prep)): a technically challenging project and how you
   approached it, a technical contribution that let others succeed, and a cross-functional
