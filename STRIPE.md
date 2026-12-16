@@ -345,24 +345,27 @@ sides wait. Rewinding to `0` instead of the recorded position fails the partly r
 **Practise it for real** (about 10 minutes; tried in this environment): clone requests,
 `pip install -r requirements-dev.txt` in a virtual environment, and run
 `python -m pytest tests/test_requests.py -k 307`; both tests pass. Now replace the
-`rewind_body(prepared_request)` call in `sessions.py` with `pass` and run them again: they
-hang, since the upstream tests set no timeout. Trace from there with breakpoints in
-`resolve_redirects`. The same works for Mako: `pip install -e ".[testing]"`, then
+`rewind_body(prepared_request)` call in `sessions.py` with `pass` and run them again: the
+string-body test still passes and the `io.BytesIO` one hangs, since the upstream tests set no
+timeout. Trace from there with breakpoints in `resolve_redirects`. The requests kit (below)
+is this exercise ready-made, with the bug planted elsewhere in the chain. The same works for Mako: `pip install -e ".[testing]"`, then
 `python -m pytest test/ -v`. The latest Mako release is 1.4.3; use whatever version the
 interviewer hands you. Plant a bug, close the file, and come back to it the next day.
 
-**Full mock rounds:** the repository's `onsite_kits/` folder has four complete Bug Squash
+**Full mock rounds:** the repository's `onsite_kits/` folder has five complete Bug Squash
 kits to run on your own machine: a Mako checkout with three planted bugs (6 failing tests), a
 Colander 2.0 checkout with three planted bugs in the reported areas (error aggregation in
 `asdict()`, keys for nested list errors, serializing an empty list; 19 failing tests),
 `streamjson`, a streaming JSON library in Moshi's design with three planted bugs (33 failing
-tests), and `paykit`, a small payments toolkit with many failing tests. Copy one, set a 60-minute timer,
+tests), `paykit`, a small payments toolkit with many failing tests, and a requests 2.34.2
+checkout with the 307 bug above planted (2 failing tests, which hang until a 60-second
+timeout fails them). Copy one, set a 60-minute timer,
 and work it exactly as above. Its `README.md` has the commands.
 
-**Practise in the debugger you'll use on the day.** The [Kits & IDE](/kits) page opens the
-four Bug Squash kits in this app (editor, pytest and a step debugger across the library) and
+**Practise in the debugger you'll use on the day.** The [Kits & IDE](/kits) page opens four
+of the Bug Squash kits in this app (requests is download-only) (editor, pytest and a step debugger across the library) and
 downloads each one as a .zip. Use the app for quick reps, and do full rounds in PyCharm (or VS
-Code), since that is what you'll use on the day. The Colander and streamjson kits' `README.md` files have a PyCharm checklist: point the project at the kit's `.venv`, set pytest as the
+Code), since that is what you'll use on the day. The Colander, streamjson and requests kits' `README.md` files have a PyCharm checklist: point the project at the kit's `.venv`, set pytest as the
 test runner, Debug a failing test, and confirm a breakpoint inside the library stops. Then
 practise Step Into / Step Over / Step Out, Evaluate Expression, a conditional breakpoint, and
 an exception breakpoint (stops where a `TypeError` is raised, not where it is reported).

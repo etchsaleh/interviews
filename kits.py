@@ -1,9 +1,10 @@
 """The onsite practice kits (onsite_kits/), for the app's Kits page.
 
-Each kit can be downloaded as a .zip for your own IDE. The four Bug Squash kits can also be
-worked in the app: an editor for every file, pytest, and the step debugger across the
-library's files. The browser build runs pytest in Pyodide; the server build runs it in a
-subprocess on a temporary copy of the kit with your edits applied.
+Each kit can be downloaded as a .zip for your own IDE. The kits with "browser": True (the
+Bug Squash kits except requests) can also be worked in the app: an editor for every file,
+pytest, and the step debugger across the library's files. The browser build runs pytest in
+Pyodide; the server build runs it in a subprocess on a temporary copy of the kit with your
+edits applied.
 """
 import base64
 import io
@@ -66,6 +67,18 @@ KITS = [
         "browser_note": "The gateway client's tests (tests/test_gateway.py) start a local HTTP server, "
                         "which a browser can't, so they only run in the downloaded kit. The other "
                         "tests run here.",
+        "open_first": ["README.md", "ISSUE.md"],
+    },
+    {
+        "id": "requests", "dir": "rep5_bug_squash_requests", "round": "Bug Squash",
+        "title": "requests: an upload that hangs after a redirect",
+        "summary": "A copy of the requests HTTP library (2.34.2) with one planted bug: a POST whose "
+                   "body is a file object hangs when the server answers 307. The test suite runs "
+                   "offline against a local httpbin server.",
+        "sys_path": ["src"], "tests": ["tests"], "browser": False,
+        "start": "2 failed, 611 passed, 15 skipped, 4 deselected, 1 xfailed",
+        "browser_note": "Its tests start a local HTTP server and the bug shows as a hanging request, "
+                        "so it's download-only.",
         "open_first": ["README.md", "ISSUE.md"],
     },
     {
