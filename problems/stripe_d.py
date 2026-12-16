@@ -59,27 +59,33 @@ CAPITAL_SOLUTION = '''def process_capital(lines: list[str]) -> list[str]:
 '''
 
 ACCEPT_SOLUTION = '''def parse_accept_language(header: str, supported: list[str]) -> list[str]:
-    result, seen = [], set()
+    chosen, seen = [], set()                      # chosen: (tag, q), in matching order
 
-    def add(tag: str) -> None:
+    def add(tag: str, q: float) -> None:
         if tag not in seen:
             seen.add(tag)
-            result.append(tag)
+            chosen.append((tag, q))
 
-    for tag in (part.strip() for part in header.split(",")):
-        if not tag:
+    for entry in (part.strip() for part in header.split(",")):
+        if not entry:
             continue                              # an empty entry, e.g. a trailing comma
+        tag, *params = [piece.strip() for piece in entry.split(";")]
+        q = 1.0
+        for param in params:
+            if param.startswith("q="):
+                q = float(param[2:])
         if tag == "*":                            # every supported tag not chosen yet
             for option in supported:
-                add(option)
+                add(option, q)
         elif "-" in tag:                          # a specific tag: exact match only
             if tag in supported:
-                add(tag)
+                add(tag, q)
         else:                                     # a bare language: every variant of it
             for option in supported:
                 if option == tag or option.startswith(tag + "-"):
-                    add(option)
-    return result
+                    add(option, q)
+    chosen.sort(key=lambda tq: -tq[1])            # stable: equal weights keep their order
+    return [tag for tag, _ in chosen]
 '''
 
 MUTUAL_SOLUTION = '''def has_mutual_pair_for_rank(wishlists: dict[str, list[str]], user: str, rank: int) -> bool:
@@ -582,8 +588,9 @@ ACCEPT = {
     "target_minutes": 40,
     "timeout": 30,
     "description": """
-*A Stripe phone-screen question from older reports, in three parts. The prompt asks you to
-show it works with tests, either in an existing framework or one you write.*
+*A Stripe phone-screen question, in four parts: the first three from older reports, the
+fourth (quality weights) from a 2025 report. The prompt asks you to show it works with tests,
+either in an existing framework or one you write.*
 
 In an HTTP request, the `Accept-Language` header lists the languages the client would like,
 most preferred first, as comma-separated **language tags**:
@@ -639,13 +646,34 @@ parse_accept_language("en-US, *", ["en-US", "fr-CA", "fr-FR"])      ->  ["en-US"
 parse_accept_language("fr-FR, fr, *", ["en-US", "fr-CA", "fr-FR"])  ->  ["fr-FR", "fr-CA", "en-US"]
 ```
 
-*Real headers also carry quality weights (`fr;q=0.8`). The source this comes from stops at this
-part; the first discussion question covers weights.*
+""",
+        },
+        {
+            "title": "Quality weights",
+            "description": """
+An entry may carry a **quality weight**: `tag;q=value`, with `value` from 0 to 1 (spaces
+around `;` are allowed). An entry without `q` has weight 1.
+
+- Match tags exactly as in parts 1 to 3. Each supported tag takes the weight of the header
+  entry that **first** matched it.
+- Then order the result by weight, **highest first**. Equal weights keep the order from
+  parts 1 to 3 (a stable sort).
+- `q=0` tags are **kept, last** (this report's rule; see the first discussion question for the
+  standard's rule).
+
+```python
+parse_accept_language("fr-FR;q=1, fr-CA;q=0, fr;q=0.5", ["fr-FR", "fr-CA", "fr-BG"])
+->  ["fr-FR", "fr-BG", "fr-CA"]               fr-CA matched first, at 0
+parse_accept_language("fr-FR;q=1, fr-CA;q=0, *;q=0.5", ["fr-FR", "fr-CA", "fr-BG", "en-US"])
+->  ["fr-FR", "fr-BG", "en-US", "fr-CA"]
+parse_accept_language("en;q=0.8, fr;q=0.9, de;q=0.7", ["en-US", "fr-FR", "de-DE"])
+->  ["fr-FR", "en-US", "de-DE"]
+```
 """,
         },
     ],
     "discussion": [
-        "Real Accept-Language headers carry quality weights: 'fr-CA;q=0.9, en;q=0.5, *;q=0'. How would you extend the function, and what does q=0 mean?",
+        "The HTTP standard (RFC 9110) says q=0 means 'not acceptable', but this prompt keeps those tags last. How would you implement the standard's rule, and which would you ship?",
         "Language tags are case-insensitive in HTTP. What would you change to match 'EN-us' with 'en-US', and what would you return?",
         "How did you test this, and which cases would you write before the interviewer asks?",
     ],
@@ -723,6 +751,32 @@ part; the first discussion question covers weights.*
             out = parse_accept_language(header, supported)
             result = [len(out), out[0], out[10], out[-1]]
         """), [3000, "l299-R0", "l298-R0", "l0-R9"], label="3,000 supported tags", time_limit_ms=3000),
+        T(4, textwrap.dedent("""
+            result = [
+                parse_accept_language("fr-FR;q=1, fr-CA;q=0, fr;q=0.5", ["fr-FR", "fr-CA", "fr-BG"]),
+                parse_accept_language("fr-FR;q=1, fr-CA;q=0, *;q=0.5", ["fr-FR", "fr-CA", "fr-BG", "en-US"]),
+                parse_accept_language("en;q=0.8, fr;q=0.9, de;q=0.7", ["en-US", "fr-FR", "de-DE"]),
+            ]
+        """), [["fr-FR", "fr-BG", "fr-CA"], ["fr-FR", "fr-BG", "en-US", "fr-CA"], ["fr-FR", "en-US", "de-DE"]],
+          label="examples"),
+        T(4, textwrap.dedent("""
+            supported = ["en-US", "fr-FR", "de-DE", "es-ES"]
+            result = [
+                parse_accept_language("de-DE;q=0.5, en-US, fr-FR ; q=0.5, es-ES;q=1.0", supported),
+                parse_accept_language("en-US;q=0.2, *;q=0.9", supported),
+                parse_accept_language("fr;q=0.3, fr-FR;q=0.9", supported),
+                parse_accept_language("en-US;q=0.001, es-ES;q=0.01", supported),
+            ]
+        """), [["en-US", "es-ES", "de-DE", "fr-FR"], ["fr-FR", "de-DE", "es-ES", "en-US"], ["fr-FR"], ["es-ES", "en-US"]],
+          label="no q is 1; ties keep order; spaces around ';'; the first match sets the weight"),
+        T(4, textwrap.dedent("""
+            result = [
+                parse_accept_language("en-US, fr-CA, fr-FR", ["fr-FR", "en-US"]),
+                parse_accept_language("fr-FR, fr, *", ["en-US", "fr-CA", "fr-FR"]),
+                parse_accept_language("*;q=0", ["en-US", "fr-FR"]),
+            ]
+        """), [["en-US", "fr-FR"], ["fr-FR", "fr-CA", "en-US"], ["en-US", "fr-FR"]],
+          label="headers without weights behave as before; q=0 tags are kept"),
     ],
 }
 
@@ -824,18 +878,53 @@ fr      fr-CA                   [fr-FR, fr-CA]
 - Treating `*` as a bare language and looking for options starting with `*-`.
 - Expanding `*` to tags in header order or sorted order: it's the server's list order.
 
-**Follow-ups:** quality weights (`fr;q=0.8`): parse `tag;q=value`, default q is 1, drop q=0
-tags (they mean "not acceptable"), and sort by q descending with a **stable** sort so equal
-weights keep header order. Case-insensitive matching: compare `tag.lower()` but return the
-server's spelling. Returning just the best tag, or a default when nothing matches.
+**Follow-ups:** quality weights (part 4). Case-insensitive matching: compare `tag.lower()`
+but return the server's spelling. Returning just the best tag, or a default when nothing
+matches.
+""",
+    """
+**What this part adds:** `;q=value` weights, and the result sorted by weight.
+
+**How to spot it:** **match first, then a stable sort by a key**. The part 3 loop doesn't
+change; each chosen tag just carries the weight of the entry that chose it.
+
+**Idea:** split each entry on `;`: the first piece is the tag, a piece starting with `q=` is
+the weight (default 1.0). Store `(tag, q)` pairs in matching order, then
+`pairs.sort(key=lambda tq: -tq[1])`. Python's sort is stable, so equal weights keep the
+matching order.
+
+**Walkthrough** `"fr-FR;q=1, fr-CA;q=0, *;q=0.5"` with `[fr-FR, fr-CA, fr-BG, en-US]`:
+
+```text
+entry        adds                 pairs
+fr-FR;q=1    fr-FR                (fr-FR, 1)
+fr-CA;q=0    fr-CA                (fr-CA, 0)
+*;q=0.5      fr-BG, en-US         (fr-BG, .5) (en-US, .5)
+sorted by -q: fr-FR, fr-BG, en-US, fr-CA
+```
+
+**Complexity:** O(h·s + s log s).
+
+**Pitfalls:**
+
+- Sorting the header entries by weight before matching: changes which entry matches first
+  (`fr;q=0.3, fr-FR;q=0.9` would give fr-FR 0.9 instead of 0.3).
+- `sorted(..., reverse=True)` on `(q, tag)` pairs: equal weights then sort by tag name,
+  descending. Sort on the weight alone.
+- `float("1.0 ")` works, but `"q = 0.5"` needs the strip.
+
+**Follow-ups:** the standard's rule for `q=0` (exclude, even from `*`) and its "more specific
+tag wins" rule; case-insensitive matching that returns the server's spelling; returning just
+the best tag, or a default when nothing matches.
 """,
 ]
 
 DISCUSSION_ANSWERS["stripe-accept-language"] = [
     """
-Parse each entry as `tag;q=value`. A missing `q` means 1.0; `q=0` means "not acceptable",
-so that tag must be **excluded**, even if a wildcard would otherwise add it. Then order by
-weight, keeping header order among equal weights:
+In RFC 9110, `q=0` means "not acceptable": that tag must be **excluded**, even if a wildcard
+would otherwise add it (`fr-CA;q=0, *` means "anything but fr-CA"). This prompt instead keeps
+q=0 tags at the end, so a client never gets nothing back. For the standard's rule, weigh the
+entries first and remember the excluded tags so `*` doesn't bring them back:
 
 ```python
 def weighted(header: str) -> list[tuple[str, float]]:
@@ -849,9 +938,11 @@ def weighted(header: str) -> list[tuple[str, float]]:
     return sorted(out, key=lambda tq: -tq[1])   # sorted is stable: ties keep header order
 ```
 
-Then run the part 3 logic over the sorted tags, skipping q=0 ones, and remember excluded
-tags so `*` doesn't bring them back. Validate q (0 to 1, at most three decimals) or ignore
-malformed entries, and say which.
+Then run the part 3 logic over the sorted tags, skipping q=0 ones (the standard also says a
+more specific tag's weight wins over a broader one, which a first-match rule doesn't do).
+Validate q (0 to 1, at most three decimals) or ignore malformed entries, and say which. For a
+real server I'd follow the standard and fall back to a default language when nothing is
+left; in the interview, implement what the prompt says and mention the difference.
 """,
     """
 HTTP compares language tags case-insensitively (`EN-us` and `en-US` are the same tag). Match

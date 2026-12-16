@@ -23,6 +23,7 @@ from problems.google_screen import PROBLEMS as GOOGLE_SCREEN
 from problems.stripe_a import PROBLEMS as STRIPE_A
 from problems.stripe_b import PROBLEMS as STRIPE_B
 from problems.stripe_d import PROBLEMS as STRIPE_D
+from problems.stripe_e import PROBLEMS as STRIPE_E
 from problems.debug_tutorial import PROBLEMS as DEBUG_TUTORIAL
 from problems.stripe_c import PROBLEMS as STRIPE_C
 from problems.multipart import PROBLEMS as MULTIPART
@@ -42,7 +43,7 @@ CATEGORY_NOTES = {
     "Multi-level": "one system extended over 4 levels in ~90 minutes, the progressive format many practical rounds use",
     "Product Engineering": "build a real product backend in stages: API, workflow, search, persistence, then an AI feature",
     "Applied AI": "LLM APIs, agents, RAG + evals and messy field data, as FDE / applied-AI rounds test them (multi-part)",
-    "Stripe": "online-assessment style: a whole program that reads commands on stdin and prints results, built up over timed parts (HackerRank format), plus nine live phone-screen questions and three onsite practice problems (AI-assisted round, Integration round, onsite coding)",
+    "Stripe": "online-assessment style: a whole program that reads commands on stdin and prints results, built up over timed parts (HackerRank format), plus the live phone-screen questions and onsite practice problems (onsite coding, AI-assisted round, Integration round)",
     "Google L4": "45-minute algorithm rounds where follow-ups unlock as parts: design-a-structure, graphs, trees, DP, binary search on the answer",
     "Google Screen": "30-minute phone-screen questions reported in 2026: one well-defined function each, with an O(n) or O(n log n) target",
     "Patterns": "one classic problem per interview pattern (linked lists, trees, stacks, two pointers, binary search, backtracking, tries, design, DP), each with a detailed editorial",
@@ -55,7 +56,7 @@ CATEGORY_NOTES = {
     "APIs": "refresher — GET/POST, params, reading JSON. Don't over-index here",
 }
 
-ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + GOOGLE_A + GOOGLE_B + GOOGLE_C + GOOGLE_D + GOOGLE_E + GOOGLE_F + GOOGLE_G + GOOGLE_H + GOOGLE_SCREEN + STRIPE_A + STRIPE_B + STRIPE_C + STRIPE_D + PATTERNS_A + PATTERNS_B + PATTERNS_C + ALGORITHMS + FOCUS + DEBUG_TUTORIAL + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
+ALL_PROBLEMS = sorted(REALWORLD + REALWORLD_DATA + LEVELS_A + LEVELS_B + PRODUCT + APPLIED_AI + MULTIPART + GOOGLE_A + GOOGLE_B + GOOGLE_C + GOOGLE_D + GOOGLE_E + GOOGLE_F + GOOGLE_G + GOOGLE_H + GOOGLE_SCREEN + STRIPE_A + STRIPE_B + STRIPE_C + STRIPE_D + STRIPE_E + PATTERNS_A + PATTERNS_B + PATTERNS_C + ALGORITHMS + FOCUS + DEBUG_TUTORIAL + API_PROBLEMS, key=lambda p: CATEGORY_ORDER.index(p["category"]))
 BY_ID = {p["id"]: p for p in ALL_PROBLEMS}
 for problem_id, editorial in {**EDITORIALS, **AI_EDITORIALS, **MP_EDITORIALS, **RW_EDITORIALS}.items():
     BY_ID[problem_id]["editorial"] = editorial  # a string, or one string per part for multi-part problems

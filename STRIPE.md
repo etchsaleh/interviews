@@ -190,10 +190,20 @@ In the app, each one reveals its parts one at a time, as in the round.
 | 7 | [Stripe Capital Loan Ledger](/problem/stripe-capital) | command parsing, composite keys, integer money | loan ids are unique **per merchant**: key on `(merchant, loan)`; `amount * percent // 100`, multiply first, no floats; never below 0; leave out merchants owing 0; an invalid line changes nothing |
 | 8 | [Accept-Language Header Parser](/problem/stripe-accept-language) | string parsing, ordered de-duplication | header order decides, not the supported list; `fr` matches `fr-CA` but not `fra-FR`; a tag appears once; `*` adds only the **remaining** tags, in supported order |
 | 9 | [Mutually Ranked Apartment Swaps](/problem/stripe-mutual-rank) | lookups both ways, reasoning about a local change | same rank on both sides; `mine[-1]` is the last entry, not an error; a bump moves **two** users, check both; don't mutate the input to find out |
+| 10 | [Merchant Payout Scheduler](/problem/stripe-payout-scheduler) | bucketing by a computed day, integer cents, per-key schedules | a transaction **on** a payout day waits for the next one; group by (merchant, day); `"10.50"`, not `10.5`; ask about the hold boundary |
+| 11 | [Time Slots from Weekly Working Hours](/problem/stripe-time-slots) | datetime arithmetic, interval merging, writing your own tests | compare full datetimes on the first and last day; a slot ending exactly at the end counts; slots count from the interval's start; touching intervals merge |
+| 12 | [Factory Cost: Cheapest Path Across Stages](/problem/stripe-factory-cost) | greedy, then a DP over layers, then prefix and suffix DPs | greedy breaks once transit counts; part 2 is exactly 3 stages, so loops are fine; skipping a stage bridges the gap; readability was graded over optimality |
+| 13 | [Currency Exchange Rate Converter](/problem/stripe-currency-converter) | nested dicts, reverse rates, DFS over simple paths | a listed reverse rate beats `1 / rate`; the best path can be longer than the direct one; a visited set stops cycles; compare floats rounded |
+| 14 | [RBAC Role Resolver](/problem/stripe-rbac) | a tree walked upwards, two indexes, set inclusion | roles flow **down** the tree, never up; each user once; a filter needs **all** roles; ask whether the hierarchy is on accounts or users |
 
 ## Variants in older reports
 
-Rows 7–9 come from an older collection of Stripe reports. **Store Closing** appears there as a
+Rows 7–9 come from an older collection of Stripe reports and rows 10–14 from 2025 and 2026
+reports. Accept-Language (row 8) has a fourth part in a 2025 report: `;q=` weights, sorted
+highest first with a stable sort, `q=0` tags kept last. Another 2026 report, **Matching
+Contacts**, matches contacts to people by email domain, then filters and ranks them by each
+person's preferences, reading stdin; no full statement survives, so there's no problem for it.
+Drill the stdin boilerplate, a group-by-domain dict and a stable multi-key sort instead. **Store Closing** appears there as a
 server log instead: `1` means the server crashed that hour, `0` that it ran, and removing it
 plays the role of closing (a crash hour while on the network costs 1, an up hour after removal
 costs 1), so the digits mean the opposite of the store version: `find_best_removal_time("0 0 1 1")`
@@ -326,7 +336,11 @@ JSON libraries) as the Bug Squash repositories; the method is the same in any la
 seek back to it before re-sending a 307 or 308. The planted bug breaks that chain: the
 retried stream reads `b''` while `Content-Length` still promises the original length, so both
 sides wait. Rewinding to `0` instead of the recorded position fails the partly read case
-(`" world"` expected).
+(`" world"` expected). The three tests the reports name are
+`test_HTTP_307_ALLOW_REDIRECT_POST_DATA` (a string body, which passes),
+`test_HTTP_307_ALLOW_REDIRECT_POST_WITH_SEEKABLE` and
+`test_HTTP_307_ALLOW_REDIRECT_POST_WITH_PARTIAL_SEEKABLE`; they use the `httpbin` fixture from
+`pytest-httpbin`, so check that it starts on your machine before the day.
 
 **Practise it for real** (about 10 minutes; tried in this environment): clone requests,
 `pip install -r requirements-dev.txt` in a virtual environment, and run
@@ -486,6 +500,21 @@ keep a map from each recorded id to the new one and rewrite later requests that 
 so there's no practice problem for it; the APIs problems cover the HTTP part, and the id map is
 one `dict`.
 
+**Other reported integration questions (2026):**
+
+- **Payment reconciliation** (new in November 2026): load JSON payment files (amounts in
+  cents) and print totals; turn them into a fixed-width, comma-separated "clearing file"
+  (transaction id, timestamp, amount zero-padded on the left, currency), log in for a bearer
+  token and submit it; download the bank's transactions, match them (timestamps may differ),
+  and submit a report to a validation endpoint; then fold in disputes. The exact formats come
+  with the starter files, so there's no practice problem; the APIs problems cover the HTTP
+  part. One candidate's small bugs left them finishing part 2 with ten minutes to go, and the
+  feedback rated integration below expectations: test each step as soon as it works.
+- **Review assignment with JGit** (Java): diff two branches of a git repository with JGit,
+  look each changed file up in a CSV of owners, and return the owner with the most changed
+  files. One candidate's correct code didn't run because of a JGit setup mistake: build and
+  run a "diff two branches" snippet before the day if you might get the Java version.
+
 **Habits that save time in this round:**
 
 - **Outline first, 3 to 5 minutes:** write the steps as comments (load, call, transform,
@@ -536,16 +565,34 @@ img.save("map.png")
 Practise one full round against any free public JSON API: read JSON, `POST`, save bytes,
 paginate, and draw on the image with Pillow.
 
-## Onsite coding (older reports)
+## Onsite coding
 
-Older reports describe a coding round in the onsite, in the same style as the phone screen.
-[Move Money Between Accounts](/problem/stripe-money-transfer) is the one with a full statement:
+Some loops have a coding round in the onsite, in the same style as the phone screen. The 2025
+and 2026 reports:
+
+| Problem | What it trains | The trap |
+|---|---|---|
+| [BitFont: Bitmap Text Renderer](/problem/stripe-bitfont) | grids as lists of strings, run-length decoding | glyphs side by side with no gap; a run of `0` still flips the pixel; ask whether part 2 wraps at a width instead |
+| [URL Segment Compression](/problem/stripe-url-compression) | nested split and join, a reusable helper | counts can have two digits (`g10c`); fold the **original** letters; skip part 3 when told and write tests |
+| [Support Task Assignment](/problem/stripe-worker-assignment) | greedy with tie-breaks, filters layered one per part | ties go to list position; a skill comes before affinity; an offline event after a skipped task still applies |
+| [Currency Exchange Rate Converter](/problem/stripe-currency-converter) | graph search over rates | also reported on the phone screen (row 13 above) |
+| [RBAC Role Resolver](/problem/stripe-rbac) | trees and indexes | also reported on the phone screen (row 14 above) |
+
+Older reports: [Move Money Between Accounts](/problem/stripe-money-transfer) is the one with a full statement:
 move money so every account ends at 100 or more, any working plan, then check a plan someone
 hands you. The traps: feasibility is one sum (`total >= 100 * n`); a donor may give only what
 is above the minimum; a plan is checked **step by step**, not just at the end. The follow-up
 (fewest transfers) is NP-hard in general: say so and offer a heuristic. The same collection
 lists load balancer, invoicer and rate limiter questions with no statement, so they aren't
 rebuilt here.
+
+**Account Scheduler with LRU** (2026, onsite): track when each account is locked until,
+answer `is_available(account_id, t)`, then add `acquire(account_id, duration)` and, without an
+id, acquire the **least recently used** available account. The report leaves out when
+`acquire` happens (it has no time argument), what it does on a locked account, and whether an
+account free exactly at `locked_until` is available, so it isn't rebuilt here. Ask those three
+questions if you get it, and have an LRU ready both with `OrderedDict` (`move_to_end`,
+`popitem(last=False)`) and by hand (a dict to doubly linked nodes that store their key).
 
 ## Design challenge and Experience & goals
 
