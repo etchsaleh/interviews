@@ -11,6 +11,7 @@
   PracticeProgress.url.problem = function (id) { return "#p-" + id; };
   PracticeProgress.url.progress = function () { return "#progress"; };
   PracticeProgress.url.drillSection = function (section) { return "#drills-" + slug(section); };
+  PracticeProgress.url.page = function (name) { return "#" + name; };
 
   function slug(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 

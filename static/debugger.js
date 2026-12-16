@@ -47,6 +47,11 @@ var PracticeDebugger = (function () {
     var saved = load(bpKey, {}); // file -> {line: condition}, used until the file's editor is attached
     var watches = load(watchKey, []);
     var stopOnExc = load(opts.storeKey + ":stop-on-exc", false);
+    // PyCharm rules (the default): only what PyCharm shows. No stepping back, no step count, no
+    // pass/fail until the run ends; a session starts at the first breakpoint (or exception, if
+    // ticked) and, with none, runs to the end. Off: the recording's extras.
+    var strict = load("debugger:pycharm-rules", true);
+    var ended = false;
     var report = null, steps = [], pos = 0, frameView = null;  // frameView: fid of a selected stack frame
     var open = false, stale = false, busy = false, rerecordTimer = null;
     var marked = null;         // {cm, line} with the current-line class
@@ -138,10 +143,18 @@ var PracticeDebugger = (function () {
       if (busy) { scheduleRecord(); return Promise.resolve(); }
       busy = true;
       var before = keepPlace && steps[pos] ? steps[pos].n : null;
+      var wasStale = stale, wasEnded = ended;
       status.textContent = "Recording the run…";
       return opts.record({ breakpoints: allBreakpoints(), watches: watches.slice() }).then(function (r) {
         report = r;
         stale = false;
+        if (strict && keepPlace && r && r.ok && r.recording) {
+          // PyCharm rules: an edit needs a new session; a breakpoint or watch change keeps it.
+          steps = r.recording.steps;
+          indexFrames();
+          if (wasStale || before === null) { rerun(); return; }
+          if (wasEnded) { endSession(); return; }
+        }
         steps = r && r.ok && r.recording ? r.recording.steps : [];
         indexFrames();
         pos = 0;
@@ -180,27 +193,59 @@ var PracticeDebugger = (function () {
     function go(i) {
       pos = Math.max(0, Math.min(steps.length - 1, i));
       frameView = null;
+      ended = false;
+      render();
+    }
+    // A "return" right after an exception in the same frame is the exception leaving the function.
+    function raisedBefore(i) {
+      var s = steps[i], p = steps[i - 1];
+      return s && p && s.e === "r" && p.e === "x" && p.fid === s.fid ? p.x : null;
+    }
+    // Like PyCharm's exception breakpoint: stop where an exception is raised, once (not again in
+    // each caller it passes through), and never for the StopIteration that ends a generator.
+    var CONTROL_FLOW = /^(StopIteration|StopAsyncIteration|GeneratorExit)\b/;
+    function isStop(s, i) {
+      if (s.b) return true;
+      if (!stopOnExc || s.e !== "x" || CONTROL_FLOW.test(s.x || "")) return false;
+      return !(i > 0 && raisedBefore(i - 1) === s.x);
+    }
+    // Where a fresh session pauses: the first breakpoint (or exception) hit, else nowhere.
+    function firstStop() {
+      if (steps.length && isStop(steps[0], 0)) return 0;
+      return find(0, isStop);
+    }
+    function endSession() {
+      pos = steps.length - 1; frameView = null; ended = true;
       render();
     }
     function find(from, test) {
-      for (var j = from + 1; j < steps.length; j++) if (test(steps[j])) return j;
+      for (var j = from + 1; j < steps.length; j++) if (test(steps[j], j)) return j;
       return -1;
     }
     function finish(j) {
-      if (j < 0) { pos = steps.length - 1; frameView = null; render(); showEnd(); }
+      if (j < 0) {
+        if (strict) { endSession(); return; }
+        pos = steps.length - 1; frameView = null; render(); showEnd();
+      }
       else go(j);
     }
+    function rerun() {
+      if (!strict) { go(0); return; }
+      var j = firstStop();
+      if (j < 0) endSession(); else go(j);
+    }
     var actions = {
-      restart: function () { go(0); },
-      back: function () { go(pos - 1); },
+      restart: function () { rerun(); },
+      back: function () { if (!strict) go(pos - 1); },
       into: function () { finish(pos + 1 < steps.length ? pos + 1 : -1); },
       over: function () { var d = steps[pos].d; finish(find(pos, function (s) { return s.d <= d; })); },
       out: function () { var d = steps[pos].d; finish(find(pos, function (s) { return s.d < d; })); },
-      resume: function () { finish(find(pos, function (s) { return s.b || (stopOnExc && s.e === "x"); })); }
+      resume: function () { finish(find(pos, isStop)); }
     };
     function act(name) {
       if (!open || busy || !steps.length) return;
       if (stale) { record(true); return; }
+      if (ended && name !== "restart") return;   // the session is over: Rerun to start again
       actions[name]();
     }
     function onKey(e) {
@@ -218,12 +263,57 @@ var PracticeDebugger = (function () {
     var head = el("div", "dbg-head");
     var title = el("strong", "", "Debugger");
     var verdict = el("span", "dbg-verdict");
+    var helpKey = "debugger:help-seen";
+    var helpBtn = button("? How to use", "Show or hide the quick guide", function () { toggleHelp(); }, "dbg-help-btn");
     var closeBtn = button("✕", "Close the debugger", close, "dbg-close");
     head.appendChild(title);
     head.appendChild(verdict);
+    head.appendChild(helpBtn);
     head.appendChild(closeBtn);
+    var help = buildHelp();
+    help.hidden = !!load(helpKey, false);   // open the first time, then only on request
+    helpBtn.setAttribute("aria-expanded", String(!help.hidden));
+    function toggleHelp() {
+      help.hidden = !help.hidden;
+      helpBtn.setAttribute("aria-expanded", String(!help.hidden));
+      save(helpKey, true);
+    }
+    function buildHelp() {
+      var box = el("div", "dbg-help");
+      function para(cls, parts) {
+        var p = el(cls === "li" ? "li" : "p", cls === "li" ? "" : cls);
+        parts.forEach(function (x) {
+          if (typeof x === "string") p.appendChild(document.createTextNode(x));
+          else p.appendChild(el(x[0], "", x[1]));
+        });
+        return p;
+      }
+      box.appendChild(el("div", "dbg-box-title", "Quick guide"));
+      var ol = el("ol");
+      [
+        [["strong", "Pick a test case"], " (Run tests selects the first failing one), set a breakpoint by clicking a line number (●), and click ", ["strong", "Debug"], ". As in PyCharm, the run pauses at the first breakpoint hit; with none, it runs to the end."],
+        [["strong", "Conditions:"], " under Breakpoints, type a condition such as ", ["code", "i == 3"], " to stop only when it's true (PyCharm: right-click the ●)."],
+        [["strong", "Move:"], " ▶ Resume (F9) runs to the next breakpoint; Step over (F8) runs the line; Step into (F7) follows a call; Step out (Shift+F8) finishes the function; ⟳ Rerun (PyCharm: Ctrl+F5) starts again."],
+        [["strong", "Read:"], " the highlighted line is about to run (red: it raised). Watches take any expression, like ", ["code", "len(stack)"], " or ", ["code", "a == b"], ". Click a Call stack frame to see the caller's variables."],
+        [["strong", "Exceptions:"], " tick ", ["em", "Stop on exceptions"], " to pause on the line that raises, like PyCharm's exception breakpoint."],
+        [["strong", "PyCharm rules"], " (on by default) shows only what PyCharm would: no stepping back, no step count, and pass/fail only when the run ends. Turn it off for the recording's extras."]
+      ].forEach(function (parts) { ol.appendChild(para("li", parts)); });
+      box.appendChild(ol);
+      box.appendChild(para("small", [["strong", "The method: "], "predict the value before each step. The first step where Variables disagree with your prediction is where the bug is. Fix there, then run every test."]));
+      var links = el("p", "small dbg-help-links");
+      var tut = el("a", "", "Try the 20-minute tutorial (three planted bugs)");
+      var u = window.PracticeProgress && PracticeProgress.url;
+      tut.href = u ? u.problem("debugger-tutorial") : "/problem/debugger-tutorial";
+      var guide = el("a", "", "Debugging Python for Java developers");
+      guide.href = u && u.page ? u.page("debugging") : "/debugging";
+      links.appendChild(tut);
+      links.appendChild(document.createTextNode(" · "));
+      links.appendChild(guide);
+      box.appendChild(links);
+      return box;
+    }
     var bar = el("div", "dbg-bar");
-    [["restart", "⏮", "Restart: back to the first step"], ["back", "◀", "Step back: the previous step"],
+    [["restart", "⏮", "Restart: back to the first step"], ["back", "◀", "Step back: the previous step (not in PyCharm)"],
      ["resume", "▶ Resume", "Resume to the next breakpoint (F9)"], ["over", "Step over", "Run this line, stay in this function (F8)"],
      ["into", "Step into", "Follow the call into the function (F7)"], ["out", "Step out", "Finish this function, back to the caller (Shift+F8)"]
     ].forEach(function (a) { bar.appendChild(button(a[1], a[2], function () { act(a[0]); }, "dbg-" + a[0])); });
@@ -233,9 +323,32 @@ var PracticeDebugger = (function () {
     excBox.checked = !!stopOnExc;
     excBox.addEventListener("change", function () { stopOnExc = excBox.checked; save(opts.storeKey + ":stop-on-exc", stopOnExc); });
     excLabel.appendChild(excBox);
-    excLabel.appendChild(document.createTextNode(" Resume stops on exceptions"));
-    excLabel.title = "Like an exception breakpoint: Resume also stops where an exception is raised";
+    excLabel.appendChild(document.createTextNode(" Stop on exceptions"));
+    excLabel.title = "Like PyCharm's exception breakpoint: the session also stops where an exception is raised";
     bar.appendChild(excLabel);
+    var strictLabel = el("label", "toggle dbg-strict");
+    var strictBox = el("input");
+    strictBox.type = "checkbox";
+    strictBox.checked = !!strict;
+    strictBox.addEventListener("change", function () {
+      strict = strictBox.checked;
+      save("debugger:pycharm-rules", strict);
+      applyStrict();
+      if (open && steps.length) rerun();
+    });
+    strictLabel.appendChild(strictBox);
+    strictLabel.appendChild(document.createTextNode(" PyCharm rules"));
+    strictLabel.title = "On: only what PyCharm shows (no stepping back, no step count, pass/fail only when the run ends; " +
+      "with no breakpoint the run doesn't stop). Off: the recording's extras.";
+    bar.appendChild(strictLabel);
+    function applyStrict() {
+      var back = bar.querySelector(".dbg-back"), restart = bar.querySelector(".dbg-restart");
+      back.hidden = strict;
+      restart.textContent = strict ? "⟳ Rerun" : "⏮";
+      restart.title = strict ? "Rerun: start the session again, to the first breakpoint (PyCharm: Ctrl+F5)" : "Restart: back to the first step";
+      restart.setAttribute("aria-label", restart.title);
+    }
+    applyStrict();
     var status = el("div", "dbg-status");
     var noteEl = el("p", "dbg-note muted small");
     var grid = el("div", "dbg-grid");
@@ -245,7 +358,7 @@ var PracticeDebugger = (function () {
     var bpBox = el("div", "dbg-box dbg-bps");
     var outBox = el("div", "dbg-box dbg-out");
     [varsBox, watchBox, stackBox, bpBox, outBox].forEach(function (b) { grid.appendChild(b); });
-    [head, bar, status, noteEl, grid].forEach(function (x) { panel.appendChild(x); });
+    [head, help, bar, status, noteEl, grid].forEach(function (x) { panel.appendChild(x); });
     opts.host.appendChild(panel);
 
     function boxTitle(box, text, extra) {
@@ -289,9 +402,11 @@ var PracticeDebugger = (function () {
       }
       var s = steps[pos];
       if (!s) return;
-      var what = s.e === "c" ? "called " + s.func : s.e === "r" ? s.func + " returns " + s.r
+      var unwinding = raisedBefore(pos);
+      var what = s.e === "c" ? "called " + s.func : unwinding ? s.func + " exits with " + unwinding
+        : s.e === "r" ? s.func + " returns " + s.r
         : s.e === "x" ? "exception in " + s.func + ": " + s.x : "line " + s.line + " in " + s.func;
-      status.appendChild(el("span", "dbg-step", "Step " + (pos + 1) + " of " + steps.length + (report.recording.truncated ? "+" : "")));
+      if (!strict) status.appendChild(el("span", "dbg-step", "Step " + (pos + 1) + " of " + steps.length + (report.recording.truncated ? "+" : "")));
       status.appendChild(el("span", "dbg-what " + (s.e === "x" ? "exc" : ""), (opts.multiFile ? s.file + ":" + s.line + " · " : "") + what));
     }
 
@@ -311,12 +426,28 @@ var PracticeDebugger = (function () {
         renderBreakpoints();
         return;
       }
-      verdict.className = "dbg-verdict " + (report.passed ? "pass" : "fail");
-      verdict.textContent = opts.verdict ? opts.verdict(report) : (report.passed ? "✓ passes" : "✗ fails");
-      var notes = [];
       var rec = report.recording;
-      if (!rec.started) notes.push("No breakpoint was hit (or its condition was never true), so nothing was recorded. Remove the breakpoints to record from the start.");
-      if (rec.truncated) notes.push("Recorded the first " + rec.max_steps + " steps" + (Object.keys(allBreakpoints()).length ? " from the first breakpoint hit" : "") +
+      if (!strict || ended) {
+        verdict.className = "dbg-verdict " + (report.passed ? "pass" : "fail");
+        verdict.textContent = opts.verdict ? opts.verdict(report) : (report.passed ? "✓ passes" : "✗ fails");
+      } else {
+        verdict.textContent = "paused";
+      }
+      var notes = [];
+      if (strict && ended) {
+        clearMark();
+        status.innerHTML = "";
+        status.appendChild(el("span", "dbg-end", "Debug session ended: the run finished" +
+          (steps.length && firstStop() < 0 ? " without stopping (no breakpoint was hit)." : ".")));
+        status.appendChild(button("⟳ Rerun", "Start the session again (PyCharm: Ctrl+F5)", function () { act("restart"); }));
+        noteEl.textContent = firstStop() < 0 ? "As in PyCharm: click a line number to set a breakpoint, or tick Stop on exceptions, then Rerun." : "";
+        [varsBox, watchBox, stackBox].forEach(function (b) { b.innerHTML = ""; });
+        renderBreakpoints();
+        renderOutput();
+        return;
+      }
+      if (!rec.started && !strict) notes.push("No breakpoint was hit (or its condition was never true), so nothing was recorded. Remove the breakpoints to record from the start.");
+      if (rec.truncated && !strict) notes.push("Recorded the first " + rec.max_steps + " steps" + (Object.keys(allBreakpoints()).length ? " from the first breakpoint hit" : "") +
         "; the run then finished without recording. Put a breakpoint later on to see further.");
       Object.keys(rec.condition_errors || {}).forEach(function (k) {
         notes.push("Breakpoint condition at " + k + " failed (" + rec.condition_errors[k] + "), so it stops there every time.");
@@ -340,7 +471,9 @@ var PracticeDebugger = (function () {
         varsBox.appendChild(el("p", "muted small", loc.last < 0 ? "Not recorded: this frame started before the recording did."
           : "As of line " + shown.line + ", when it made the call below it. Objects changed since then show their old value."));
       }
-      if (shown.top && s.e === "r") varsBox.appendChild(row("return", s.r, "ret"));
+      var unwinding = shown.top && raisedBefore(pos);
+      if (unwinding) varsBox.appendChild(row("raising", unwinding, "exc"));
+      else if (shown.top && s.e === "r") varsBox.appendChild(row("return", s.r, "ret"));
       if (shown.top && s.e === "x") varsBox.appendChild(row("raised", s.x, "exc"));
       names.forEach(function (n) {
         var changed = shown.top && s.v && Object.prototype.hasOwnProperty.call(s.v, n) && s.e !== "c";
@@ -435,9 +568,11 @@ var PracticeDebugger = (function () {
       steps = [];
       render();
       panel.scrollIntoView({ block: "nearest" });
+      ended = false;
       return record(false).then(function () {
-        // With breakpoints, start where the first one was hit, like an IDE.
-        render();
+        // Like an IDE: pause at the first breakpoint hit; under PyCharm rules, with none, run to the end.
+        if (strict && steps.length) rerun();
+        else render();
       });
     }
     function close() {

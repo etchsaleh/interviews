@@ -249,7 +249,7 @@ that chain, and their Discussion section covers the stream and memory questions.
 ## Optional: Stripe online assessment
 
 Reported format: **HackerRank, about 60 minutes, one problem in 3–4 cumulative parts**, scored
-on hidden test cases. Everything for it is on the **[Stripe OA](/stripe)** page: the format and
+on hidden test cases. Everything for it is in the *Online assessment* stage of the **[Stripe](/stripe)** page: the format and
 rules, the ten reported questions in a suggested order
 (starting with [Chat Billing Calculation](/problem/stripe-chat-billing)), the patterns and traps
 they share, a minute-by-minute plan, a cheat sheet of idioms you can't paste, and the

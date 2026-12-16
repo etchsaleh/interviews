@@ -1,28 +1,131 @@
 {% extends "base.html" %}
-{% block title %}Stripe OA · PyPractice{% endblock %}
+{% block title %}Stripe · PyPractice{% endblock %}
 {% block content %}
-<section class="progress-grid" id="progress-grid">
-  {% for label, ids in sets %}
-  <div class="progress-card" data-ids="{{ ids|join(',') }}">
-    <div class="progress-label">{{ label }}</div>
-    <div class="progress-count"><span class="done">0</span> / {{ ids|length }}</div>
-    <div class="bar"><span></span></div>
-  </div>
+<div class="stripe-page">
+  <header class="stripe-head">
+    <h1>Stripe</h1>
+    <p class="muted">Depending on the role and the recruiter, the first step is an online assessment,
+    a phone screen, or both; then comes the virtual onsite. Each stage has its own format, its own
+    reported questions and its own practice problems. Pick a stage.</p>
+    <ol class="stage-flow" role="tablist" aria-label="Interview stages">
+      {% for st in stages %}
+      <li>
+        <a class="stage-card" href="#stage-{{ st.id }}" data-stage-tab="{{ st.id }}" role="tab"
+           data-ids="{{ st.problems|map(attribute='id')|join(',') }}">
+          <span class="stage-num">{{ loop.index }}</span>
+          <span class="stage-text">
+            <strong>{{ st.title }}</strong>
+            <span class="stage-meta">{{ st.meta }}</span>
+            <span class="stage-blurb">{{ st.blurb }}</span>
+            <span class="stage-progress"><span class="bar"><span></span></span>
+              <span class="small muted"><span class="done">0</span> / {{ st.problems|length }} solved</span></span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </header>
+
+  {% for st in stages %}
+  <section class="stage-panel" id="stage-{{ st.id }}" data-stage="{{ st.id }}" role="tabpanel" aria-label="{{ st.title }}">
+    <div class="stage-layout">
+      <aside class="stage-side">
+        <div class="side-block">
+          <div class="side-title">Practice · {{ st.title }}</div>
+          <ol class="stage-problems">
+            {% for p in st.problems %}
+            <li data-id="{{ p.id }}">
+              <a href="{{ url_for('problem_page', problem_id=p.id) }}">{{ p.title }}</a>
+              <span class="badge {{ p.difficulty|lower }}">{{ p.difficulty }}</span>
+            </li>
+            {% endfor %}
+          </ol>
+          {% if st.id == "onsite" %}
+          <p class="small side-extra"><a href="{{ url_for('kits_page') }}">Bug Squash kits</a> (Mako,
+          Colander, paykit) and the <a href="{{ url_for('problem_page', problem_id='debugger-tutorial') }}">debugger
+          tutorial</a>.</p>
+          {% endif %}
+        </div>
+        <nav class="side-block" aria-label="On this page">
+          <div class="side-title">On this page</div>
+          <ul class="stage-toc">
+            {% for id, name in st.toc %}<li><a href="#{{ id }}">{{ name }}</a></li>{% endfor %}
+          </ul>
+        </nav>
+      </aside>
+      <article class="prose guide stage-body">
+        <h2 class="stage-title">{{ loop.index }}. {{ st.title }}</h2>
+        {{ st.html }}
+      </article>
+    </div>
+  </section>
   {% endfor %}
-</section>
-<article class="prose guide">
-  {{ guide_md|md }}
-</article>
+</div>
 {% endblock %}
 {% block scripts %}
 <script>
-  document.querySelectorAll(".progress-card").forEach(function (card) {
-    var ids = card.dataset.ids.split(","), done = 0;
-    ids.forEach(function (id) {
-      try { if (localStorage.getItem("solved:" + id) === "1") done++; } catch (e) {}
+  (function () {
+    var root = document.querySelector(".stripe-page");
+    if (!root) return;
+    var panels = Array.prototype.slice.call(root.querySelectorAll(".stage-panel"));
+    var tabs = Array.prototype.slice.call(root.querySelectorAll("[data-stage-tab]"));
+    function solved(id) { try { return localStorage.getItem("solved:" + id) === "1"; } catch (e) { return false; } }
+
+    tabs.forEach(function (card) {
+      var ids = card.dataset.ids ? card.dataset.ids.split(",") : [], done = 0;
+      ids.forEach(function (id) { if (solved(id)) done++; });
+      card.querySelector(".done").textContent = done;
+      card.querySelector(".bar span").style.width = (ids.length ? 100 * done / ids.length : 0) + "%";
     });
-    card.querySelector(".done").textContent = done;
-    card.querySelector(".bar span").style.width = (100 * done / ids.length) + "%";
-  });
+    root.querySelectorAll(".stage-problems li").forEach(function (li) {
+      if (solved(li.dataset.id)) li.classList.add("solved");
+    });
+
+    function show(id) {
+      panels.forEach(function (p) { p.hidden = p.dataset.stage !== id; });
+      tabs.forEach(function (t) {
+        var on = t.dataset.stageTab === id;
+        t.classList.toggle("active", on);
+        t.setAttribute("aria-selected", String(on));
+      });
+      try { localStorage.setItem("stripe:stage", id); } catch (e) { /* no storage */ }
+    }
+    function stageOf(hash) {
+      var el = hash && document.getElementById(hash);
+      var panel = el && el.closest(".stage-panel");
+      return panel && root.contains(panel) ? panel.dataset.stage : null;
+    }
+    function currentHash() { return decodeURIComponent(location.hash.slice(1)); }
+
+    var saved = null;
+    try { saved = localStorage.getItem("stripe:stage"); } catch (e) { /* no storage */ }
+    var valid = panels.map(function (p) { return p.dataset.stage; });
+    show(stageOf(currentHash()) || (valid.indexOf(saved) >= 0 ? saved : valid[0]));
+
+    tabs.forEach(function (t) {
+      t.addEventListener("click", function (e) {
+        e.preventDefault();
+        show(t.dataset.stageTab);
+        try { history.replaceState(null, "", "#stage-" + t.dataset.stageTab); } catch (err) { /* sandboxed */ }
+        var first = root.querySelector(".stage-panel:not([hidden])");
+        if (first && first.getBoundingClientRect().top < 0) first.scrollIntoView();
+      });
+    });
+    // A link to a heading in another stage opens that stage first, then scrolls as usual.
+    root.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      if (!a || a.hasAttribute("data-stage-tab")) return;
+      var stage = stageOf(decodeURIComponent(a.getAttribute("href").slice(1)));
+      if (stage) show(stage);
+    }, true);
+    function onHash() {
+      if (!document.body.contains(root)) { window.removeEventListener("hashchange", onHash); return; }
+      var hash = currentHash(), stage = stageOf(hash);
+      if (!stage) return;
+      show(stage);
+      document.getElementById(hash).scrollIntoView();
+    }
+    window.addEventListener("hashchange", onHash);
+  })();
 </script>
 {% endblock %}

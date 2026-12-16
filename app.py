@@ -162,6 +162,12 @@ def reference():
     return render_template("guide.html", guide_md=reference_md, page_title="Python Reference")
 
 
+@app.get("/debugging")
+def debugging_page():
+    return render_template("guide.html", guide_md=(HERE / "DEBUGGING.md").read_text(encoding="utf-8"),
+                           page_title="Debugging Python")
+
+
 @app.get("/track")
 def track_page():
     def minutes(pid):
@@ -209,15 +215,44 @@ def plan():
     )
 
 
+STRIPE_STAGES = [
+    {"id": "oa", "title": "Online assessment", "meta": "HackerRank · about 60 minutes · one problem in 3–4 parts",
+     "blurb": "Scored by hidden tests. Every part's statement is visible from the start.",
+     "has": lambda p: not p.get("stage")},
+    {"id": "phone", "title": "Phone screen", "meta": "Live · 45–60 minutes · parts revealed one at a time",
+     "blurb": "No test runner: you test on the examples while the interviewer watches.",
+     "has": lambda p: p.get("stage", "").startswith("Phone")},
+    {"id": "onsite", "title": "Virtual onsite", "meta": "About 5 hours · five rounds, on your own machine",
+     "blurb": "Design, Bug Squash, AI-enabled programming, Integration, Experience & goals.",
+     "has": lambda p: p.get("stage", "").startswith("Onsite")},
+]
+
+
+def stripe_stages():
+    """STRIPE.md is split into stages by <!-- stage: id --> markers; each gets its problems and contents."""
+    text = (HERE / "STRIPE.md").read_text(encoding="utf-8")
+    chunks = dict(re.findall(r"<!-- stage: (\w+) -->\n(.*?)(?=<!-- stage: |\Z)", text, re.S))
+    stripe = [p for p in ALL_PROBLEMS if p["category"] == "Stripe"]
+    stages = []
+    for stage in STRIPE_STAGES:
+        body = chunks[stage["id"]]
+        md = markdown.Markdown(extensions=["fenced_code", "tables", "toc", "md_in_html"])
+        html = md.convert(body)
+        ids = [p["id"] for p in stripe if stage["has"](p)]
+        order = {pid: i for i, pid in enumerate(dict.fromkeys(re.findall(r"\(/problem/([\w-]+)\)", body)))}
+        ids.sort(key=lambda pid: order.get(pid, len(order)))
+        stages.append({
+            **{k: v for k, v in stage.items() if k != "has"},
+            "html": Markup(html),
+            "toc": [(t["id"], t["name"]) for t in md.toc_tokens],
+            "problems": [BY_ID[pid] for pid in ids],
+        })
+    return stages
+
+
 @app.get("/stripe")
 def stripe_page():
-    return render_template(
-        "stripe.html",
-        guide_md=(HERE / "STRIPE.md").read_text(encoding="utf-8"),
-        sets=[("Stripe OA questions solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and not p.get("stage")]),
-              ("Phone screen questions solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and p.get("stage", "").startswith("Phone")]),
-              ("Onsite practice solved", [p["id"] for p in ALL_PROBLEMS if p["category"] == "Stripe" and p.get("stage", "").startswith("Onsite")])],
-    )
+    return render_template("stripe.html", stages=stripe_stages())
 
 
 @app.get("/google")

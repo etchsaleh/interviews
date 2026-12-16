@@ -9,6 +9,14 @@
   or VS Code, and debug with the real thing). The real Stripe onsite is on your own machine, so
   practise there too.</p>
 
+  <div class="callout">
+    <p><strong>New to debugging Python?</strong> Start with the
+    <a href="{{ url_for('problem_page', problem_id='debugger-tutorial') }}">20-minute debugger tutorial</a>
+    (three planted bugs, one debugger tool each), then read
+    <a href="{{ url_for('debugging_page') }}">Debugging Python for Java developers</a>: tracebacks,
+    the exceptions and silent bugs to expect, the method, and the PyCharm, VS Code and pdb keys.</p>
+  </div>
+
   <h2 id="kits">Onsite kits</h2>
   <p>Full mock rounds: a 60-minute timer, a codebase you've never seen, and the reports in
   <code>ISSUE.md</code>. Don't edit the existing tests; fix the library.</p>
@@ -59,16 +67,19 @@
       <tr><td>Resume to the next breakpoint</td><td>F9</td><td>Resume (F9)</td></tr>
       <tr><td>Evaluate an expression</td><td>Alt+F8</td><td>Watches</td></tr>
       <tr><td>Conditional breakpoint</td><td>right-click the breakpoint</td><td>condition box under Breakpoints</td></tr>
-      <tr><td>Stop where an exception is raised</td><td>Run → View Breakpoints → + → Python Exception Breakpoint</td><td>Resume stops on exceptions</td></tr>
-      <tr><td>Go back a step</td><td>not available (restart the run)</td><td>◀ (the app records the run)</td></tr>
+      <tr><td>Stop where an exception is raised</td><td>Run → View Breakpoints → + → Python Exception Breakpoint</td><td>Stop on exceptions</td></tr>
+      <tr><td>Start the session again</td><td>Rerun, Ctrl+F5</td><td>⟳ Rerun</td></tr>
+      <tr><td>Go back a step</td><td>not available</td><td>not available with <em>PyCharm rules</em> on (the default); ◀ with it off</td></tr>
     </tbody>
   </table>
   <p>On macOS PyCharm's default keymap uses the same F7/F8 keys; Resume is ⌥⌘R and Evaluate is ⌥F8.
   The Run menu always shows the keys for your keymap.</p>
-  <p>The app's debugger records the run and lets you step through the recording, which is why it
-  can step backwards. PyCharm pauses the real program: it can't step back, but you can change a
-  variable or call any function while paused. Use both: the app for quick practice, PyCharm for
-  the habits you'll need on the day.</p>
+  <p>The app's debugger records the run, then lets you step through the recording. With
+  <strong>PyCharm rules</strong> on (the default) it shows only what PyCharm shows: it pauses at
+  the first breakpoint, can't step back, and gives pass/fail only when the run ends. PyCharm pauses
+  the real program, so it can also change a variable or call any function while paused. Use both:
+  the app for quick practice, PyCharm for the habits you'll need on the day.
+  <a href="{{ url_for('debugging_page') }}">Debugging Python for Java developers</a> has the full guide.</p>
 </article>
 {% endblock %}
 {% block scripts %}

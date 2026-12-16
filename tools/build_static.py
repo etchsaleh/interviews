@@ -47,7 +47,7 @@ PAGE_JS = ["drills.js", "dashboard.js", "track.js", "core.js"]  # page scripts, 
 
 ROUTE_NAMES = {"/": "problems", "/track": "track", "/core": "core", "/drills": "drills", "/quiz": "quiz", "/progress": "progress", "/plan": "plan", "/google": "google", "/stripe": "stripe",
                "/system-design": "system-design", "/fde": "role-prep", "/reference": "reference",
-               "/playground": "playground", "/kits": "kits"}
+               "/playground": "playground", "/kits": "kits", "/debugging": "debugging"}
 
 
 def slug(text):
@@ -79,7 +79,7 @@ def rewrite_links(html):
             new = "#drills-fast"
         elif path.startswith("/drills?section="):
             new = "#drills-" + slug(unquote_plus(path[len("/drills?section="):]))
-        elif path in ("", "/reference", "/plan", "/google", "/stripe", "/system-design", "/fde", "/core", "/kits") and anchor:
+        elif path in ("", "/reference", "/plan", "/google", "/stripe", "/system-design", "/fde", "/core", "/kits", "/debugging") and anchor:
             new = "#" + anchor
         elif path.startswith("/kit/"):
             new = "#kit-" + path[len("/kit/"):]
@@ -157,7 +157,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css, wheels_dir):
     routes, anchors = {}, {}
     nav = {"track": "track", "core": "core", "problems": "problems", "quiz": "quiz", "progress": "progress", "plan": "plan", "google": "google", "stripe": "stripe",
            "system-design": "system-design", "role-prep": "role-prep", "reference": "reference",
-           "playground": "playground", "drills": "drills", "kits": "kits"}
+           "playground": "playground", "drills": "drills", "kits": "kits", "debugging": "kits"}
     shell_html = None
     for url, name in ROUTE_NAMES.items():
         page, html = capture(client, url)
@@ -188,7 +188,7 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css, wheels_dir):
             routes["problems"]["html"] = re.sub(
                 r'(<tr data-id="%s".*?</a>)' % re.escape(problem["id"]), label, routes["problems"]["html"], count=1, flags=re.S)
 
-    for name in ("reference", "plan", "google", "stripe", "system-design", "role-prep", "core", "kits"):
+    for name in ("reference", "plan", "google", "stripe", "system-design", "role-prep", "core", "kits", "debugging"):
         for anchor in re.findall(r'id="([^"]+)"', routes[name]["html"]):
             anchors.setdefault(anchor, name)
 

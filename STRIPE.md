@@ -1,14 +1,4 @@
-# Stripe online assessment, phone screen and onsite
-
-Everything for the Stripe OA in one place: the format, how it is scored, the ten reported
-questions to practise on, the traps they share, and the idioms to have in your fingers.
-The [phone screen](#phone-screen-and-onsite-coding) is a live round with an interviewer, and
-has its own section and questions below, and the [virtual onsite](#virtual-onsite-backend-api-engineer)
-section covers the five onsite rounds from Stripe's interview guide.
-It pulls together the tips you collected, the reported write-ups behind each problem, and the
-pitfalls found while building them.
-
-[TOC]
+<!-- stage: oa -->
 
 ## The format
 
@@ -62,7 +52,7 @@ Suggested order: easiest first, stdin programs in the middle, the hardest last.
 Each problem's **Editorial** tab ends with an *OA strategy* follow-up, and the *Discussion*
 tab has the follow-up questions an interviewer might ask.
 
-### Patterns they share
+## Patterns they share
 
 - **Cumulative simulation.** Process events in order, keep state in dicts, answer queries.
   (Ledger, Split Tender, Incident Monitor, Router, Async Events.)
@@ -154,7 +144,17 @@ def find(x):                                              # iterative union-find
   Python Reference.
 - Problems → **Multi-level** and **Real-world** use the same cumulative, rule-heavy format.
 
-## Phone screen and onsite coding
+## The day before the OA
+
+- [ ] Solve two of the ten cold, against the clock, without looking at the editorial.
+- [ ] Type the cheat sheet once from memory.
+- [ ] Have a blank local file ready with the stdin template, in case you want to test there.
+- [ ] Know how HackerRank's "Run" (examples only) differs from "Submit" (hidden tests).
+- [ ] In the OA: submit after every part. A passing part 2 beats a half-finished part 4.
+
+<!-- stage: phone -->
+
+## How the round works
 
 The phone screen (and the onsite coding rounds) use the same kind of practical, rule-heavy
 problem as the OA, but the round itself is different:
@@ -175,6 +175,10 @@ problem as the OA, but the round itself is different:
 - **Expect drill-down questions** on your choices: why a stable sort, why a tuple key, what
   happens with ties.
 
+## The reported questions
+
+In the app, each one reveals its parts one at a time, as in the round.
+
 | # | Problem | What it trains | The trap |
 |---|---------|----------------|----------|
 | 1 | [Transaction Fee Calculator](/problem/stripe-transaction-fees) | CSV by hand, rate tables, per-merchant counters | columns from the header, not fixed positions; round down; failed and pending pay 0 and don't count; the discount uses the count **before** this row |
@@ -187,6 +191,8 @@ problem as the OA, but the round itself is different:
 | 8 | [Accept-Language Header Parser](/problem/stripe-accept-language) | string parsing, ordered de-duplication | header order decides, not the supported list; `fr` matches `fr-CA` but not `fra-FR`; a tag appears once; `*` adds only the **remaining** tags, in supported order |
 | 9 | [Mutually Ranked Apartment Swaps](/problem/stripe-mutual-rank) | lookups both ways, reasoning about a local change | same rank on both sides; `mine[-1]` is the last entry, not an error; a bump moves **two** users, check both; don't mutate the input to find out |
 
+## Variants in older reports
+
 Rows 7–9 come from an older collection of Stripe reports. **Store Closing** appears there as a
 server log instead: `1` means the server crashed that hour, `0` that it ran, and removing it
 plays the role of closing (a crash hour while on the network costs 1, an up hour after removal
@@ -195,13 +201,7 @@ is 2. Its last part differs too: only **innermost** `BEGIN … END` pairs count 
 `BEGIN`s are discarded, so `"BEGIN BEGIN BEGIN 1 1 BEGIN 0 0 END 1 1 BEGIN"` has the one log
 `0 0` and returns `[2]`. Ask which nesting rule applies before coding the stack.
 
-**Onsite coding (older reports):** [Move Money Between Accounts](/problem/stripe-money-transfer):
-move money so every account ends at 100 or more, any working plan, then check a plan someone
-hands you. The traps: feasibility is one sum (`total >= 100 * n`); a donor may give only what
-is above the minimum; a plan is checked **step by step**, not just at the end. The follow-up
-(fewest transfers) is NP-hard in general: say so and offer a heuristic. The same collection
-lists load balancer, invoicer and rate limiter questions with no statement, so they aren't
-rebuilt here.
+## A test harness for the round
 
 A tiny harness to have in your fingers, since the round gives you none:
 
@@ -215,8 +215,11 @@ for args, want in cases:
     print("ok  " if got == want else "FAIL", args, "->", got)
 ```
 
-## Virtual onsite (Backend / API engineer)
+<!-- stage: onsite -->
 
+## The five rounds
+
+*Backend / API engineer.* 
 From Stripe's own interview guide for the role. The onsite is about **5 hours** of video calls
 on one Zoom link (one day or split over two). The **first 5 minutes of each round** go to
 settling in and checking your setup. There may be a second Stripe person on the call: they're
@@ -245,7 +248,7 @@ constraints as they come up.
 | Integration | Implement a spec inside existing code, using libraries and the documentation you're given. One question in the onsite is built around **HTTP requests to a public API**. | helping yourself, abstractions and code, correctness / testing / debugging, collaboration |
 | Experience & goals | One of the most technically challenging projects you've worked on (ideally one you led), and what you want next. | career fit, communication, work experience |
 
-### Before the day: your machine
+## Before the day: your machine
 
 - [ ] Python and your editor work: create a virtual environment, `pip install requests pytest`,
   run a script and a test file, and set a breakpoint once (`breakpoint()` or your IDE's
@@ -256,7 +259,7 @@ constraints as they come up.
   Zoom's whiteboard, slides, or a camera pointed at paper.
 - [ ] Practise with an IDE AI assistant (Copilot, Cursor or similar) before the AI-enabled round.
 
-### Bug Squash: have a method, not luck
+## Bug Squash: have a method, not luck
 
 Finding the bug by accident without a strategy doesn't count for much, and fixing it isn't
 strictly required to pass. They watch **how** you narrow it down.
@@ -348,7 +351,7 @@ test runner, Debug a failing test, and confirm a breakpoint inside the library s
 practise Step Into / Step Over / Step Out, Evaluate Expression, a conditional breakpoint, and
 an exception breakpoint (stops where a `TypeError` is raised, not where it is reported).
 
-### AI-enabled programming
+## AI-enabled programming
 
 - **Plan before you prompt:** understand the part and sketch the solution's shape first, then
   give the agent clear intent and explicit constraints.
@@ -357,7 +360,7 @@ an exception breakpoint (stops where a `TypeError` is raised, not where it is re
 - **Narrate why** you prompt, accept or reject.
 - **Be ready for "How do you know this is correct?"**: test cases, manual checks and edge-case
   reasoning. The parts are revealed one at a time, so the [phone screen
-  problems](#phone-screen-and-onsite-coding) are the closest practice format here.
+  problems](#the-reported-questions) are the closest practice format here.
 
 **The reported question: a transaction rule parser** (reported very often, most recently in
 November 2026; also used as a tech screen). It has replaced one traditional coding round in
@@ -412,7 +415,7 @@ evaluate(tree, txn) -> bool
 decide(rules, txn) -> action    first rule whose condition is true; else the default
 ```
 
-### Integration: HTTP and libraries
+## Integration: HTTP and libraries
 
 Read the spec and docs before coding, and test as you go: you're changing an existing system
 and mustn't break it. The **APIs** problems (start with [GET: Active User Names](/problem/api-active-users)) practise
@@ -531,7 +534,18 @@ img.save("map.png")
 Practise one full round against any free public JSON API: read JSON, `POST`, save bytes,
 paginate, and draw on the image with Pillow.
 
-### Design challenge and Experience & goals
+## Onsite coding (older reports)
+
+Older reports describe a coding round in the onsite, in the same style as the phone screen.
+[Move Money Between Accounts](/problem/stripe-money-transfer) is the one with a full statement:
+move money so every account ends at 100 or more, any working plan, then check a plan someone
+hands you. The traps: feasibility is one sum (`total >= 100 * n`); a donor may give only what
+is above the minimum; a plan is checked **step by step**, not just at the end. The follow-up
+(fewest transfers) is NP-hard in general: say so and offer a heuristic. The same collection
+lists load balancer, invoicer and rate limiter questions with no statement, so they aren't
+rebuilt here.
+
+## Design challenge and Experience & goals
 
 - Design: use the flow and checklists in [System Design](/system-design): clarify requirements
   and scale, sketch the API and data model, then the components, then the trade-offs.
@@ -544,12 +558,10 @@ paginate, and draw on the image with Pillow.
   project. Don't share anything your employers would consider confidential. Know what you want
   in your next role, and bring real questions for each interviewer, technical or not.
 
-## The day before and the day of
+## The day before the onsite
 
-- [ ] Solve two of the ten cold, against the clock, without looking at the editorial.
-- [ ] Type the cheat sheet once from memory.
-- [ ] Have a blank local file ready with the stdin template, in case you want to test there.
-- [ ] Know how HackerRank's "Run" (examples only) differs from "Submit" (hidden tests).
-- [ ] In the OA: submit after every part. A passing part 2 beats a half-finished part 4.
-- [ ] Before the onsite: run the setup checklist above on the machine you'll use, the day before
-  and again that morning.
+- [ ] Run the setup checklist above on the machine you'll use, the day before and again that
+  morning.
+- [ ] Open a Bug Squash kit in your IDE and check that a breakpoint inside the library stops.
+- [ ] Have the HTTP snippets (`requests.get` with params and headers, `post` with `json=`, saving
+  bytes) and your two or three project stories ready.

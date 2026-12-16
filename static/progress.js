@@ -122,7 +122,8 @@ var PracticeProgress = (function () {
   var url = {
     problem: function (id) { return "/problem/" + id; },
     progress: function () { return "/progress"; },
-    drillSection: function (section) { return "/drills?section=" + encodeURIComponent(section); }
+    drillSection: function (section) { return "/drills?section=" + encodeURIComponent(section); },
+    page: function (name) { return "/" + name; }
   };
 
   return {

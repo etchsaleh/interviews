@@ -179,3 +179,56 @@ def test_kit_pages(client):
     assert client.get("/kit/nope").status_code == 404
     bundle = client.get("/api/kit/paykit/bundle").get_json()
     assert "ISSUE.md" in bundle["text"] and base64.b64decode(bundle["zip"])[:2] == b"PK"
+
+
+# --------------------------------------------------------------------------- debugger tutorial
+TUTORIAL = BY_ID["debugger-tutorial"]
+
+
+def _tutorial_fixes():
+    s = TUTORIAL["starter"]
+    f1 = s.replace("+ amount", "+ int(amount)")
+    f2 = f1.replace("totals={}):", "totals=None):").replace(
+        "    for line in lines:", "    if totals is None:\n        totals = {}\n    for line in lines:")
+    f3 = f2.replace("if cur == currency:", "if cur.lower() == currency.lower():")
+    return [s, f1, f2, f3]
+
+
+def test_tutorial_each_fix_passes_exactly_its_part():
+    from runner import run_solution
+    expected = [[False] * 5, [True, False, False, False, False], [True, True, True, False, False], [True] * 5]
+    for code, want in zip(_tutorial_fixes(), expected):
+        assert [c["passed"] for c in run_solution(TUTORIAL, code)["cases"]] == want
+
+
+def test_tutorial_walkthroughs_match_the_debugger():
+    starter, f1, f2, _ = _tutorial_fixes()
+    # Bug 1: the exception is raised on the + line, with amount still a str.
+    steps = debug_solution(TUTORIAL, starter, 0)["recording"]["steps"]
+    raised = [s for s in steps if s["e"] == "x"]
+    assert raised[0]["line"] == starter.splitlines().index(
+        "            totals[merchant] = totals.get(merchant, 0) + amount") + 1
+    # Bug 2: a breakpoint on "for line in lines:" pauses 3 times before the second call's body;
+    # at the third pause, totals is already filled and id(totals) is unchanged.
+    for_line = f1.splitlines().index("    for line in lines:") + 1
+    steps = debug_solution(TUTORIAL, f1, 1, {for_line: ""}, ["id(totals)"])["recording"]["steps"]
+    pauses = [s for s in steps if s.get("b")]
+    calls = [s for s in steps if s["e"] == "c" and s["func"] == "summarize"]
+    # The recording starts at the first pause, inside call 1, so only call 2's call event is in it.
+    assert len(pauses) >= 3 and pauses[2]["fid"] == calls[-1]["fid"]
+    assert calls[-1]["v"]["totals"] == "{'acct_1': 100}"
+    assert len({tuple(p["w"]) for p in pauses}) == 1
+    # Bug 3: the conditional breakpoint pauses first on acct_2's line, where cur == currency is False.
+    if_line = f2.splitlines().index("        if cur == currency:") + 1
+    steps = debug_solution(TUTORIAL, f2, 3, {if_line: 'merchant == "acct_2"'}, ["cur == currency"])["recording"]["steps"]
+    assert steps[0]["b"] and steps[0]["v"]["merchant"] == "'acct_2'" and steps[0]["w"] == ["False"]
+
+
+def test_debugging_guide_and_stripe_stages(client):
+    assert "Reading a traceback" in client.get("/debugging").get_data(as_text=True)
+    page = client.get("/stripe").get_data(as_text=True)
+    for stage in ("oa", "phone", "onsite"):
+        assert f'id="stage-{stage}"' in page
+    assert ">Stripe</a>" in page and "Stripe OA</a>" not in page
+    for pid in ("stripe-chat-billing", "stripe-capital", "stripe-money-transfer"):
+        assert f"/problem/{pid}" in page
