@@ -1,6 +1,6 @@
 """The onsite practice kits (onsite_kits/), for the app's Kits page.
 
-Each kit can be downloaded as a .zip for your own IDE. The three Bug Squash kits can also be
+Each kit can be downloaded as a .zip for your own IDE. The four Bug Squash kits can also be
 worked in the app: an editor for every file, pytest, and the step debugger across the
 library's files. The browser build runs pytest in Pyodide; the server build runs it in a
 subprocess on a temporary copy of the kit with your edits applied.
@@ -27,6 +27,17 @@ KITS = [
                    "error aggregation, keys for nested list errors, serializing an empty list.",
         "sys_path": ["src"], "tests": ["tests"], "browser": True,
         "start": "19 failed, 500 passed", "browser_start": "19 failed, 500 passed",
+        "browser_note": "",
+        "open_first": ["README.md", "ISSUE.md"],
+    },
+    {
+        "id": "streamjson", "dir": "rep4_bug_squash_streamjson", "round": "Bug Squash",
+        "title": "streamjson: a Moshi-style JSON library",
+        "summary": "A streaming JSON reader, writer and dataclass binder modelled on Moshi, with three "
+                   "planted bugs: JSON paths after a nested object closes, leaving out null "
+                   "properties, and dataclass defaults.",
+        "sys_path": ["."], "tests": ["tests"], "browser": True,
+        "start": "33 failed, 272 passed", "browser_start": "33 failed, 272 passed",
         "browser_note": "",
         "open_first": ["README.md", "ISSUE.md"],
     },

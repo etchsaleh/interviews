@@ -160,6 +160,18 @@ def test_colander_kit_starting_state_and_debugger():
     assert r["tests"][0]["outcome"] == "failed"
 
 
+def test_streamjson_kit_starting_state_and_debugger():
+    kit = kits.BY_ID["streamjson"]
+    r = kits.run(kit, {}, {"kind": "pytest", "args": ["-q", *kit["tests"]]})
+    outcomes = [t["outcome"] for t in r["tests"]]
+    assert (outcomes.count("failed"), outcomes.count("passed")) == (33, 272)  # kit["start"]
+    node = "tests/test_reader_path.py::test_array_of_objects[string]"
+    r = kits.run(kit, {}, {"kind": "pytest_debug", "nodeid": node, "breakpoints": {}, "watches": []})
+    files = {s["file"] for s in r["recording"]["steps"]}
+    assert {"streamjson/string_reader.py", "tests/test_reader_path.py"} <= files
+    assert r["tests"][0]["outcome"] == "failed"
+
+
 def test_kit_edits_apply_to_a_copy_only():
     kit = kits.BY_ID["paykit"]
     original = (kits.kit_dir(kit) / "paykit" / "money.py").read_text()

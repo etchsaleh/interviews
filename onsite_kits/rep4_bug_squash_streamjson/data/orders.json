@@ -1,0 +1,44 @@
+{
+  "orders": [
+    {
+      "id": "ord_1001",
+      "status": "paid",
+      "customer": {"name": "Ada Lovelace", "email": "ada@example.com"},
+      "items": [
+        {"sku": "MUG-01", "qty": 2, "unit_price": "12.50"},
+        {"sku": "TEE-L", "qty": 1, "unit_price": "20.00"}
+      ],
+      "coupon": "SPRING10",
+      "tags": ["gift"]
+    },
+    {
+      "id": "ord_1002",
+      "status": "pending",
+      "customer": {"name": "Alan Turing", "email": "alan@example.com"},
+      "items": [
+        {"sku": "BOOK-7", "qty": 3, "unit_price": "8.99"}
+      ]
+    },
+    {
+      "id": "ord_1003",
+      "status": "refunded",
+      "customer": {"name": "Grace Hopper", "email": "grace@example.com"},
+      "items": [
+        {"sku": "MUG-01", "qty": 1, "unit_price": "12.50"},
+        {"sku": "CAP-02", "qty": 4, "unit_price": "9.00"}
+      ],
+      "coupon": null,
+      "metadata": {"refund_reason": "damaged"}
+    },
+    {
+      "id": "ord_1004",
+      "status": "paid",
+      "customer": {"name": "Katherine Johnson", "email": "katherine@example.com"},
+      "items": [
+        {"sku": "TEE-M", "qty": 2, "unit_price": "20.00"}
+      ],
+      "tags": []
+    }
+  ],
+  "next_cursor": "ord_1004"
+}
