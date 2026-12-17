@@ -110,7 +110,7 @@ BY_ID = {t["id"]: t for t in TOPICS}
 # detail of the problem rather than the technique it's practice for.
 REMOVE = {
     "graphs": {"coin-change", "validate-bst", "lowest-common-ancestor", "level-order-traversal",
-               "right-side-view", "g-expr-flips", "g-org-chart", "g-warehouse-robot"},
+               "right-side-view", "g-expr-flips", "g-org-chart", "g-warehouse-robot", "bb-vertical-order"},
     "greedy": {"stripe-factory-cost"},
     "design": {"g-template-expand", "cached-prices"},
     "parsing": {"add-two-numbers"},

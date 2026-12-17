@@ -117,14 +117,15 @@ Two Bloomberg engineers' advice in the guide, paraphrased:
 
 ## The reported questions
 
-Each question below comes from a single 2026 report, except Collatz Sequence Steps and Pascal's
-Triangle, which were only listed by title (no date or details). "Pattern" links to the template on the [80/20
+Each question below comes from a single report (2026 unless the date says otherwise), except
+Collatz Sequence Steps, Pascal's Triangle and Trapping Rain Water, which were only listed by
+title (no date or details). Questions reported at both stages are on both tabs. "Pattern" links to the template on the [80/20
 page](/core).
 
 | # | Problem | Last asked | Pattern | What's probed |
 |---|---------|-----------|---------|---------------|
 | 1 | [Add Two Numbers II](/problem/bb-add-two-numbers-ii) | 2026-10-05 | [Linked list](/core#core-linked-list), [stack](/core#core-stack) | The no-reversal follow-up and its space cost; the final carry; lists of different lengths |
-| 2 | [Decode String](/problem/decode-string) | 2026-10-05 (same slot) | [Stack](/core#core-stack) | Nested brackets, counts with several digits |
+| 2 | [Decode String](/problem/decode-string) | 2026-10-05 (same slot) | [Stack](/core#core-stack) | Nested brackets, counts with several digits; recursion against an explicit stack; complexity in terms of the output length |
 | 3 | [Merge Intervals](/problem/merge-intervals) | 2026-08-07 | [Intervals](/core#core-intervals) | A complete dry run; whether touching ends overlap |
 | 4 | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | 2026-07-09 | [Sliding window](/core#core-window), [hash map](/core#core-hashmap) | Recognising the pattern (it isn't an LRU cache); evicting expired entries |
 | 5 | [Longest Palindromic Substring](/problem/bb-longest-palindrome) | not given | [Two pointers](/core#core-two-pointers) (expand around center) | "Can you do better?": describe Manacher's O(n) |
@@ -136,6 +137,16 @@ page](/core).
 | 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
 | 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain below a limit, and the harder ranking question (LeetCode 1387) |
 | 13 | [Pascal's Triangle](/problem/bb-pascal-triangle) | not given | [1-D DP](/core#core-dp-1d) | No details reported; the app has all rows, one row in O(k) space, and entries modulo a prime |
+| 14 | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle) | 2026-10-23 | [Hash map](/core#core-hashmap) (counting) | Repeated letters: greens first, then yellows left to right; a minimax solver built on your own feedback function |
+| 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left as part of the state; the early exit; keeping the most breaks seen per cell |
+| 16 | [LRU Cache](/problem/lru-cache), then [LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) | 2026-07-28 | [O(1) design](/core#core-design), [linked list](/core#core-linked-list) | Sentinels and private list helpers; LFU; eviction behind a policy interface; thread safety, TTL, eviction callbacks |
+| 17 | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | 2026-01-26 | [Heap](/core#core-heap), [hash map](/core#core-hashmap) | Which call is hot; the tie-break; deleting an absent symbol; exact against approximate at scale |
+| 18 | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | 2026-01-22 | [Linked list](/core#core-linked-list) | Every `prev` rewired; the recursive version, then the iterative one |
+| 19 | Lottery System: [Backend Pool with Random Picks](/problem/g-random-pool) | 2026-01-22 | [O(1) design](/core#core-design) | Swap with the last element and fix the moved element's index; duplicates allowed (LeetCode 381) |
+| 20 | [String to Integer (atoi)](/problem/bb-atoi) | 2026-01-04 | [Parse and simulate](/core#core-parse-simulate) | Naming the edge cases first; the overflow check before the multiply; INT_MIN's extra value |
+| 21 | [Word Search](/problem/word-search) | 2026-01-01 | [Backtracking](/core#core-backtracking), [grid](/core#core-grid) | DFS rather than BFS; marking cells in place and restoring them; Word Search II with a trie |
+| 22 | [Minimum Steps to Make Two Strings Anagrams](/problem/bb-anagram-steps) | not given | [Hash map](/core#core-hashmap) | Counts, not positions; why the total shortfall is the answer |
+| 23 | [Trapping Rain Water](/problem/trapping-rain-water) | not given | [Two pointers](/core#core-two-pointers) | Listed by title only, with no stage or details |
 
 ## Mock rounds
 
@@ -151,6 +162,9 @@ problems of a mock back to back.
 | E | [Meeting Rooms II](/problem/meeting-rooms-ii) | [Candy Crush 1D](/problem/bb-candy-crush-1d) | Not a reported pair: two January 2026 problems |
 | F | [Collatz Sequence Steps](/problem/bb-collatz-steps) | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | Not a reported pair: a short one, then a hard one |
 | G | [Pascal's Triangle](/problem/bb-pascal-triangle) | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | Not a reported pair: a warm-up, then a stream question |
+| H | [Minimum Steps to Make Two Strings Anagrams](/problem/bb-anagram-steps) | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | Not a reported pair: the anagram question was the first of two in its screen; the second wasn't named |
+| I | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle), all three parts | (none) | Reported as one round: the feedback function, then the solver |
+| J | [String to Integer (atoi)](/problem/bb-atoi) | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | Not a reported pair: a warm-up, then a design question |
 
 ## What each report adds
 
@@ -225,6 +239,63 @@ one row in O(k) space by updating right to left (LeetCode 119), then single entr
 rows. Know where Java overflows (an `int` holds rows up to 33, a `long` up to 66) and, for
 the last step, factorials modulo a prime with Fermat inverses.
 
+**Wordle Feedback and a Minimax Solver.** Hand-trace the duplicate-letter examples before
+coding: greens claim their letters first, then yellows go left to right while unclaimed copies
+last. A set instead of a counter is the classic bug, and it silently breaks the solver built on
+top. The report describes the minimax idea but not its tie-breaks; the app fixes them (prefer a
+guess that could still be the answer, then alphabetical) so each turn has one right answer.
+
+**Shortest Path with K Wall Breaks.** LeetCode 1293. Breaks left belong in the BFS state; a
+visited flag per cell is wrong. The report's early exit (`k >= m + n - 3` gives `m + n - 2`)
+relies on the start and end cells being open, which the problem guarantees. Its memory note
+("O(m * n) with the max-breaks trick") is about the table: the queue can still hold a cell more
+than once.
+
+**LRU Cache.** The report lists a chain of follow-ups: the object model (sentinel nodes,
+private list helpers), thread safety, TTL, an eviction callback, LFU, persistence. One loop
+started from a given LRU implementation and asked for a refactor behind an eviction-policy
+interface that also supports LFU. [LRU Cache](/problem/lru-cache) is the core;
+[LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) covers LFU (LeetCode 460), the
+refactor and the callback, and its discussion covers thread safety and TTL.
+
+**Top-K Frequent Tickers.** The online version of Top K Frequent Elements: counts change, and
+`topK` is called far more often than insert or delete. Ask about the tie-break (the report says
+interviewers like to add LeetCode 692's alphabetical rule) and what deleting an absent symbol
+does. A lazy max-heap or LFU-style count buckets keep `topK` cheap; Count-Min Sketch is the
+answer when exactness can go.
+
+**Flatten a Multilevel Doubly Linked List.** LeetCode 430. The graded bug is the back link:
+after splicing a child list in, the old next node's `prev` must point to the child list's tail.
+Expect to write it recursively and then iteratively; the app's part 2 nests 100,000 levels so
+only a version without recursion passes.
+
+**Lottery System.** LeetCode 380 under another name (add a participant, remove one, pick a
+winner, each O(1)). The app's [Backend Pool with Random Picks](/problem/g-random-pool) is the
+same structure (a list plus a map from value to index; remove by swapping with the last
+element) with weighted picks and retries as follow-ups. The lottery version returns -1 when
+empty, where the pool raises; confirm which the interviewer wants. Be ready for duplicates
+(LeetCode 381: a map from value to a set of indices).
+
+**String to Integer (atoi).** LeetCode 8, as a warm-up. List the edge cases out loud before
+coding (spaces only, a lone sign, two signs, leading zeros, overflow partway through). The
+graded detail is overflow: in Java, compare against `Integer.MAX_VALUE / 10` before
+multiplying. The report says "skip leading whitespace"; LeetCode skips spaces only, and the app
+follows LeetCode.
+
+**Word Search.** DFS with backtracking: mark a cell (for example with `#`), recurse into the
+four neighbours, restore it. The report's follow-ups: why DFS and not BFS (BFS must store
+partial paths), the O(m * n * 4^L) worst case, returning the path itself, and Word Search II
+with a trie.
+
+**Minimum Steps to Make Two Strings Anagrams.** The report gives no wording, only the
+canonical form (LeetCode 1347): sum the positive differences between the letter counts. The
+app adds the append-to-either-string variant (LeetCode 2186) as a follow-up.
+
+**Trapping Rain Water and Decode String.** Trapping Rain Water was only listed by title. Decode
+String came with follow-ups: recursion against an explicit stack (the stack survives deep
+nesting), complexity in terms of the output's length, malformed input, and a variant with the
+count after the group, `(ab){3}`, where only the parsing changes.
+
 ## Patterns to have ready
 
 The phone-screen problems use templates from the [80/20 page](/core): [linked
@@ -281,10 +352,13 @@ answers for](#bb-onsite-language-questions-to-have-answers-for) covers these.
   the first working version; in [Gas Tank Grid Reachability](/problem/bb-gas-grid) the
   follow-ups test why the obvious BFS is wrong. Have the complexity argument ready, not just
   the code.
+- **Small class designs are common.** A todo list, a simplified grep, a subway map and caches
+  were all reported here, graded on the class layout (what each piece owns) as much as on
+  correctness.
 - **Phone-screen questions come back.** [Round-Robin Tournament
-  Schedules](/problem/bb-round-robin-schedule), [Candy Crush 1D](/problem/bb-candy-crush-1d)
-  and [Meeting Rooms II](/problem/meeting-rooms-ii) were reported at both stages; their notes
-  are on the technical-screen tab.
+  Schedules](/problem/bb-round-robin-schedule), [Candy Crush 1D](/problem/bb-candy-crush-1d),
+  [Meeting Rooms II](/problem/meeting-rooms-ii), and the questions from 14 onward in the table
+  below were reported at both stages; their notes are on the technical-screen tab.
 
 ## The reported questions
 
@@ -297,6 +371,19 @@ answers for](#bb-onsite-language-questions-to-have-answers-for) covers these.
 | 5 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
 | 6 | [Equal Character Frequency (Remove One)](/problem/bb-equal-frequency) | 2026-01-21 | [Hash map](/core#core-hashmap) | The count-of-counts conditions, including the case of one distinct character; optimal time and space |
 | 7 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap against sweep; touching meetings; room assignment |
+| 8 | [Minimum Cost Flight Split](/problem/bb-flight-split) | 2026-06-04 | [Greedy](/core#core-greedy) | Why sorting by the cost difference is right (the exchange argument); exactly k to one city; the DP on request |
+| 9 | [Subway Network Connectivity](/problem/bb-subway) | 2026-02-25 | [Union-find](/core#core-union-find), [graph BFS](/core#core-graph-bfs) | One query against many; links added at runtime; the route itself; writing negative tests yourself |
+| 10 | [Todo List (OOP Design)](/problem/bb-todo-list) | 2026-01-04 | [O(1) design](/core#core-design) | Ids never reused; insertion order; done-state fetched, never cached |
+| 11 | [Binary Tree Vertical Order Traversal](/problem/bb-vertical-order) | 2026-01-04 | [Tree DFS](/core#core-tree-dfs) (here BFS) | BFS order inside a column; columns without a sort; the tie-by-value variant (LeetCode 987) |
+| 12 | [Friends of Appropriate Ages](/problem/bb-friend-requests) | 2025-11-22 | [Prefix sum](/core#core-prefix-sum), [hash map](/core#core-hashmap) (buckets) | Bucket by age instead of checking pairs; the strict lower bound; the self-request |
+| 13 | [Simplified Grep](/problem/bb-grep) | 2025-11-22 | [Parse and simulate](/core#core-parse-simulate) | Source, matcher and formatter kept apart; flags that compose; clarifying questions first |
+| 14 | [Decode String](/problem/decode-string) | 2026-10-05 | [Stack](/core#core-stack) | Recursion against an explicit stack; the suffix variant |
+| 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left in the state; the early exit |
+| 16 | [LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) | 2026-07-28 | [O(1) design](/core#core-design) | LFU; the policy refactor; thread safety and TTL |
+| 17 | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | 2026-01-26 | [Heap](/core#core-heap) | The hot call; the tie-break |
+| 18 | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | 2026-01-22 | [Linked list](/core#core-linked-list) | The back link; iterative version |
+| 19 | Lottery System: [Backend Pool with Random Picks](/problem/g-random-pool) | 2026-01-22 | [O(1) design](/core#core-design) | Swap-and-pop; duplicates |
+| 20 | [Word Search](/problem/word-search) | 2026-01-01 | [Backtracking](/core#core-backtracking) | In-place marking; Word Search II |
 
 ## What the onsite-only reports add
 
@@ -314,6 +401,41 @@ above the rest. The report's part 2 wording ("exactly one position") is off: `aa
 and any of three positions works, so it means "remove exactly one character". The
 generalisation in the report's notes is LeetCode 1224 (the longest prefix), which the app
 includes as part 3.
+
+**Minimum Cost Flight Split.** LeetCode 1029, then exactly `k` people to one city. Write the
+total as everyone's New York cost plus `sf - ny` for each person sent to San Francisco, and the
+greedy (sort by that difference) follows. Interviewers test whether you can defend it with the
+exchange argument, and some ask for the `dp[i][j]` version after the greedy; the problem's
+discussion has both.
+
+**Subway Network Connectivity.** Clarify direction (two-way by default) and how many queries
+(many). One query is a BFS; many are union-find, which also absorbs links added at runtime.
+The route itself needs an adjacency list and BFS with parent pointers, since union-find only
+knows whether two stations are connected. The report says the candidate is expected to write
+tests, including negative ones (two separate islands), without being asked.
+
+**Todo List (OOP Design).** A dict from id to text gives O(1) add and delete and keeps
+insertion order (Java's `LinkedHashMap`). Ids come from a counter that never resets.
+Done-state belongs to the external `check_todo`, so `get_todo` asks it each time. The report
+also says `get_todo` should be O(n) in its output size; with only `check_todo(id)` that's not
+possible, since every live entry has to be checked, and the report's own notes later say O(n)
+worst case.
+
+**Binary Tree Vertical Order Traversal.** LeetCode 314: BFS with the column in the queue,
+tracking the smallest and largest column so no sort is needed. A DFS puts deeper nodes first
+in some columns. The live follow-up is LeetCode 987: ties within a column and row go by value,
+which is a sort on `(row, value)`.
+
+**Friends of Appropriate Ages.** LeetCode 825. The report says the third rule is implied by the
+first two when ages are at most 120; in fact rule 2 alone implies it (`B > 100 > A` means
+`B > A`), for any ages. Count people per age and multiply counts for each pair of ages in
+range, subtracting the self-request on the diagonal. The prefix-sum version is the optional
+follow-up; the app's part 2 removes the age bound, which needs sorting and binary search.
+
+**Simplified Grep.** Graded on structure: a line source (an iterator, never read whole), a
+matcher built once from the pattern and flags, and a formatter. Case-insensitive, invert and
+regex change the matcher; line numbers change the formatter. Ask before coding about case, the
+line-number format, line boundaries and the empty pattern; the app fixes all four.
 
 ## Language questions to have answers for
 
