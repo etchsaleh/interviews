@@ -1070,7 +1070,7 @@ a.link-button.primary:hover { background: var(--accent-hover); }
 /* --------------------------------------------------------------- Stripe page: stages */
 .stripe-head h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.028em; margin: 0 0 8px; }
 .stripe-head > p { max-width: 720px; margin: 0 0 18px; font-size: 14.5px; line-height: 1.6; }
-.stage-flow { list-style: none; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: none; }
+.stage-flow { list-style: none; padding: 0; margin: 0 0 8px; display: grid; grid-template-columns: repeat(var(--stages, 3), minmax(0, 1fr)); gap: 12px; counter-reset: none; }
 .stage-flow li { position: relative; min-width: 0; display: flex; }
 .stage-flow li + li::before { content: "\2192"; position: absolute; left: -11px; top: 22px; transform: translateX(-50%); color: var(--faint); font-size: 13px; }
 .stage-card { flex: 1; display: flex; align-items: stretch; gap: 12px; height: auto; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text-2); text-decoration: none; box-shadow: var(--shadow-xs); transition: border-color .15s, box-shadow .15s; min-width: 0; }

@@ -237,21 +237,25 @@ STRIPE_STAGES = [
 ]
 
 
-def stripe_stages():
-    """STRIPE.md is split into stages by <!-- stage: id --> markers; each gets its problems and contents."""
-    text = (HERE / "STRIPE.md").read_text(encoding="utf-8")
-    chunks = dict(re.findall(r"<!-- stage: (\w+) -->\n(.*?)(?=<!-- stage: |\Z)", text, re.S))
-    stripe = [p for p in ALL_PROBLEMS if p["category"] == "Stripe"]
+def company_stages(doc, stage_defs, pool):
+    """`doc` is split into stages by <!-- stage: id --> markers; each gets its problems and contents.
+    A stage's problems are those in `pool` that its `has` test accepts (default: the ones its text
+    links to), in the order its text first links them."""
+    text = (HERE / doc).read_text(encoding="utf-8")
+    chunks = dict(re.findall(r"<!-- stage: ([\w-]+) -->\n(.*?)(?=<!-- stage: |\Z)", text, re.S))
     stages = []
-    for stage in STRIPE_STAGES:
+    for stage in stage_defs:
         body = chunks[stage["id"]]
-        md = markdown.Markdown(extensions=["fenced_code", "tables", "toc", "md_in_html"])
+        prefix = stage.get("id_prefix", "")
+        md = markdown.Markdown(extensions=["fenced_code", "tables", "toc", "md_in_html"], extension_configs={
+            "toc": {"slugify": lambda value, sep: prefix + markdown.extensions.toc.slugify(value, sep)}})
         html = md.convert(body)
-        ids = [p["id"] for p in stripe if stage["has"](p)]
         order = {pid: i for i, pid in enumerate(dict.fromkeys(re.findall(r"\(/problem/([\w-]+)\)", body)))}
+        has = stage.get("has", lambda p: p["id"] in order)
+        ids = [p["id"] for p in pool if has(p)]
         ids.sort(key=lambda pid: order.get(pid, len(order)))
         stages.append({
-            **{k: v for k, v in stage.items() if k != "has"},
+            **{k: v for k, v in stage.items() if k not in ("has", "id_prefix")},
             "html": Markup(html),
             "toc": [(t["id"], t["name"]) for t in md.toc_tokens],
             "problems": [BY_ID[pid] for pid in ids],
@@ -259,9 +263,43 @@ def stripe_stages():
     return stages
 
 
+def stripe_stages():
+    stages = company_stages("STRIPE.md", STRIPE_STAGES, [p for p in ALL_PROBLEMS if p["category"] == "Stripe"])
+    for st in stages:
+        if st["id"] == "onsite":
+            st["side_extra"] = Markup(
+                f'<a href="{url_for("kits_page")}">Bug Squash kits</a> (Mako, Colander, streamjson, paykit, '
+                f'requests) and the <a href="{url_for("problem_page", problem_id="debugger-tutorial")}">debugger '
+                "tutorial</a>.")
+    return stages
+
+
+BLOOMBERG_STAGES = [
+    {"id": "bb-phone", "id_prefix": "bb-phone-", "title": "Phone screen", "meta": "Live · 60–90 minutes · often two problems",
+     "blurb": "LeetCode-style problems in a shared editor; you run your own examples and dry runs."},
+    {"id": "bb-onsite", "id_prefix": "bb-onsite-", "title": "Onsite coding", "meta": "Live · one problem with follow-ups per round",
+     "blurb": "Design-a-class and follow-up questions; talking while you code is graded."},
+]
+
+
 @app.get("/stripe")
 def stripe_page():
-    return render_template("stripe.html", stages=stripe_stages())
+    return render_template(
+        "company.html", company="Stripe", storage_key="stripe:stage", stages=stripe_stages(),
+        intro="Depending on the role and the recruiter, the first step is an online assessment, a phone "
+              "screen, or both; then comes the virtual onsite. Each stage has its own format, its own "
+              "reported questions and its own practice problems. Pick a stage.")
+
+
+@app.get("/bloomberg")
+def bloomberg_page():
+    return render_template(
+        "company.html", company="Bloomberg", storage_key="bloomberg:stage",
+        stages=company_stages("BLOOMBERG.md", BLOOMBERG_STAGES, ALL_PROBLEMS),
+        intro="Bloomberg's software engineering interviews are live coding rounds on classic data "
+              "structures and algorithms: a phone screen, then onsite coding. Each stage has the "
+              "questions reported in 2026, how the round runs, and its practice problems, including "
+              "the pairs that were asked together. Pick a stage.")
 
 
 @app.get("/google")

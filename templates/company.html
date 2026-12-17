@@ -1,13 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Stripe · PyPractice{% endblock %}
+{% block title %}{{ company }} · PyPractice{% endblock %}
 {% block content %}
-<div class="stripe-page">
+<div class="stripe-page company-page" data-storage="{{ storage_key }}">
   <header class="stripe-head">
-    <h1>Stripe</h1>
-    <p class="muted">Depending on the role and the recruiter, the first step is an online assessment,
-    a phone screen, or both; then comes the virtual onsite. Each stage has its own format, its own
-    reported questions and its own practice problems. Pick a stage.</p>
-    <ol class="stage-flow" role="tablist" aria-label="Interview stages">
+    <h1>{{ company }}</h1>
+    <p class="muted">{{ intro }}</p>
+    <ol class="stage-flow" role="tablist" aria-label="Interview stages" style="--stages: {{ stages|length }}">
       {% for st in stages %}
       <li>
         <a class="stage-card" href="#stage-{{ st.id }}" data-stage-tab="{{ st.id }}" role="tab"
@@ -40,11 +38,7 @@
             </li>
             {% endfor %}
           </ol>
-          {% if st.id == "onsite" %}
-          <p class="small side-extra"><a href="{{ url_for('kits_page') }}">Bug Squash kits</a> (Mako,
-          Colander, streamjson, paykit, requests) and the <a href="{{ url_for('problem_page', problem_id='debugger-tutorial') }}">debugger
-          tutorial</a>.</p>
-          {% endif %}
+          {% if st.side_extra %}<p class="small side-extra">{{ st.side_extra }}</p>{% endif %}
         </div>
         <nav class="side-block" aria-label="On this page">
           <div class="side-title">On this page</div>
@@ -88,7 +82,7 @@
         t.classList.toggle("active", on);
         t.setAttribute("aria-selected", String(on));
       });
-      try { localStorage.setItem("stripe:stage", id); } catch (e) { /* no storage */ }
+      try { localStorage.setItem(root.dataset.storage, id); } catch (e) { /* no storage */ }
     }
     function stageOf(hash) {
       var el = hash && document.getElementById(hash);
@@ -98,7 +92,7 @@
     function currentHash() { return decodeURIComponent(location.hash.slice(1)); }
 
     var saved = null;
-    try { saved = localStorage.getItem("stripe:stage"); } catch (e) { /* no storage */ }
+    try { saved = localStorage.getItem(root.dataset.storage); } catch (e) { /* no storage */ }
     var valid = panels.map(function (p) { return p.dataset.stage; });
     show(stageOf(currentHash()) || (valid.indexOf(saved) >= 0 ? saved : valid[0]));
 
