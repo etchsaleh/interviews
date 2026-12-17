@@ -651,8 +651,9 @@ PALINDROME = {
 BST. Expand-around-center is the expected baseline; "can you do better?" points at Manacher's
 O(n) algorithm, which is enough to describe.*
 
-Return the longest substring of `s` that reads the same forwards and backwards.
-`1 <= len(s)`; letters and digits only.
+Return the longest substring of `s` (a contiguous run of characters) that reads the same
+forwards and backwards. `1 <= len(s) <= 3,000`; `s` holds English letters and digits only,
+and case matters (`"Aa"` is not a palindrome).
 
 When several have the longest length, return the one that starts **first** (LeetCode accepts
 any of them; here it's fixed so the tests can check one answer).
@@ -928,9 +929,11 @@ class LateActiveUsers:
     def get_active_users(self, current_timestamp: int) -> int: ...
 ```
 
-Same rules, except events can now arrive **late**: `add` can receive a timestamp older than
-ones already added. An event that is already older than `current_timestamp - 300` when it's
-counted never makes its user active.
+Same rules, except events can now arrive **late**: `add` can receive a timestamp smaller than
+ones already added, in any order. `get_active_users(c)` still counts the distinct users with at
+least one event **added before the call** whose timestamp is from `c - 300` to `c`. A late
+event whose timestamp is already below `c - 300` for the latest `c` can never count again
+(query times never decrease), so it never makes its user active.
 
 ```python
 a = LateActiveUsers()

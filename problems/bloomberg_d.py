@@ -93,7 +93,7 @@ reach the bottom-right one, moving up, down, left or right one cell per step. Yo
 at most `k` walls** along the way: stepping into a wall cell uses one break, and the step
 still counts as one step. Return the fewest steps, or `-1` if no path exists.
 
-The start and end cells are always `0`.
+The start and end cells are always `0`. `m, n >= 1`; a 1 x 1 grid needs 0 steps.
 
 ```python
 grid = [[0, 0, 0],
@@ -1359,8 +1359,10 @@ clarifying questions; the statement takes its stated defaults (links are two-way
 queries) and turns its follow-ups into parts: links added at runtime, then the route itself.
 Its weighted-shortest-path follow-up (Dijkstra) is discussed, not coded.*
 
-Stations are strings. A link joins two stations and works both ways. Queries name only
-stations given to the constructor. A station is connected to itself.
+Stations are strings. A link joins two stations and works both ways; the same link can be
+listed more than once, and a link from a station to itself changes nothing. Every station named in a link or a query is one of the stations given
+to the constructor. Two stations are **connected** when a chain of links leads from one to the
+other. A station is connected to itself.
 
 ```python
 subway = SubwayMap(["A", "B", "C", "D", "E"], [("A", "B"), ("B", "C"), ("D", "E")])
@@ -1398,7 +1400,9 @@ subway.add_link("C", "D")
 subway.are_connected("A", "E")   # True now
 ```
 
-Recomputing anything per added link is too slow: links and queries interleave 100,000 times.
+Links and queries now interleave: 100,000 `add_link` calls mixed with 100,000 queries.
+Rebuilding the components (or searching the graph) on each call is too slow; both calls must
+be close to O(1) amortised.
 """,
         },
         {
@@ -1746,8 +1750,9 @@ class TickerBoard:
     def top_k(self, k: int) -> list[str]: ...
 ```
 
-`top_k` returns up to `k` symbols with a **positive** count, highest count first, ties by
-symbol (alphabetical). Fewer than `k` such symbols: return them all.
+`top_k` returns up to `k` symbols with a **positive** count, highest count first; equal
+counts go in alphabetical order (ordinary string comparison). If fewer than `k` symbols have
+a positive count, return them all. `k >= 0`; `top_k(0)` is `[]`. Symbols are non-empty strings.
 
 ```python
 board = TickerBoard()
@@ -3094,7 +3099,7 @@ The usual follow-up: can you do it in O(n log k)?
 ```python
 class WordStream:
     def add(self, word: str) -> None: ...
-    def top(self, k: int) -> list[str]: ...    # the current top k (all words if fewer)
+    def top(self, k: int) -> list[str]: ...    # the current top k (all words if fewer; [] for k = 0)
 ```
 
 Words arrive one at a time, and `top` can be asked at any moment. In the tests, `top(10)` is

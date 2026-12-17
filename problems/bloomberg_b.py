@@ -1577,20 +1577,31 @@ COLLATZ = {
     "description": """
 *Listed among 2026 Bloomberg questions with no report details (no date, stage or follow-ups),
 so this is the standard question: the step count, then the classic follow-up of the longest
-chain below a limit, where memoisation comes in. Part 3 is the harder, well-known version,
+chain up to a limit, where memoisation comes in. Part 3 is the harder, well-known version,
 LeetCode 1387 (Sort Integers by the Power Value), with bigger ranges than LeetCode's.*
 
-The **Collatz sequence** from a positive integer `n` repeats one rule until it reaches 1:
+The **Collatz rule** maps a positive integer `n` to the next number in its sequence:
 
-- if `n` is even, `n -> n / 2`;
-- if `n` is odd, `n -> 3n + 1`.
+- if `n` is even, the next number is `n / 2` (always an integer);
+- if `n` is odd, the next number is `3n + 1`.
+
+Starting from `n`, apply the rule again and again until the value is 1. One **step** is one
+application of the rule, so the **step count** of `n` is the number of arrows on the way from
+`n` to 1. The step count of 1 is 0: it is already 1, so the rule is never applied.
 
 ```text
-6 -> 3 -> 10 -> 5 -> 16 -> 8 -> 4 -> 2 -> 1        8 steps
+6 -> 3 -> 10 -> 5 -> 16 -> 8 -> 4 -> 2 -> 1
 ```
 
-That every start reaches 1 is the unproven Collatz conjecture; it has been checked far beyond
-anything in these tests, so the loops here always end.
+That is 8 arrows, so 6 takes **8 steps**. The start counts as no step, and reaching 1 ends
+the sequence (the rule is not applied to 1, which would loop 1 -> 4 -> 2 -> 1).
+
+The values in between can climb far above the start: 27 rises to 9,232 before coming down, and
+starts up to 300,000 pass through values above 24 billion. That every start eventually reaches 1
+is the unproven Collatz conjecture; it has been checked far beyond anything in these tests, so
+your loops always end.
+
+All inputs are Python `int`s; no input is 0, negative, or a float.
 """,
     "parts": [
         {
@@ -1600,33 +1611,41 @@ anything in these tests, so the loops here always end.
 def collatz_steps(n: int) -> int: ...
 ```
 
-Return the number of steps from `n` (`n >= 1`) to 1.
+Return the step count of `n`, for `n >= 1`.
 
 ```python
-collatz_steps(1)    # 0
-collatz_steps(6)    # 8
-collatz_steps(27)   # 111 (it climbs to 9,232 on the way)
+collatz_steps(1)    # 0     already at 1
+collatz_steps(2)    # 1     2 -> 1
+collatz_steps(6)    # 8     6 -> 3 -> 10 -> 5 -> 16 -> 8 -> 4 -> 2 -> 1
+collatz_steps(27)   # 111   it climbs to 9,232 on the way
 ```
 
-`n` can be very large (2^100 and beyond).
+`n` can be much larger than 64 bits: the tests include `2**100` and `2**64 + 1`, and the values
+in their sequences are larger still. One test also calls the function once for every `n` from
+1 to 30,000 and adds up the results.
 """,
         },
         {
-            "title": "Longest chain below a limit",
+            "title": "Longest chain up to a limit",
             "description": """
 ```python
 def longest_chain(limit: int) -> int: ...
 ```
 
-Return the start in `1..limit` with the most steps; on a tie, the smaller start.
+Consider every start from 1 to `limit`, **both included**. Return the start with the largest
+step count. If several starts share the largest step count, return the **smallest** of them.
+`1 <= limit <= 300,000`.
 
 ```python
-longest_chain(10)     # 9: 19 steps
-longest_chain(19)     # 18: 18 and 19 both take 20 steps
-longest_chain(1000)   # 871: 178 steps
+longest_chain(1)      # 1     the only start; 0 steps
+longest_chain(10)     # 9     19 steps; no start from 1 to 10 takes more
+longest_chain(19)     # 18    18 and 19 both take 20 steps, the most up to 19; 18 is smaller
+longest_chain(1000)   # 871   178 steps
 ```
 
-`limit` goes up to 300,000, and calling part 1 for every start is too slow.
+The largest test is `longest_chain(300_000)`, with a 1.5-second limit. Computing every start's
+sequence from scratch (part 1 called 300,000 times) takes about 2.5 seconds in plain CPython
+and longer in the browser, so reuse work between starts.
 """,
         },
         {
@@ -1636,21 +1655,31 @@ longest_chain(1000)   # 871: 178 steps
 def kth_by_steps(lo: int, hi: int, k: int) -> int: ...
 ```
 
-Sort the integers `lo..hi` (inclusive) by their number of steps, smallest first; on a tie, the
-smaller integer first. Return the `k`-th (1-based). `1 <= lo <= hi <= 300,000` and
-`1 <= k <= hi - lo + 1`.
+Take every integer from `lo` to `hi`, **both included**, and sort them by step count, smallest
+first. Two integers with the same step count go in increasing order. Return the integer at
+position `k` of that order, counting from 1.
+
+`1 <= lo <= hi <= 300,000` and `1 <= k <= hi - lo + 1`, so the answer always exists.
 
 ```python
-kth_by_steps(12, 15, 2)   # 13: steps are 12 -> 9, 13 -> 9, 14 -> 17, 15 -> 17
-kth_by_steps(7, 11, 4)    # 7:  the order is 8 (3), 10 (6), 11 (14), 7 (16), 9 (19)
-kth_by_steps(5, 5, 1)     # 5
+kth_by_steps(12, 15, 2)   # 13
+# step counts: 12 -> 9, 13 -> 9, 14 -> 17, 15 -> 17
+# sorted: 12 (9), 13 (9), 14 (17), 15 (17); position 2 is 13 (tied with 12, which is smaller)
+
+kth_by_steps(7, 11, 4)    # 7
+# sorted: 8 (3), 10 (6), 11 (14), 7 (16), 9 (19); position 4 is 7
+
+kth_by_steps(5, 5, 1)     # 5    a range of one number
 ```
+
+The largest tests rank the full range 1 to 300,000 (4-second limit) and the 200,001 numbers from
+100,000 to 300,000 (2-second limit).
 """,
         },
     ],
     "discussion": [
         "What's the time complexity of part 1? What can you say, and what can't you?",
-        "Your part 2 caches results for starts below the limit. Why not cache every value the sequences pass through, and what would that cost?",
+        "Your part 2 caches results for starts up to the limit. Why not cache every value the sequences pass through, and what would that cost?",
         "How would you split part 2 across many machines for a limit of 10^10?",
         "Part 3 now gets 10,000 queries with different ranges, all with `hi <= 300,000`. What do you change?",
     ],
@@ -1815,7 +1844,7 @@ In an interview, say exactly that: "linear in the number of steps; no proven bou
 empirically it grows like log n". Claiming O(log n) as a fact is the mistake to avoid.
 """,
     """
-Values passed through go far above the limit: starts below 300,000 climb past 2 * 10^10. A list
+Values passed through go far above the limit: starts up to 300,000 climb past 2 * 10^10. A list
 can't cover that range, so you'd need a dict, which then holds every value any sequence
 touched, many more entries than starts, on the order of 100 bytes each in Python.
 
@@ -1933,7 +1962,8 @@ ways to choose `k` things out of `n`.
 def generate(num_rows: int) -> list[list[int]]: ...
 ```
 
-Return the first `num_rows` rows (`num_rows >= 0`).
+Return the first `num_rows` rows, row 0 first, each as a list of ints. `0 <= num_rows <= 300`;
+for 0, return an empty list.
 
 ```python
 generate(5)   # [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1], [1, 4, 6, 4, 1]]
@@ -1949,7 +1979,7 @@ generate(0)   # []
 def get_row(row_index: int) -> list[int]: ...
 ```
 
-Return row `row_index` only, using **O(row_index) extra memory**: don't keep the rows above it.
+Return row `row_index` (counted from 0, `0 <= row_index <= 600`) only, using **O(row_index) extra memory**: don't keep the rows above it.
 The tests measure peak memory while building row 600 (the whole triangle up to there takes
 over 10 MB; one row takes well under 1 MB).
 

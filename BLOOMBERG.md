@@ -159,7 +159,7 @@ session. "Pattern" links to the template on the [80/20 page](/core).
 | 9 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | Both | [Backtracking](/core#core-backtracking) | Breaking symmetry so each schedule appears once; the bye for odd n; one schedule by the circle method |
 | 10 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | Both | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
 | 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | Both | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
-| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | Not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain below a limit, and the harder ranking question (LeetCode 1387) |
+| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | Not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain up to a limit, and the harder ranking question (LeetCode 1387) |
 | 13 | [Pascal's Triangle](/problem/bb-pascal-triangle) | not given | Not given | [1-D DP](/core#core-dp-1d) | No details reported; the app has all rows, one row in O(k) space, and entries modulo a prime |
 | 14 | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle) | 2026-10-23 | Screen | [Hash map](/core#core-hashmap) (counting) | Repeated letters: greens first, then yellows left to right; a minimax solver built on your own feedback function |
 | 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | Both | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left as part of the state; the early exit; keeping the most breaks seen per cell |
@@ -270,7 +270,7 @@ which room each meeting gets; that needs the heap version, with the room id stor
 each end time. LeetCode 252 (can one person attend all meetings?) is the warm-up form.
 
 **Collatz Sequence Steps.** Only the title was listed, so expect the standard question: count
-the steps to 1, then the longest chain below a limit, where caching the answers for smaller
+the steps to 1, then the longest chain up to a limit, where caching the answers for smaller
 starts is the point. The harder version is LeetCode 1387 (sort a range by step count, then
 pick the k-th): the same cache, then a sort with the key `(steps, value)`. In Python, use `//`
 and note that ints don't overflow (Java's `long` does, past 2^63).

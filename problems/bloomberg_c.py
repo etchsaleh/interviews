@@ -1951,8 +1951,8 @@ WORDLE = {
 function first, then a minimax solver built on it. The report describes the solver's idea but
 not its tie-breaks or the word lists; parts 2 and 3 fix them so there is one right answer.*
 
-Words are lowercase strings, all of the same length. Colors are written as one character per
-letter: `G` green, `Y` yellow, `-` gray.
+Words are lowercase strings, all of the same length (5 in the tests). Colors are written as
+one character per letter of the guess, in the same order: `G` green, `Y` yellow, `-` gray.
 """,
     "parts": [
         {
