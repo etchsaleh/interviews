@@ -2,7 +2,19 @@
 
 ## The format
 
-What the 2026 reports describe:
+**What Bloomberg's candidate guide says** (Senior Software Engineer, 2026): the screen is a
+60-minute video call on **HackerRank**, the platform the later coding rounds use too.
+
+| Part | Time | What happens |
+|------|------|--------------|
+| Introductions | 5–10 min | The interviewers introduce themselves; you walk through recent projects, and they may dig into the technical detail. Have 2–3 reasons for wanting Bloomberg ready already here. |
+| Problem(s) | 30–45 min | 1–2 **open-ended** problems: clarify and gather requirements first, then implement. Up to 45 minutes covers the main problem and its follow-ups. |
+| Your questions | 5–10 min | Impact, scale, projects, tech stack, culture. |
+
+The guide asks candidates **not to use AI tools** (ChatGPT, Copilot or similar) at any point in
+the technical interviews. Your code should **run** by the end: some teams execute it.
+
+**What the 2026 reports add:**
 
 - **Two problems in one slot is common.** A team phone screen asked
   [Add Two Numbers II](/problem/bb-add-two-numbers-ii) and then
@@ -26,8 +38,66 @@ What the 2026 reports describe:
   Schedules](/problem/bb-round-robin-schedule) the count depends on whether reordered rounds
   are a new schedule. Ask before coding; each problem's statement shows the rule it settles on.
 
-If your screen is 90 minutes with two problems, plan about 35 minutes for each problem,
-including the dry run, and keep 10 minutes for follow-ups and your own questions.
+**Timing.** In the guide's 60 minutes, two problems means about 20 minutes each, including the
+test run. Some candidates report a 90-minute slot with two problems; if your invitation says
+so, plan about 35 minutes per problem including the dry run, and keep 10 minutes for
+follow-ups and your own questions. Your invitation decides.
+
+## How you're scored
+
+The guide names four criteria. What each looks like in the room:
+
+| Criterion | What it means in practice |
+|-----------|---------------------------|
+| **Problem solving** | Break the problem down, ask clarifying questions, compare approaches by their trade-offs, take hints, and adapt when the requirements change. Optimal, simple or creative solutions score best. |
+| **Coding fluency** | Readable, well-structured code that handles the expected cases; the right data structures; error conditions and edge cases handled; and you test it. |
+| **Communication** | Explain clearly at the right level of detail, listen to the question actually asked, and adjust to the interviewer. |
+| **Culture add** | Collaboration, inclusivity and integrity; what you bring that's different. Shows in how you work with the interviewer, not only in the behavioural rounds. |
+
+The guide's own tips for the coding part, condensed: ask before you code (and when stuck);
+raise edge cases with the interviewer even if you won't handle them all; write a first version
+and then **refine** it, which they value; **drive** the conversation, proposing approaches and
+their pros and cons yourself; and watch the clock.
+
+## What interviewers say goes wrong
+
+Two Bloomberg engineers' advice in the guide, paraphrased:
+
+- **Don't marry your first solution.** If the interviewer suggests another approach, or asks
+  for one when you think you're done, you're probably off track: they're steering you. Being
+  able to change direction counts for more than finishing a weak algorithm.
+- **Think out loud, and offer options.** Early on there are no bad ideas. Give two or three
+  approaches and ask which one they'd like you to pursue: an interviewer who chose the
+  direction is on your side.
+- **Treat it like a work project.** Pin down the data and the contracts (inputs, outputs,
+  errors) before coding. If you hit a dead end or missed a requirement, step back and re-plan
+  rather than piling code onto a wrong assumption.
+- **Show real fluency.** Use the language's stronger features and the right advanced data
+  structures, not just loops and arrays; candidates who list a language but don't show it
+  stand out for the wrong reason.
+
+## Before the day
+
+- **Get used to HackerRank's editor.** The guide recommends it. The warm-ups in the guide's
+  practice list (below) are on HackerRank, so do a few there: some read their input from
+  standard input, as in the guide's screenshot.
+- **Know your stdin template** in case the problem reads input:
+
+  ```python
+  import sys
+
+  def main():
+      data = sys.stdin.read().split()   # all tokens; or sys.stdin.readline() per line
+      ...
+
+  if __name__ == "__main__":
+      main()
+  ```
+
+- **Pick your language deliberately.** The rounds are language-agnostic, but the guide says
+  interviewers may ask about the language your CV highlights. If you'll code in Python but your
+  CV is mostly another language, expect questions on both (the coding-round tab lists them).
+- **No AI tools** during any technical interview: practise the way you'll be tested.
 
 ## How to run each problem
 
@@ -156,11 +226,39 @@ DFS](/core#core-tree-dfs), [two pointers](/core#core-two-pointers), [heap](/core
 and [backtracking](/core#core-backtracking). On the [problem list](/), the topic filter shows
 every problem for each.
 
+## The guide's practice list
+
+The guide lists warm-up problems on HackerRank, one or two per topic. Five match a problem
+here; the rest are short, so do them on HackerRank to get used to the editor.
+
+| Topic | The guide's problems | Here |
+|-------|----------------------|------|
+| Arrays and strings | A Very Big Sum; Left Rotation | Do on HackerRank |
+| Lists | Insert a Node at a Position; Cycle Detection | [Linked List Cycle](/problem/linked-list-cycle) is Cycle Detection |
+| Stacks and queues | Balanced Brackets; Queue Using Two Stacks | [Valid Parentheses](/problem/valid-parentheses) is Balanced Brackets |
+| Hash maps | Ice Cream Parlor | [Two Sum](/problem/two-sum): the same idea (HackerRank wants 1-based indices) |
+| Sorting | Insertion Sort, parts 1 and 2 | Do on HackerRank |
+| Trees | Binary Tree Insertion; Height of a Binary Tree | Do on HackerRank |
+| Graphs (BFS, DFS) | Breadth First Search: Shortest Reach; Snakes and Ladders | [Fewest Hops Around Outages](/problem/fewest-hops) is the same BFS |
+| Recursion | Fibonacci Numbers | [Climbing Stairs](/problem/climbing-stairs) is the Fibonacci recurrence |
+
+The books it recommends for algorithms: *Cracking the Coding Interview* (McDowell),
+*Programming Interviews Exposed* (Mongan, Giguère, Suojanen, Kindler), *Programming Pearls*
+(Bentley) and *Introduction to Algorithms* (Cormen, Leiserson, Rivest, Stein).
+
 <!-- stage: bb-onsite -->
 
 ## The format
 
-What the reports describe:
+**What the guide says:** day 2 has a 60-minute coding interview (and a 60-minute system design
+interview, next tab), with the same shape as the screen: introductions, 30–45 minutes of
+problems, your questions. Expect 1–2 open-ended problems, and expect the discussion to go
+beyond the algorithm to **concurrency and thread safety, object-oriented design (polymorphism,
+encapsulation, inheritance), memory management and error handling**, plus questions on the
+language your CV highlights. The section [Language questions to have
+answers for](#bb-onsite-language-questions-to-have-answers-for) covers these.
+
+**What the 2026 reports describe:**
 
 - **Communication during implementation is graded.** In one onsite coding round the
   interviewer explicitly graded that the candidate kept narrating while writing the code, as
@@ -178,7 +276,7 @@ What the reports describe:
 - **Phone-screen questions come back.** [Round-Robin Tournament
   Schedules](/problem/bb-round-robin-schedule), [Candy Crush 1D](/problem/bb-candy-crush-1d)
   and [Meeting Rooms II](/problem/meeting-rooms-ii) were reported at both stages; their notes
-  are on the phone-screen tab.
+  are on the technical-screen tab.
 
 ## The reported questions
 
@@ -208,6 +306,49 @@ above the rest. The report's part 2 wording ("exactly one position") is off: `aa
 and any of three positions works, so it means "remove exactly one character". The
 generalisation in the report's notes is LeetCode 1224 (the longest prefix), which the app
 includes as part 3.
+
+## Language questions to have answers for
+
+Short answers in Python, with the Java contrast an interviewer may ask about. The [Python
+Reference](/reference#21-concurrency-in-one-page) has more on concurrency, and its [Java
+section](/reference#24-syntax-for-java-developers) maps the syntax.
+
+**Threads and the GIL.** In CPython's standard build, one thread runs Python bytecode at a
+time (the global interpreter lock). It's released while a thread waits on I/O, so threads
+speed up I/O-bound work; CPU-bound work needs processes (`ProcessPoolExecutor`). Python 3.13
+added an optional free-threaded build without the GIL, but the default build still has it. In
+Java, threads run truly in parallel.
+
+**Thread safety.** The GIL doesn't make your code thread-safe: `count += 1` is a read, an add
+and a write, and another thread can run in between. Protect shared state with
+`threading.Lock` (`with lock:`), pass work through `queue.Queue` (already thread-safe), or
+avoid sharing. Java equivalents: `synchronized` or `ReentrantLock`, `AtomicInteger`,
+`ConcurrentHashMap`, `BlockingQueue`.
+
+**Memory management.** CPython frees most objects at once by reference counting, when the last
+reference goes; a cyclic garbage collector (the `gc` module) cleans up reference cycles. Java
+uses a tracing, generational collector instead. Leaks in Python are references you forgot: a
+module-level cache, a list that only grows, a closure holding a large object. Remedies:
+bounded caches (`functools.lru_cache(maxsize=...)`), `weakref` for caches of objects owned
+elsewhere, `tracemalloc` to find what grows, and `__slots__` to shrink many small objects.
+
+**Object-oriented design.** Encapsulation is by convention: `_name` means internal,
+`__name` triggers name mangling, and `@property` adds validation without changing callers.
+Inheritance supports multiple bases, resolved by the method resolution order (`Cls.__mro__`);
+call the parent with `super()`. Polymorphism is mostly duck typing; to enforce an interface,
+use `abc.ABC` with `@abstractmethod`, or `typing.Protocol` for a structural interface. Define
+`__eq__` and `__hash__` together (equal objects must hash equally) and `__lt__` if objects go
+into a heap or get sorted.
+
+**Error handling.** Python has no checked exceptions: document what you raise. Catch the
+narrowest exception you can handle, never a bare `except:`; chain with `raise
+NewError(...) from err` so the cause survives; use `with` (context managers) or `finally` for
+cleanup; and define your own exception classes for your domain. Validate input at the
+boundary and fail loudly inside.
+
+**If your CV leads with Java**, be ready for Java depth too: the JVM heap and garbage
+collectors, the `java.util.concurrent` toolkit, `equals` and `hashCode` contracts, and
+checked against unchecked exceptions.
 
 ## Underground System: preparing for the variant
 
@@ -255,3 +396,160 @@ What "keeps narrating" sounds like in practice:
 - When you change your mind: say so and why, rather than going quiet while you rewrite.
 
 Keep it to decisions and reasons; reading the code aloud line by line doesn't help.
+
+<!-- stage: bb-design -->
+
+## The format
+
+**What the guide says:** a 60-minute interactive discussion on HackerRank's **whiteboard**
+tool. It can start with **a design you built**: its rationale and its impact. Then comes an
+open-ended problem, usually about **improving scalability and reliability**. The interviewer
+wants to see you go from high-level requirements to a design you could act on, and then down
+to the detailed problems.
+
+The guide's tips, condensed into the order you'd use them:
+
+1. **Clarify:** the core problem, the users, the load (users, requests per second, data
+   volume), latency, consistency and security needs.
+2. **Write the requirements:** what it must do (functional) and the qualities it needs
+   (scalability, reliability, cost).
+3. **Scope down** to a core you can cover in the time, and say what you're leaving out.
+4. **High-level design:** the main blocks (load balancers, APIs, services, databases, caches,
+   queues), the data flow, and a technology for each with a reason (for example Kafka for
+   messaging).
+5. **Deep dives:** how a key component works, the alternatives you rejected (relational or
+   NoSQL, and why), how it scales (horizontal scaling, sharding, replication), how it handles
+   failures (redundancy, failover, retries), and its consistency and integrity.
+6. Throughout: **think out loud, draw, take the interviewer's "what if" as a prompt, and lead**
+   the conversation from requirements to components.
+
+The app's [System Design page](/system-design#1-the-45-minute-flow) has this flow with timings,
+a [clarifying checklist](/system-design#2-clarifying-questions-a-checklist), [numbers for
+estimates](/system-design#3-back-of-the-envelope-numbers), [building
+blocks](/system-design#4-building-blocks) and [trade-offs](/system-design#5-trade-offs-to-have-ready).
+
+## A design you built
+
+Prepare one system you know end to end, so you can present it in five minutes and defend it
+for twenty. Write down:
+
+- **Context:** what it does, for whom, and your role in it (what you designed, not only what
+  the team built).
+- **Numbers:** users, requests per second, data volume, latency targets.
+- **The diagram:** practise redrawing it in two or three minutes with boxes and arrows, as on
+  the whiteboard tool.
+- **Two or three decisions** with the alternatives you rejected and why.
+- **Something that went wrong:** an incident or a bottleneck, how you found it, and the fix.
+- **Impact:** a metric that moved.
+- **What you'd change now**, and how it would scale to ten times the load.
+
+Keep confidential details out: describe the shape and the numbers' order of magnitude, not
+client names or internal system names.
+
+## Practice prompts
+
+Each prompt on the System Design page has a timer, clarifying questions, requirements, one
+reasonable design and trade-offs.
+
+**Bloomberg-style** (written for this round; not reported questions):
+
+- [Live prices on every terminal](/system-design#sd-bb-market-data): fan-out of market data to
+  hundreds of thousands of clients; snapshots and sequence numbers; slow consumers.
+- [Price alerts: late, duplicated and lost](/system-design#sd-bb-price-alerts): an existing
+  service to diagnose and make reliable; the guide's "scalability and reliability
+  improvements" focus, and production incident reasoning.
+
+**Also good for this round:**
+
+- [API rate limiting](/system-design#sd-rate-limiter) and [Notification
+  service](/system-design#sd-notifications): classic building blocks.
+- [Our dashboard is slow](/system-design#sd-slow-dashboard): performance debugging, which the
+  guide lists.
+- [Job scheduler](/system-design#sd-job-scheduler) and [Webhook
+  delivery](/system-design#sd-webhooks): retries, idempotency and failure handling.
+- [Meeting-room booking for an office](/system-design#sd-sd-room-booking): API design and
+  object modelling, also on the guide's list.
+
+The books the guide recommends: *Designing Data-Intensive Applications* (Kleppmann), *Grokking
+the System Design Interview* (Educative) and *System Design Interview: An Insider's Guide*
+(Alex Xu).
+
+<!-- stage: bb-leadership -->
+
+## The format
+
+**What the guide says:** day 3 is onsite or virtual.
+
+| Interview | Time | Content |
+|-----------|------|---------|
+| Team lead | 30–45 min | Technical and behavioural questions |
+| Manager | 30 min | Technical and behavioural questions |
+| HR | 30 min | Behavioural questions, then logistics |
+
+Most managers want a high-level technical discussion of your current and past roles; some ask
+a follow-up design or logical-thinking question. Both rounds are also your chance to learn
+about the team and its plans.
+
+## The themes to prepare
+
+The guide lists the kinds of scenario questions asked. Grouped, with what each checks:
+
+| Theme | Questions like | What they're checking |
+|-------|----------------|-----------------------|
+| Technical judgement | What tech stack would you use? Why that architecture over another? How would you scale and optimise this design? | You can justify choices with trade-offs, not habits |
+| Delivery | What challenges did you face, and how did you overcome them? What metrics did you use to judge technical work? If you led it again, what would you do differently? | You measure outcomes and learn from them |
+| Influence | A time you worked with difficult stakeholders, or challenged the status quo | You disagree well and get to a decision |
+| Leadership | A time you led a high-performing team or improved one; a time you led an initiative or introduced something new (technical or people-focused) | You make others better, not only yourself |
+| Collaboration | An example of working with other teams | You get things done across boundaries |
+| Motivation | Why Bloomberg? Why leave your current role? | You've thought about it; the answer is specific |
+
+Answer the behavioural ones with **STAR** (Situation, Task, Action, Result): a real past
+example, your own actions ("I", not "we"), and a result you can measure. The [Role
+Prep](/fde#behavioural-stories-to-prepare-star-2-minutes-each) page has a story bank and the
+method for hypothetical questions.
+
+## Map your stories to Bloomberg's values
+
+The guide lists four values. Have at least one story for each; one strong story can cover two.
+
+| Value | What the guide means | A story about... |
+|-------|----------------------|------------------|
+| **Innovate** | Try new approaches, take calculated risks, know when to start over, solve problems before being asked | A risk you took or proposed, and what happened; a time you stopped and changed course |
+| **Collaborate** | Build trust and a network, share information at the right level of detail, seek other views | Getting something done that needed another team; changing your mind after hearing another view |
+| **Know your customer** | Anticipate stakeholders' needs, understand the business, act with urgency for the customer | Something you built because you understood what a user needed before they asked |
+| **Do the right thing** | Integrity, following and enforcing the rules, escalating appropriately, protecting confidential information | A time you raised a problem that was easier to ignore |
+
+## Why Bloomberg
+
+The guide asks for **2–3 specific reasons**, in the first technical rounds as well as here.
+Specific means tied to what Bloomberg is and to what you want. From the guide: Bloomberg
+describes itself as **a data company first** (collecting, cleaning, enriching and delivering
+financial data), known for the **Terminal** (over 10,000 applications, used by more than
+330,000 people in finance), **Bloomberg Data** (around 35 million instruments from 330+
+exchanges and 5,000+ contributors) and **Bloomberg Media**. Connect one of those to work
+you've done or want to do (real-time data at scale, reliability for users who act on it,
+a particular team's product), and say why now.
+
+## Questions to ask
+
+The team leads and managers usually have years at Bloomberg and know the plans. Good questions
+show you're thinking about the work:
+
+- What does the team own, and who uses it? What would I work on in my first three months?
+- What's the hardest scaling or reliability problem the team has right now?
+- How are technical decisions made and written down? How does code review work?
+- What does on-call look like, and what was the last serious incident?
+- How do engineers grow here: what separates a senior engineer from the next level?
+- How does the team work with others (data, product, other engineering groups)?
+
+## HR
+
+The last conversation, with your recruiter or an HR business partner, covers how you support
+and grow teams and what you value, then logistics. Have ready:
+
+- **What you're looking for** in your next role, and how this one fits, in your own words.
+- **Complex situations you've handled** and how you approached them.
+- **Your other processes:** other interviews or offers, and any deadlines. The guide asks you to
+  flag urgency and concerns here, so be open about timing.
+- **Compensation:** a considered range, and what matters beyond base pay.
+- **Timeline:** your notice period and earliest start date.

@@ -15,8 +15,12 @@
             <strong>{{ st.title }}</strong>
             <span class="stage-meta">{{ st.meta }}</span>
             <span class="stage-blurb">{{ st.blurb }}</span>
+            {% if st.problems %}
             <span class="stage-progress"><span class="bar"><span></span></span>
               <span class="small muted"><span class="done">0</span> / {{ st.problems|length }} solved</span></span>
+            {% elif st.card_note %}
+            <span class="stage-progress small muted">{{ st.card_note }}</span>
+            {% endif %}
           </span>
         </a>
       </li>
@@ -30,6 +34,7 @@
       <aside class="stage-side">
         <div class="side-block">
           <div class="side-title">Practice · {{ st.title }}</div>
+          {% if st.problems %}
           <ol class="stage-problems">
             {% for p in st.problems %}
             <li data-id="{{ p.id }}">
@@ -38,6 +43,7 @@
             </li>
             {% endfor %}
           </ol>
+          {% endif %}
           {% if st.side_extra %}<p class="small side-extra">{{ st.side_extra }}</p>{% endif %}
         </div>
         <nav class="side-block" aria-label="On this page">
@@ -67,6 +73,7 @@
 
     tabs.forEach(function (card) {
       var ids = card.dataset.ids ? card.dataset.ids.split(",") : [], done = 0;
+      if (!card.querySelector(".done")) return;    // a stage with no coding problems
       ids.forEach(function (id) { if (solved(id)) done++; });
       card.querySelector(".done").textContent = done;
       card.querySelector(".bar span").style.width = (ids.length ? 100 * done / ids.length : 0) + "%";

@@ -275,11 +275,36 @@ def stripe_stages():
 
 
 BLOOMBERG_STAGES = [
-    {"id": "bb-phone", "id_prefix": "bb-phone-", "title": "Phone screen", "meta": "Live · 60–90 minutes · often two problems",
-     "blurb": "LeetCode-style problems in a shared editor; you run your own examples and dry runs."},
-    {"id": "bb-onsite", "id_prefix": "bb-onsite-", "title": "Onsite coding", "meta": "Live · one problem with follow-ups per round",
-     "blurb": "Design-a-class and follow-up questions; talking while you code is graded."},
+    {"id": "bb-phone", "id_prefix": "bb-phone-", "title": "Technical screen",
+     "meta": "Day 1 · HackerRank · 60 minutes · 1–2 problems",
+     "blurb": "Open-ended coding problems; clarify first, then code, test and refine out loud."},
+    {"id": "bb-onsite", "id_prefix": "bb-onsite-", "title": "Coding round",
+     "meta": "Day 2 · 60 minutes · 1–2 problems",
+     "blurb": "Harder follow-ups, plus questions on concurrency, OOP, memory and your language."},
+    {"id": "bb-design", "id_prefix": "bb-design-", "title": "System design",
+     "meta": "Day 2 · 60 minutes · HackerRank whiteboard",
+     "blurb": "A design you built, then an open-ended problem about scale and reliability.",
+     "card_note": "Design prompts, no coding problems"},
+    {"id": "bb-leadership", "id_prefix": "bb-leadership-", "title": "Leadership & HR",
+     "meta": "Day 3 · team lead, manager, HR · 30–45 minutes each",
+     "blurb": "Technical and behavioural questions, STAR stories, why Bloomberg, then logistics.",
+     "card_note": "Stories and questions to prepare"},
 ]
+
+
+def bloomberg_stages():
+    stages = company_stages("BLOOMBERG.md", BLOOMBERG_STAGES, ALL_PROBLEMS)
+    design = url_for("system_design")
+    for st in stages:
+        if st["id"] == "bb-design":
+            st["side_extra"] = Markup(
+                f'Practise on the <a href="{design}">System Design</a> page: the two Bloomberg-style prompts '
+                f'(<a href="{design}#sd-bb-market-data">live prices</a>, '
+                f'<a href="{design}#sd-bb-price-alerts">price alerts</a>) and the ones listed in this tab.')
+        elif st["id"] == "bb-leadership":
+            st["side_extra"] = Markup(
+                f'STAR stories and questions to ask: <a href="{url_for("fde_page")}">Role Prep</a>.')
+    return stages
 
 
 @app.get("/stripe")
@@ -295,11 +320,11 @@ def stripe_page():
 def bloomberg_page():
     return render_template(
         "company.html", company="Bloomberg", storage_key="bloomberg:stage",
-        stages=company_stages("BLOOMBERG.md", BLOOMBERG_STAGES, ALL_PROBLEMS),
-        intro="Bloomberg's software engineering interviews are live coding rounds on classic data "
-              "structures and algorithms: a phone screen, then onsite coding. Each stage has the "
-              "questions reported in 2026, how the round runs, and its practice problems, including "
-              "the pairs that were asked together. Pick a stage.")
+        stages=bloomberg_stages(),
+        intro="Bloomberg's process, as its own candidate guide describes it: a recruiter call, then a "
+              "60-minute coding screen on day 1, a coding round and a system design round on day 2, and "
+              "team lead, manager and HR interviews on day 3. Each stage below combines that guide with "
+              "the questions reported in 2026. Pick a stage.")
 
 
 @app.get("/google")

@@ -474,4 +474,72 @@ PROMPTS = [
             "Instant notifications (responsive, noisy) vs batched digests.",
         ],
     },
+    {
+        "id": "bb-market-data",
+        "title": "Live prices on every terminal",
+        "level": "Bloomberg-style",
+        "brief": "A financial data company receives price updates from about 330 exchanges, covering tens of millions of instruments. About 300,000 users run a desktop terminal; each watches a few hundred instruments and expects prices to update live. Design the path from the exchange feeds to the screen, then explain how it scales and what happens when each part fails. (A practice prompt in the style of the Bloomberg guide's design round, not a reported question.)",
+        "clarify": [
+            "How fresh must a price be on screen: under 100 ms, under a second? Is this for display, or do people trade on it?",
+            "Must a client see every tick, or is the latest price enough? (Display usually needs only the latest.)",
+            "Is ordering needed per instrument only, or across instruments?",
+            "Peak rates: how many updates per second at market open, and how skewed (a few very busy instruments)?",
+            "Entitlements: can every user see every exchange, or only what they pay for?",
+            "Where are the users: one region or worldwide? What happens when a user's connection drops?",
+        ],
+        "requirements": """
+- **Must have:** subscribe and unsubscribe to instruments; live updates in order per instrument; on connect or reconnect, the current price at once (a snapshot), then updates; only entitled data.
+- **Should have:** slow clients don't slow anyone else; per-region delivery; history and replay for debugging.
+- **Scale (state your assumptions):** 300,000 users x a few hundred subscriptions is on the order of 100 million subscriptions, but most instruments are quiet; the load is a burst of updates on a small set of busy instruments at market open. Fan-out, not ingest, is the hard part.
+""",
+        "design": """
+- **Feed handlers** per exchange, run as redundant pairs reading both of the exchange's feeds (many exchanges publish two identical feeds; keep the first copy of each message). They normalise prices to one internal format and stamp each update with a **per-instrument sequence number**.
+- **Bus:** publish updates to a topic partitioned by instrument (a log such as Kafka for durability and replay, or multicast inside the data centre when latency matters most). Partitioning by instrument keeps each instrument's updates in order.
+- **Last-value cache:** per partition, a service that keeps the latest price and sequence number of every instrument, rebuilt from the log after a restart. It answers snapshot requests.
+- **Edge gateways** in each region hold the clients' long-lived connections (TCP or WebSocket). Each gateway keeps a table instrument -> connections and subscribes upstream only to instruments someone on it watches, so quiet instruments cost nothing. Entitlements are checked when a client subscribes.
+- **Snapshot then deltas:** on subscribe, send the snapshot from the cache, then only updates with a higher sequence number. A client that sees a gap in sequence numbers asks for a fresh snapshot.
+- **Slow clients:** conflate per connection: keep only the latest update per instrument and send when the socket can take more, so a slow client sees fewer intermediate prices but never stale ones, and never blocks the gateway.
+- **Failures:** a feed handler pair survives one machine; the bus is replicated; a cache rebuilds from the log; a gateway is stateless apart from its subscriptions, so its clients reconnect elsewhere with jittered backoff, resubscribe, and get snapshots. A region can fail over to another one, at higher latency.
+- **Busy instruments:** tiers of gateways form a fan-out tree, so one upstream message reaches millions of connections without one machine sending them all.
+""",
+        "tradeoffs": [
+            "Conflation (bounded memory, fresh prices) vs every tick (complete, but a slow client builds an unbounded backlog).",
+            "A durable log (replay, simple recovery, milliseconds of latency) vs multicast (microseconds, but no durability; gaps must be filled from elsewhere).",
+            "Ordering per instrument (cheap, partitionable) vs across instruments (needs a single sequencer: a bottleneck).",
+            "Gateways that only subscribe upstream on demand (less traffic) vs receiving everything (simpler, faster first update).",
+            "A reconnect storm after a gateway fails: jittered backoff and snapshot rate limits vs faster recovery.",
+        ],
+    },
+    {
+        "id": "bb-price-alerts",
+        "title": "Price alerts: late, duplicated and lost",
+        "level": "Bloomberg-style",
+        "brief": "Users set alerts such as 'tell me when this stock goes above 200'. The existing service checks every alert against the latest prices every few seconds. At market open it falls behind and alerts arrive minutes late; some alerts fire twice; after deploys a few never fire. Find out what's wrong, then redesign it to scale and be reliable. (A practice prompt in the style of the Bloomberg guide's scalability and reliability focus, not a reported question.)",
+        "clarify": [
+            "How many alerts in total, and how many instruments do they cover? How fast must an alert fire after the price crosses?",
+            "How are alerts delivered (terminal pop-up, email, mobile push), and is a duplicate worse than a short delay?",
+            "Does 'goes above 200' mean the price crosses 200, or is above 200 when checked? Does a spike that comes back within a second count?",
+            "Does an alert fire once and stop, or re-arm?",
+            "What does the current service look like, and what do its metrics show at market open?",
+        ],
+        "requirements": """
+- **Must have:** every alert fires once, within seconds of its condition being met, including across crashes and deploys; no alert fires twice from the user's point of view.
+- **Should have:** keeps up at market open as alerts and update rates grow; visibility (lag, backlog, fired per minute).
+- **Scale:** the current design does work proportional to all alerts every cycle, whatever the market does; the target is work proportional to the updates and the alerts that actually fire.
+""",
+        "design": """
+- **Diagnose first, with numbers:** the lag from price time to alert time, the duration of a check cycle against the number of alerts, retries in the notification path, and what happens to in-flight work on shutdown. Likely findings: the full scan grows with alerts (late), retries without an idempotency key (twice), work acknowledged before it was done, or kept only in memory (lost on deploy).
+- **Event-driven evaluation:** consume price updates partitioned by instrument. A worker owns a set of instruments and keeps, per instrument, its active "above" thresholds in a min-heap and its "below" thresholds in a max-heap. An update pops only the alerts it crosses: O(log n) per fired alert, nothing for the rest.
+- **Durable state:** alerts live in a database; a worker loads its instruments' active alerts at start and applies new and cancelled alerts from a change stream. It commits its position in the price stream only after the alerts it fired are recorded.
+- **Firing once:** mark the alert fired with a conditional update (active -> fired), and in the same transaction write the notification to an outbox table (the transactional outbox). A sender delivers from the outbox using the alert id as the idempotency key, so a retry or a replay can't notify twice.
+- **Bursts:** add partitions and workers ahead of market open; if updates are batched for speed, evaluate each batch's high and low, not just its last price, or a spike inside the batch is missed.
+- **Deploys:** graceful shutdown (stop consuming, finish, commit), rolling restarts with partition hand-over, and an alert on consumer lag.
+""",
+        "tradeoffs": [
+            "At-least-once delivery plus idempotency keys (simple, standard) vs exactly-once machinery (complex, rarely end to end).",
+            "In-memory heaps per instrument (fast; must be rebuilt after a restart) vs querying the database on every update (simple; too slow at market open).",
+            "Batching updates (throughput) vs per-update evaluation (latency); batch high/low keeps spikes visible.",
+            "Partitioning by instrument (ordered, local) vs by user (even load); very popular instruments may need their alerts split further.",
+        ],
+    },
 ]
