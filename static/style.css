@@ -1113,3 +1113,25 @@ a.link-button.primary:hover { background: var(--accent-hover); }
   .stage-side nav.side-block { display: none; }
   .stage-blurb { display: none; }
 }
+
+/* Topic filter on the problem list */
+.topic-filter { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
+.topic-filter select { font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); max-width: 100%; }
+.topic-panel { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 10px; background: var(--surface);
+  padding: 12px 16px; margin: -8px 0 22px; }
+.topic-panel .topic-templates { margin: 0 0 8px; }
+.topic-panel .topic-templates .tag { margin-right: 6px; text-decoration: none; }
+.topic-guide { margin: 4px 0 0; padding-left: 18px; }
+.topic-guide li { margin: 3px 0; }
+
+/* 80/20 page: intuition, steps and the by-topic guide */
+.core-intuition { margin: 4px 0 10px; }
+.core-intuition .prose p { margin: 0; }
+.core-recipe { margin: 0 0 10px; padding-left: 20px; font-size: 14px; }
+.core-recipe li { margin: 2px 0; }
+.core-recipe li p { margin: 0; }
+.core-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px 16px; }
+.core-topic { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; background: var(--surface); }
+.core-topic summary { cursor: pointer; font-weight: 600; }
+.core-topic .topic-guide { font-size: 14px; }

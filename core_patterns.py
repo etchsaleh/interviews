@@ -206,6 +206,96 @@ assert min_capacity([3, 2, 2, 4, 1, 4], 3) == 6
                    "981 Time Based Key-Value Store", "1146 Snapshot Array"],
     },
     {
+        "id": "graph-dfs",
+        "name": "Graph DFS: adjacency list, visited set",
+        "tier": 1,
+        "signals": [
+            "the input is **pairs or relations**: A converts to B, X inherits from Y, a and b worked together",
+            "\"can A reach B?\", \"everything connected to A\", \"how many groups?\"",
+            "a value **along the path** (multiply exchange rates, add up depths)",
+            "\"detect a cycle\" in dependencies or references",
+        ],
+        "template": '''from collections import defaultdict
+
+
+def build_graph(edges, directed=False):
+    graph = defaultdict(list)
+    for a, b in edges:
+        graph[a].append(b)
+        if not directed:
+            graph[b].append(a)
+    return graph
+
+
+def reachable(graph, start):
+    """Every node reachable from start. Iterative: no recursion limit."""
+    seen = {start}
+    stack = [start]
+    while stack:
+        node = stack.pop()
+        for nxt in graph.get(node, ()):
+            if nxt not in seen:              # the visited set stops cycles looping forever
+                seen.add(nxt)
+                stack.append(nxt)
+    return seen
+
+
+def path_value(graph, start, goal):
+    """graph: node -> [(next, weight)]. Product of the weights along a path (exchange rates)."""
+    seen = {start}
+    stack = [(start, 1.0)]                   # carry the value so far with each node
+    while stack:
+        node, value = stack.pop()
+        if node == goal:
+            return value
+        for nxt, weight in graph.get(node, ()):
+            if nxt not in seen:
+                seen.add(nxt)
+                stack.append((nxt, value * weight))
+    return None
+
+
+def has_cycle(graph):
+    """Directed graph: a cycle means meeting a node that is still on the current path."""
+    state = {}                               # node -> "on path" or "done"
+
+    def visit(node):
+        state[node] = "on path"
+        for nxt in graph.get(node, ()):
+            if state.get(nxt) == "on path":
+                return True
+            if nxt not in state and visit(nxt):
+                return True
+        state[node] = "done"
+        return False
+
+    return any(visit(node) for node in list(graph) if node not in state)
+''',
+        "check": '''
+g = build_graph([("a", "b"), ("b", "c"), ("d", "e")])
+assert reachable(g, "a") == {"a", "b", "c"} and reachable(g, "e") == {"d", "e"}
+assert reachable(g, "z") == {"z"}
+rates = defaultdict(list)
+for a, b, r in [("USD", "EUR", 0.9), ("EUR", "GBP", 0.85)]:
+    rates[a].append((b, r))
+    rates[b].append((a, 1 / r))
+assert abs(path_value(rates, "USD", "GBP") - 0.765) < 1e-9
+assert abs(path_value(rates, "GBP", "USD") - 1 / 0.765) < 1e-9
+assert path_value(rates, "USD", "JPY") is None and path_value(rates, "USD", "USD") == 1.0
+assert has_cycle({"a": ["b"], "b": ["c"], "c": ["a"]})
+assert not has_cycle({"a": ["b", "c"], "b": ["c"], "c": []})
+assert not has_cycle(build_graph([("x", "y")], directed=True))
+''',
+        "complexity": "O(V + E).",
+        "gotcha": "Mark a node as seen when you **push** it, not when you pop it, or it gets pushed many times. For an undirected graph, add both directions; for rates, add the reverse edge as `1 / rate`. Recursive DFS hits Python's limit around 1,000 deep: use the stack version for big inputs.",
+        "anchor": "team-groups",
+        "transfer": ["stripe-currency-converter", "g-template-expand", "stripe-rbac"],
+        "solves": ["547 Number of Provinces", "323 Number of Connected Components", "399 Evaluate Division",
+                   "133 Clone Graph", "841 Keys and Rooms", "1971 Find if Path Exists in Graph",
+                   "785 Is Graph Bipartite?", "690 Employee Importance", "207 Course Schedule (cycle check)",
+                   "802 Find Eventual Safe States"],
+    },
+    {
         "id": "grid",
         "name": "Grid BFS / DFS (flood fill)",
         "tier": 1,
@@ -517,6 +607,79 @@ assert max_overlap([(1, 2), (2, 3)]) == 1
                    "435 Non-overlapping Intervals", "452 Minimum Number of Arrows", "986 Interval List Intersections",
                    "1094 Car Pooling", "759 Employee Free Time"],
     },
+    {
+        "id": "parse-simulate",
+        "name": "Parse, then simulate (practical rounds)",
+        "tier": 1,
+        "signals": [
+            "the input is **text**: CSV rows, log lines, commands, one string of events",
+            "rules applied in order over time (balances, states, schedules), often by timestamp",
+            "a multi-part spec where each part adds a rule, and an exact output format",
+        ],
+        "template": '''from collections import defaultdict
+from dataclasses import dataclass
+
+
+@dataclass
+class Event:
+    time: int
+    account: str
+    kind: str
+    amount: int                              # integer cents: never floats for money
+
+
+def parse(lines):
+    """One record per line: 'time,account,kind,amount'. Convert types once, here."""
+    events = []
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue                         # skip blank lines
+        time, account, kind, amount = (field.strip() for field in line.split(","))
+        events.append(Event(int(time), account, kind, int(amount)))
+    return events
+
+
+def simulate(events):
+    balances = defaultdict(int)
+    rejected = []
+
+    def deposit(e):
+        balances[e.account] += e.amount
+        return True
+
+    def withdraw(e):
+        if balances[e.account] < e.amount:
+            return False                     # a rule: no overdrafts
+        balances[e.account] -= e.amount
+        return True
+
+    handlers = {"deposit": deposit, "withdraw": withdraw}   # a new part = a new handler
+    for e in sorted(events, key=lambda e: e.time):          # sorted() is stable: ties keep input order
+        if not handlers[e.kind](e):
+            rejected.append(e)
+    return dict(balances), rejected
+
+
+def report(balances):
+    return [f"{account}: {cents // 100}.{cents % 100:02d}" for account, cents in sorted(balances.items())]
+''',
+        "check": '''
+events = parse(["3,bob,withdraw,500", "1, bob, deposit, 1000", "", "2,amy,deposit,250", "4,amy,withdraw,300"])
+balances, rejected = simulate(events)
+assert balances == {"bob": 500, "amy": 250}
+assert [e.time for e in rejected] == [4]
+assert report(balances) == ["amy: 2.50", "bob: 5.00"]
+''',
+        "complexity": "O(n log n) for the sort; each event is O(1) with dicts.",
+        "gotcha": "Read the whole spec and every example before coding, and write down each tie-break. Keep parsing, rules and output separate so a new part changes one function. Run the given example first.",
+        "anchor": "stripe-transaction-fees",
+        "transfer": ["stripe-split-tender", "stripe-async-events", "rw-inventory-reorder"],
+        "solves": ["2043 Simple Bank System", "1472 Design Browser History", "68 Text Justification",
+                   "588 Design In-Memory File System", "1797 Design Authentication Manager",
+                   "635 Design Log Storage System", "722 Remove Comments", "468 Validate IP Address",
+                   "937 Reorder Data in Log Files", "2034 Stock Price Fluctuation"],
+    },
     # ------------------------------------------------------------------ tier 2
     {
         "id": "prefix-sum",
@@ -654,6 +817,60 @@ assert len(permutations([1, 2, 3])) == 6 and [3, 1, 2] in permutations([1, 2, 3]
         "solves": ["78 Subsets", "90 Subsets II", "46 Permutations", "47 Permutations II", "39 Combination Sum",
                    "40 Combination Sum II", "77 Combinations", "17 Letter Combinations of a Phone Number",
                    "22 Generate Parentheses", "79 Word Search", "51 N-Queens", "131 Palindrome Partitioning"],
+    },
+    {
+        "id": "greedy",
+        "name": "Greedy: sort, then take the best choice now",
+        "tier": 2,
+        "signals": [
+            "\"maximum number of ...\" / \"fewest ... needed\" after choosing an order",
+            "keep the most non-overlapping intervals, fewest arrows, fewest boats",
+            "a choice you never need to undo (\"can I reach the end?\", \"take the longest match\")",
+        ],
+        "template": '''def max_non_overlapping(intervals):
+    """Most intervals kept with no overlap: always keep the one that ENDS first."""
+    count, last_end = 0, float("-inf")
+    for start, end in sorted(intervals, key=lambda iv: iv[1]):
+        if start >= last_end:                # touching ends don't overlap here
+            count += 1
+            last_end = end
+    return count
+
+
+def can_jump(steps):
+    """Jump Game: steps[i] is the longest jump from i. Track only the farthest reachable index."""
+    farthest = 0
+    for i, step in enumerate(steps):
+        if i > farthest:
+            return False                     # i can't be reached
+        farthest = max(farthest, i + step)
+    return True
+
+
+def min_boats(weights, limit):
+    """At most two people per boat: pair the heaviest with the lightest when they fit."""
+    weights = sorted(weights)
+    left, right, boats = 0, len(weights) - 1, 0
+    while left <= right:
+        if weights[left] + weights[right] <= limit:
+            left += 1                        # the lightest rides along
+        right -= 1                           # the heaviest always leaves
+        boats += 1
+    return boats
+''',
+        "check": '''
+assert max_non_overlapping([(1, 2), (2, 3), (3, 4), (1, 3)]) == 3
+assert max_non_overlapping([]) == 0
+assert can_jump([2, 3, 1, 1, 4]) and not can_jump([3, 2, 1, 0, 4]) and can_jump([0])
+assert min_boats([3, 2, 2, 1], 3) == 3 and min_boats([1, 2], 3) == 1 and min_boats([3, 5, 3, 4], 5) == 4
+''',
+        "complexity": "Usually O(n log n) for the sort, then one O(n) pass.",
+        "gotcha": "Greedy is only right when you can say why the choice never hurts (an **exchange argument**: any best answer can be changed to include it). Try a 3- or 4-item counterexample first; if greedy fails it, the problem is DP.",
+        "anchor": "stripe-money-transfer",
+        "transfer": ["gs-tokenize", "g-rental-fleet", "g-lr-swaps"],
+        "solves": ["435 Non-overlapping Intervals", "452 Minimum Number of Arrows to Burst Balloons", "55 Jump Game",
+                   "45 Jump Game II", "881 Boats to Save People", "134 Gas Station", "763 Partition Labels",
+                   "406 Queue Reconstruction by Height", "1029 Two City Scheduling", "621 Task Scheduler"],
     },
     {
         "id": "dp-1d",
@@ -1004,16 +1221,19 @@ SPOT = [
     ("Minimum eating speed so that all banana piles are finished within h hours.", "binary-search", []),
     ("Find the minimum of a sorted array that was rotated at an unknown pivot.", "binary-search", []),
     ("Split an array into k contiguous parts minimising the largest part's sum.", "binary-search", ["dp-2d"]),
-    ("Count the islands of 1s in a 2-D grid.", "grid", ["union-find"]),
+    ("Count the islands of 1s in a 2-D grid.", "grid", ["union-find", "graph-dfs"]),
     ("Every minute, rotten oranges rot their fresh neighbours. How long until all are rotten?", "grid", ["graph-bfs"]),
     ("Which cells can drain water to both the Pacific (top/left) and Atlantic (bottom/right) edges?", "grid", []),
+    ("Given exchange rates for some currency pairs, convert an amount between two currencies.", "graph-dfs", ["graph-bfs"]),
+    ("Given equations like a / b = 2.0 and b / c = 3.0, answer queries like a / c.", "graph-dfs", ["graph-bfs", "union-find"]),
+    ("Config values can reference other keys; report whether any key refers back to itself.", "graph-dfs", ["topo"]),
     ("Fewest one-letter changes to turn one word into another, each step a dictionary word.", "graph-bfs", []),
     ("Fewest turns of a 4-wheel combination lock to reach a target, avoiding dead-end combinations.", "graph-bfs", []),
-    ("Given course prerequisites, can you finish every course?", "topo", []),
+    ("Given course prerequisites, can you finish every course?", "topo", ["graph-dfs"]),
     ("Given a list of words sorted in an alien alphabet, recover the alphabet's letter order.", "topo", []),
     ("Edges arrive one at a time. After each, how many connected components are there?", "union-find", []),
-    ("Merge user accounts that share at least one email address.", "union-find", ["grid"]),
-    ("Given n nodes and an edge list, is the graph a valid tree?", "union-find", ["graph-bfs", "topo"]),
+    ("Merge user accounts that share at least one email address.", "union-find", ["graph-dfs"]),
+    ("Given n nodes and an edge list, is the graph a valid tree?", "union-find", ["graph-bfs", "graph-dfs"]),
     ("Return the diameter (longest path between any two nodes) of a binary tree.", "tree-dfs", []),
     ("Find the lowest common ancestor of two nodes in a binary tree.", "tree-dfs", []),
     ("Is a binary tree a valid binary search tree?", "tree-dfs", []),
@@ -1024,12 +1244,17 @@ SPOT = [
     ("Minimum number of meeting rooms so that no meetings overlap.", "intervals", ["heap"]),
     ("Insert a new interval into a sorted list of non-overlapping intervals, merging as needed.", "intervals", []),
     ("Can a person attend every meeting in a list?", "intervals", []),
+    ("Process lines like '3,bob,withdraw,500' in time order and print each balance, rejecting overdrafts.", "parse-simulate", ["design"]),
+    ("Read a CSV of transactions and print each merchant's total fees, formatted to two decimals.", "parse-simulate", ["hashmap"]),
     ("Count contiguous subarrays (numbers may be negative) whose sum is exactly k.", "prefix-sum", []),
     ("Return an array where each element is the product of all the others, without division.", "prefix-sum", []),
     ("Longest contiguous subarray with an equal number of 0s and 1s.", "prefix-sum", []),
     ("For each day, how many days until a warmer temperature?", "stack", []),
     ("Largest rectangle that fits under a histogram.", "stack", []),
     ("Decode a string like 3[a2[c]] into accaccacc.", "stack", []),
+    ("Remove the fewest intervals so that the rest don't overlap.", "greedy", ["intervals"]),
+    ("Each boat holds at most two people under a weight limit. Fewest boats for everyone?", "greedy", ["two-pointers"]),
+    ("Each value is the longest jump from that index. Can you reach the last index?", "greedy", ["dp-1d"]),
     ("Generate every valid combination of n pairs of parentheses.", "backtracking", []),
     ("Return all permutations of a list of distinct numbers.", "backtracking", []),
     ("Place n queens on an n × n board so none attack each other: list every arrangement.", "backtracking", []),
@@ -1051,3 +1276,177 @@ SPOT = [
     ("Length of the longest strictly increasing subsequence, in O(n log n).", "lis", []),
 ]
 SPOT = [{"prompt": p, "answer": a, "also": also} for p, a, also in SPOT]
+
+# Why each template works (the mental model to rebuild it from) and the steps to apply it.
+INTUITION = {
+    "hashmap": {
+        "intuition": "A nested loop asks \"have I already seen something that fits this one?\" by scanning everything before it. A dict remembers what you've seen, keyed by exactly what you'll look for later, so that question costs O(1). The skill is choosing the key: the partner (`target - x`), a normalised form (the sorted letters of a word), or the item itself when you're counting.",
+        "recipe": ["Write the nested-loop brute force and name what the inner loop searches for.",
+                   "Make that the dict key; decide what the value holds (an index, a count, a list).",
+                   "One pass: look up first, then insert the current item.",
+                   "Say it: O(n) time, O(n) space."],
+    },
+    "window": {
+        "intuition": "Checking every substring is O(n²). But if adding `items[right]` makes the window invalid, every longer window starting at the same `left` is invalid too, so `left` can move on and never come back. Both ends only move forward, so each index enters and leaves once. This needs a rule that shrinking can't break: counts, distinct values, sums of non-negative numbers.",
+        "recipe": ["Write the rule that makes a window invalid as one condition.",
+                   "Pick the state that answers it in O(1): a Counter, a running sum.",
+                   "Grow with `right`; shrink with `left` while invalid; record when valid.",
+                   "Longest: record after shrinking. Shortest: record inside the shrink loop."],
+    },
+    "two-pointers": {
+        "intuition": "On sorted data, the sum at `(left, right)` tells you which pointer is useless. If the sum is too small, `left` can't be in any answer: it's already paired with the largest value left. Each move discards a whole row or column of the n × n table of pairs, so one pass covers them all.",
+        "recipe": ["Sort, if order doesn't matter (or the input is already sorted).",
+                   "Start at both ends and compare with the target.",
+                   "Move the pointer whose remaining pairs are all impossible, and say why.",
+                   "Triples: fix one item, run the pair scan on the rest, skip duplicates."],
+    },
+    "binary-search": {
+        "intuition": "Binary search needs a yes/no question whose answers run no, no, ..., yes, yes. Each check halves the range where the switch can be. \"Search the answer\" works because feasibility is monotonic: if capacity 15 ships everything in time, so does 16. You never need a formula for the answer, only a fast way to check a guess.",
+        "recipe": ["Write `ok(x)` and check that it goes from false to true exactly once.",
+                   "`lo` = the smallest possible answer, `hi` = a value that surely works.",
+                   "Loop: `hi = mid` if `ok(mid)`, else `lo = mid + 1`.",
+                   "Cost: log(range) checks × the cost of one check."],
+    },
+    "graph-dfs": {
+        "intuition": "Many \"relationship\" problems are graphs once you write each pair as an edge: currency A converts to B, a role inherits from another, two people worked together. Build an adjacency list, then explore from a node with a stack and a `seen` set. The `seen` set is what stops cycles looping forever. Anything you collect along the way (a product of rates, a depth) travels with the node on the stack.",
+        "recipe": ["Turn the input into edges. Directed or not? Is there a reverse edge (rate `1 / r`)?",
+                   "Build `defaultdict(list)` from the edges.",
+                   "Stack + `seen`; push `(node, value_so_far)` when you need a value along the path.",
+                   "Groups: start a new search from every unseen node and count the starts. Cycles: a node met again while still on the current path."],
+    },
+    "grid": {
+        "intuition": "A grid is a graph in disguise: each cell is a node, and its up, down, left and right neighbours are its edges. One flood fill from an unvisited cell marks everything reachable from it, which is one region. The `seen` set means each cell is processed once, so the whole grid costs O(rows × cols).",
+        "recipe": ["Node = `(r, c)`; neighbours = the 4 directions that stay in bounds and match the rule.",
+                   "Loop over every cell; start a flood from each unvisited cell that qualifies.",
+                   "Mark cells when you queue them.",
+                   "Spreading from many cells at once (rotting, nearest exit)? Queue all of them first, then BFS."],
+    },
+    "graph-bfs": {
+        "intuition": "BFS explores in rings: everything 1 step away, then everything 2 steps away, and so on. So the first time you reach a node, you reached it in the fewest steps; no later path can be shorter. That holds only when every step costs the same. The graph doesn't need to exist up front: neighbours can be generated (change one letter, turn one wheel).",
+        "recipe": ["Define a state and the moves from it. That's `neighbours`.",
+                   "Queue the start at distance 0; record a state's distance the first time you see it.",
+                   "Pop; stop at the goal; queue unseen neighbours at distance + 1.",
+                   "Level by level: handle `len(queue)` items per round."],
+    },
+    "topo": {
+        "intuition": "A task can run once all its prerequisites are done. Count each task's unmet prerequisites (its in-degree); everything at zero is ready now. Finishing a task lowers its dependants' counts and may make them ready. If tasks are left over at the end, they're waiting on each other: there's a cycle.",
+        "recipe": ["Edges go before → after. Check the direction against an example.",
+                   "Build the adjacency lists and in-degree counts.",
+                   "Queue the zero in-degree nodes; pop one, add it to the order, lower its dependants' counts.",
+                   "Order shorter than n means a cycle. Need the smallest ready item each time? Use a heap instead of the deque."],
+    },
+    "union-find": {
+        "intuition": "Each group is a tree with a representative at its root. Two items are connected exactly when they have the same root. Merging two groups is one pointer change: hang one root under the other. Attaching the smaller tree and path halving keep the trees flat, so each operation is close to O(1).",
+        "recipe": ["Number the items 0..n-1 (or use a dict for `parent`).",
+                   "`union` each connection as it arrives; `False` means already connected (a cycle edge).",
+                   "Number of groups = n minus the successful unions.",
+                   "Deletions? Process offline in reverse, so they become additions."],
+    },
+    "tree-dfs": {
+        "intuition": "Recursion on a tree is trust: assume the call already returns the right answer for each child, and only decide how to combine those answers at this node. Information flows two ways: constraints go down as arguments (bounds, the path so far), and results come up as return values (height, found or not).",
+        "recipe": ["Say in words what the function returns for one subtree.",
+                   "Base case: the answer for `None`.",
+                   "Combine the children's answers at the node; pass constraints down as arguments.",
+                   "An answer that isn't the return value (diameter, best path)? Keep it in a `nonlocal`."],
+    },
+    "heap": {
+        "intuition": "A heap gives you the smallest item in O(log n) without keeping everything sorted. For the k largest, keep a min-heap of size k: its smallest item is the bar a new item has to beat. For merging and simulations, the heap holds the next candidate from each source, so you always process whatever comes next overall.",
+        "recipe": ["What do you need repeatedly: the smallest, or the k best?",
+                   "Top k: a min-heap capped at size k.",
+                   "Next event: push `(time, tiebreak, item)`; pop, process, push what it causes.",
+                   "Max-heap: push negatives. Add a tie-breaker when items can't be compared."],
+    },
+    "intervals": {
+        "intuition": "Once intervals are sorted by start, each one can only overlap the interval merged just before it, so one pass is enough. To count how many overlap at once, turn each interval into two events, +1 at its start and -1 at its end; the running total is how many are open at that moment.",
+        "recipe": ["Sort by start (merge, insert) or turn intervals into events (count overlaps).",
+                   "Decide whether touching ends overlap.",
+                   "Sweep once: compare with the last merged interval, or keep the running count.",
+                   "Keep the most intervals, or remove the fewest? Sort by end instead (greedy)."],
+    },
+    "parse-simulate": {
+        "intuition": "Practical rounds reward structure more than cleverness. Keep three steps apart: parse the text into typed records, apply the rules to state in the right order, then format the output. When the next part adds a rule, only one small function changes. Most lost points are details: integer cents, tie order, bad rows and the exact output format.",
+        "recipe": ["Read the whole spec and every example; write down each rule and tie-break.",
+                   "Parse into dataclasses or tuples; convert types once, at the edge.",
+                   "State in dicts; one handler per event type; process in the required order (`sorted` is stable).",
+                   "Format exactly as specified, and run the given example before anything else."],
+    },
+    "prefix-sum": {
+        "intuition": "The sum of any range is the difference of two running totals: sum(i..j) = prefix[j] − prefix[i]. So \"a subarray ending here sums to k\" becomes \"some earlier prefix equals prefix − k\", which a counter of earlier prefixes answers in O(1). It works with negative numbers, where a sliding window breaks.",
+        "recipe": ["Write the range sum as a difference of prefixes.",
+                   "Rewrite the condition as \"an earlier prefix equals something about the current prefix\".",
+                   "Counter of prefixes starting at `{0: 1}`; read before you add the current prefix.",
+                   "Many range queries on a fixed array? Build the prefix list once."],
+    },
+    "stack": {
+        "intuition": "A stack holds the items still waiting for an answer, newest on top. In a monotonic stack, a new item answers every waiting item it beats, because it's the first larger value they've met; the items it doesn't beat keep waiting. Each item is pushed and popped once, so the whole scan is O(n).",
+        "recipe": ["What is each item waiting for (its closing bracket, the next larger value)?",
+                   "Push indices; while the current item answers the top, pop and record.",
+                   "Nesting (brackets, `3[a2[c]]`)? Push the current state when you go a level in; pop it on the way out.",
+                   "Whatever is left on the stack at the end never got an answer."],
+    },
+    "backtracking": {
+        "intuition": "Picture a tree of decisions: each level chooses the next item. Backtracking walks that tree depth first, building one candidate in `path`, and undoes the last choice on the way back so the same `path` can be reused. Pruning, abandoning a branch as soon as it can't work, is where the speed comes from.",
+        "recipe": ["What is one choice, and when is a candidate complete?",
+                   "Choose → recurse → un-choose; record `path[:]` when complete.",
+                   "Avoid duplicates with a `start` index (combinations) or a `used` list (permutations).",
+                   "Prune: stop a branch the moment it can't succeed."],
+    },
+    "greedy": {
+        "intuition": "A greedy algorithm takes the choice that looks best right now and never revisits it. That is correct only when some best answer always includes that choice. For example, keeping the interval that ends first leaves the most room for everything after it. When you can't argue that, look for a small counterexample; if one exists, the problem needs DP.",
+        "recipe": ["Find the order to process items in: by end time, by size, by deadline.",
+                   "State the local rule and why it never makes the final answer worse.",
+                   "Try a 3- or 4-item counterexample before coding.",
+                   "Code it as a sort plus one pass: O(n log n)."],
+    },
+    "dp-1d": {
+        "intuition": "DP is recursion that stops repeating itself. If the answer at position i depends only on answers at earlier positions, compute each of those once, in order, and reuse it. Everything hinges on the state, a sentence like \"best[a] = fewest coins that make a\". Once that's written down, the transition is usually \"try every possible last step\".",
+        "recipe": ["Write the state in words: `dp[i]` = ...",
+                   "What could the last step have been? That's the transition.",
+                   "Base cases, then fill in an order where everything you read is already computed.",
+                   "Stuck? Write the recursive brute force, add `@cache`, then turn it into a loop."],
+    },
+    "dp-2d": {
+        "intuition": "With two inputs (two strings, items and a capacity, a grid) the state needs two indices: `dp[i][j]` is the answer for the first i of one and the first j of the other. Each cell is built from neighbours one step smaller: drop a character, skip an item, arrive from above or from the left.",
+        "recipe": ["State: `dp[i][j]` = the answer for `a[:i]` and `b[:j]` (or items so far and capacity j).",
+                   "Transition from `dp[i-1][j]`, `dp[i][j-1]` and `dp[i-1][j-1]`.",
+                   "Row 0 and column 0 are the base cases.",
+                   "Each row reads only the previous one: keep two rows. 0/1 knapsack: one row, capacity downwards."],
+    },
+    "design": {
+        "intuition": "Each operation needs its own fast path, so you pair structures that are each fast at one thing: a dict finds by key, a list gives positions and random picks, an OrderedDict or deque keeps order. Every update must keep them in sync; the bug is almost always one structure changed without the other.",
+        "recipe": ["List the operations and the cost each one must have.",
+                   "For each operation, name the structure that does it in O(1).",
+                   "Combine them, and write down what each operation changes in each structure.",
+                   "Walk through a short sequence of calls by hand before coding."],
+    },
+    "dijkstra": {
+        "intuition": "Dijkstra is BFS with weights. The heap always yields the closest node not yet settled. Since weights aren't negative, nothing found later can reach it more cheaply, so its distance is final. Entries pushed before a cheaper path was found are stale, and you skip them when they're popped.",
+        "recipe": ["Identify the nodes, the weighted edges and the source.",
+                   "`dist = {source: 0}` and a heap of `(distance, node)`.",
+                   "Pop; skip stale entries; relax each edge and push when it improves.",
+                   "Extra limits (stops, fuel) go into the state: `(cost, node, stops)`."],
+    },
+    "linked-list": {
+        "intuition": "A linked list is only `next` pointers, so every operation is re-pointing them in the right order. Save `next` before you overwrite it, or the rest of the list is lost. A dummy head gives the first node a predecessor like every other node. Fast and slow pointers find the middle or a cycle because one gains a step on the other each move.",
+        "recipe": ["Draw three nodes and their arrows before coding.",
+                   "Save → re-point → advance, in that order.",
+                   "Use a dummy head whenever the head can change.",
+                   "Test the empty list, one node and two nodes."],
+    },
+    "trie": {
+        "intuition": "A trie shares prefixes: each level is one letter, and every word starting with \"ap\" sits under the same path. Looking up a prefix costs its length, not the number of words, and everything below a node is exactly the set of words with that prefix.",
+        "recipe": ["Nested dicts; `\"$\"` marks the end of a word.",
+                   "Insert: walk and create. Search: walk, then check the end marker.",
+                   "Prefix query: walk to the node, then collect the words below it.",
+                   "Many words on a board? Walk the trie alongside the DFS, and stop when the letter isn't a child."],
+    },
+    "lis": {
+        "intuition": "For each length, keep the smallest last value an increasing run of that length can have. A smaller last value is never worse: anything that extends a bigger one also extends it. These values stay sorted, so each new number finds its place by binary search: it either extends the longest run or lowers one of the values.",
+        "recipe": ["\"Longest chain, in order, each bigger than the last\" means LIS.",
+                   "Two dimensions: sort by the first ascending (ties: second descending), then LIS on the second.",
+                   "`bisect_left` for strictly increasing, `bisect_right` for non-decreasing.",
+                   "Need the sequence itself? Keep parent indices, or use the O(n²) DP."],
+    },
+}
+for _p in PATTERNS:
+    _p.update(INTUITION[_p["id"]])

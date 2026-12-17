@@ -31,6 +31,7 @@ import fast_track
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
 import core_patterns
+import topics
 
 app = Flask(__name__)
 app.register_blueprint(mock_api.bp)
@@ -94,7 +95,12 @@ def public_view(problem):
 @app.get("/")
 def index():
     categories = {c: [p for p in ALL_PROBLEMS if p["category"] == c] for c in CATEGORY_ORDER}
-    return render_template("index.html", categories=categories, notes=CATEGORY_NOTES, targets=TARGET_MINUTES)
+    problem_topics = {p["id"]: topics.problem_topics(p) for p in ALL_PROBLEMS}
+    topic_list = topics.view(lambda pid: url_for("core_page") + "#core-" + pid)
+    counts = {t["id"]: sum(t["id"] in ts for ts in problem_topics.values()) for t in topic_list}
+    return render_template("index.html", categories=categories, notes=CATEGORY_NOTES, targets=TARGET_MINUTES,
+                           problem_topics=problem_topics, topics=topic_list, topic_counts=counts,
+                           http_href=url_for("reference") + "#25-http-with-requests")
 
 
 @app.get("/problem/<problem_id>")
@@ -197,12 +203,15 @@ def core_page():
         patterns.append({**p, "problems": problems,
                          "template_html": str(render_markdown("```python\n" + p["template"].strip() + "\n```")),
                          "signals_html": [str(render_markdown(x)) for x in p["signals"]],
-                         "gotcha_html": str(render_markdown(p["gotcha"]))})
+                         "gotcha_html": str(render_markdown(p["gotcha"])),
+                         "intuition_html": str(render_markdown(p["intuition"])),
+                         "recipe_html": [str(render_markdown(x)) for x in p["recipe"]]})
     names = {p["id"]: p["name"] for p in core_patterns.PATTERNS}
     data = {"patterns": [{"id": p["id"], "tier": p["tier"], "anchor": p["anchor"], "transfer": p["transfer"]}
                          for p in core_patterns.PATTERNS],
             "names": names, "spot": core_patterns.SPOT}
-    return render_template("core.html", patterns=patterns, tiers=core_patterns.TIERS, data=data,
+    topic_list = [t for t in topics.view(lambda pid: "#core-" + pid) if t["guide"]]
+    return render_template("core.html", patterns=patterns, tiers=core_patterns.TIERS, data=data, topics=topic_list,
                            total_solves=sum(len(p["solves"]) for p in core_patterns.PATTERNS))
 
 

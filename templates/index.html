@@ -20,7 +20,38 @@
     <button class="chip" data-level="easy"><span class="badge easy">Easy</span></button>
     <button class="chip" data-level="medium"><span class="badge medium">Medium</span></button>
     <button class="chip" data-level="hard"><span class="badge hard">Hard</span></button>
+    <label class="topic-filter"><span class="muted small">Topic:</span>
+      <select id="topic-filter" aria-label="Filter by topic">
+        <option value="all">All topics</option>
+        {% for group in ["Algorithms", "Practical"] %}
+        <optgroup label="{{ group }}">
+          {% for t in topics if t.group == group %}
+          <option value="{{ t.id }}">{{ t.name }} ({{ topic_counts[t.id] }})</option>
+          {% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+    </label>
   </div>
+  {% for t in topics %}
+  <div class="topic-panel" data-topic="{{ t.id }}" hidden>
+    {% if t.patterns %}
+    <p class="topic-templates"><b>{{ 'Templates' if t.patterns|length > 1 else 'Template' }}:</b>
+      {% for p in t.patterns %}<a class="tag" href="{{ p.href }}">{{ p.name }}</a>{% endfor %}
+      <span class="muted small">(how to spot it, the intuition, the steps and the code)</span></p>
+    {% endif %}
+    {% if t.guide %}
+    <div class="core-label">Which template? Look for</div>
+    <ul class="topic-guide">
+      {% for g in t.guide %}<li>{{ g.when }} → <a href="{{ g.href }}">{{ g.name }}</a></li>{% endfor %}
+    </ul>
+    {% else %}
+    <p class="small">No algorithm template here: these are about calling an HTTP API cleanly. The
+      <a href="{{ http_href }}">Python Reference, section 25</a> has the <code>requests</code> patterns
+      (params, JSON, status codes, timeouts, pagination, retries).</p>
+    {% endif %}
+  </div>
+  {% endfor %}
 </section>
 
 {% for category, problems in categories.items() %}
@@ -30,7 +61,7 @@
     <thead><tr><th class="status-col"></th><th>Problem</th><th>Difficulty</th><th class="hide-sm">Topics</th><th>Best</th></tr></thead>
     <tbody>
     {% for p in problems %}
-      <tr data-id="{{ p.id }}" data-level="{{ p.difficulty|lower }}">
+      <tr data-id="{{ p.id }}" data-level="{{ p.difficulty|lower }}" data-topics="{{ problem_topics[p.id]|join(' ') }}">
         <td class="status-col"><span class="status" title="Solved">✓</span></td>
         <td><a href="{{ url_for('problem_page', problem_id=p.id) }}">{{ p.title }}</a></td>
         <td><span class="badge {{ p.difficulty|lower }}">{{ p.difficulty }}</span></td>
@@ -63,21 +94,37 @@
     });
     document.getElementById("progress").textContent = solved + " of " + rows.length + " solved";
 
-    // Difficulty filter (remembered in this browser); hides empty categories.
-    function applyFilter(level) {
-      document.querySelectorAll(".chip").forEach(function (c) { c.classList.toggle("active", c.dataset.level === level); });
-      rows.forEach(function (row) { row.hidden = level !== "all" && row.dataset.level !== level; });
+    // Difficulty and topic filters (remembered in this browser); hide empty categories.
+    var level = "all", topic = "all";
+    var select = document.getElementById("topic-filter");
+    function apply() {
+      document.querySelectorAll(".difficulty-filter .chip").forEach(function (c) {
+        c.classList.toggle("active", c.dataset.level === level);
+      });
+      select.value = topic;
+      rows.forEach(function (row) {
+        var levelOk = level === "all" || row.dataset.level === level;
+        var topicOk = topic === "all" || (" " + row.dataset.topics + " ").indexOf(" " + topic + " ") >= 0;
+        row.hidden = !(levelOk && topicOk);
+      });
       document.querySelectorAll("section.category").forEach(function (sec) {
         sec.hidden = !sec.querySelector("tr[data-id]:not([hidden])");
       });
-      try { localStorage.setItem("difficulty-filter", level); } catch (e) {}
+      document.querySelectorAll(".topic-panel").forEach(function (panel) {
+        panel.hidden = panel.dataset.topic !== topic;
+      });
+      try { localStorage.setItem("difficulty-filter", level); localStorage.setItem("topic-filter", topic); } catch (e) {}
     }
-    document.querySelectorAll(".chip").forEach(function (chip) {
-      chip.addEventListener("click", function () { applyFilter(chip.dataset.level); });
+    document.querySelectorAll(".difficulty-filter .chip").forEach(function (chip) {
+      chip.addEventListener("click", function () { level = chip.dataset.level; apply(); });
     });
-    var saved = "all";
-    try { saved = localStorage.getItem("difficulty-filter") || "all"; } catch (e) {}
-    applyFilter(saved);
+    select.addEventListener("change", function () { topic = select.value; apply(); });
+    try {
+      level = localStorage.getItem("difficulty-filter") || "all";
+      topic = localStorage.getItem("topic-filter") || "all";
+    } catch (e) {}
+    if (!select.querySelector('option[value="' + topic + '"]')) topic = "all";
+    apply();
   })();
 </script>
 {% endblock %}

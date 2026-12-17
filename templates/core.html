@@ -6,14 +6,29 @@
   <p>Most interview problems are one of about twenty patterns in disguise. These {{ patterns|length }} templates
      solve the {{ total_solves }} well-known problems listed under them, and most of the reworded and custom
      ones you'll meet. Learn the pattern, not the problem.</p>
-  <p class="muted small">For each pattern: read how to spot it, write the template from memory, then open it and
-     compare. Solve the <b>anchor</b> problem, then one <b>transfer</b> problem without looking anything up. The
+  <p class="muted small">For each pattern: read the intuition (why it works) and how to spot it, then follow the
+     steps to write the template from memory, then open it and compare. Not sure which pattern a problem needs?
+     Start from <a href="#by-topic">Which template?</a> below. Solve the <b>anchor</b> problem, then one <b>transfer</b> problem without looking anything up. The
      pattern counts as mastered once both are solved. Work top to bottom: tier 1 first.</p>
 </section>
 
 <section class="dash">
   <h2>Your coverage</h2>
   <div class="core-summary" id="core-summary"></div>
+</section>
+
+<section class="dash" id="by-topic">
+  <h2>Which template? <span class="muted">by topic: what you notice in the problem, and the pattern it points to</span></h2>
+  <div class="core-topics">
+    {% for t in topics %}
+    <details class="core-topic">
+      <summary>{{ t.name }}</summary>
+      <ul class="topic-guide">
+        {% for g in t.guide %}<li>{{ g.when }} → <a href="{{ g.href }}">{{ g.name }}</a></li>{% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+  </div>
 </section>
 
 <section class="dash" id="spot">
@@ -38,6 +53,10 @@
       <h3>{{ p.name }}</h3>
       <span class="core-status" data-status></span>
     </header>
+    <div class="core-intuition">
+      <div class="core-label">The intuition</div>
+      <div class="prose">{{ p.intuition_html|safe }}</div>
+    </div>
     <div class="core-grid">
       <div>
         <div class="core-label">Spot it when</div>
@@ -52,6 +71,8 @@
         </ul>
       </div>
       <div>
+        <div class="core-label">Apply it</div>
+        <ol class="core-recipe">{% for r in p.recipe_html %}<li>{{ r|safe }}</li>{% endfor %}</ol>
         <details class="core-template">
           <summary>Template <span class="muted small">(write it from memory first, then open and compare)</span></summary>
           <div class="prose">{{ p.template_html|safe }}</div>

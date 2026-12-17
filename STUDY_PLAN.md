@@ -19,9 +19,10 @@ drive the plan:
   brings old problems back from a blank editor. Re-solving something days later is what
   makes it stick.
 - **Patterns over problems (80/20).** About twenty templates cover most problems. The
-  [80/20 pattern map](/core) lists them with how to spot each one, the template, an anchor
-  problem and transfer problems, and has a drill for recognising which pattern a problem
-  needs. Mastering a pattern means solving its anchor and one transfer problem.
+  [80/20 pattern map](/core) lists them with the intuition, how to spot each one, the steps,
+  the template, an anchor problem and transfer problems, and has a drill for recognising
+  which pattern a problem needs. Mastering a pattern means solving its anchor and one
+  transfer problem. The problem list filters by topic and shows each topic's templates.
 - **Feedback on every run.** The Pythonic review flags Java habits, the editorial shows the
   intended approach, and the timer tells you whether you're fast enough yet.
 
