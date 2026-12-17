@@ -21,6 +21,10 @@ What the 2026 reports describe:
 - **Warm-ups lead into harder follow-ups.** [Find the Tree Root](/problem/bb-tree-root) was a
   warm-up before a harder question on the same input format, so keep the first answer short
   and the code modular.
+- **Some prompts leave a rule open on purpose.** In [Candy Crush 1D](/problem/bb-candy-crush-1d)
+  the order of removals changes the answer, and in [Round-Robin Tournament
+  Schedules](/problem/bb-round-robin-schedule) the count depends on whether reordered rounds
+  are a new schedule. Ask before coding; each problem's statement shows the rule it settles on.
 
 If your screen is 90 minutes with two problems, plan about 35 minutes for each problem,
 including the dry run, and keep 10 minutes for follow-ups and your own questions.
@@ -43,8 +47,9 @@ including the dry run, and keep 10 minutes for follow-ups and your own questions
 
 ## The reported questions
 
-Every question below comes from a single 2026 report. "Pattern" links to the template on the
-[80/20 page](/core).
+Each question below comes from a single 2026 report, except Collatz Sequence Steps, which was
+only listed by title (no date or details). "Pattern" links to the template on the [80/20
+page](/core).
 
 | # | Problem | Last asked | Pattern | What's probed |
 |---|---------|-----------|---------|---------------|
@@ -56,6 +61,10 @@ Every question below comes from a single 2026 report. "Pattern" links to the tem
 | 6 | [Validate a Binary Search Tree](/problem/validate-bst) | not given | [Tree DFS](/core#core-tree-dfs) | Bounds against in-order traversal; the integer-overflow edge |
 | 7 | [Active Users in the Last Five Minutes](/problem/bb-active-users) | 2026-05-03 | [Sliding window](/core#core-window), [heap](/core#core-heap) | Duplicate users in the window; the 300-second boundary; late events; sharding |
 | 8 | [Find the Tree Root](/problem/bb-tree-root) | 2026-02-25 | [Hash map / sets](/core#core-hashmap), [graph DFS](/core#core-graph-dfs) | Noisy input; forests and cycles; streaming |
+| 9 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | [Backtracking](/core#core-backtracking) | Breaking symmetry so each schedule appears once; the bye for odd n; one schedule by the circle method |
+| 10 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
+| 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
+| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the standard step count and the longest-chain follow-up |
 
 ## Mock rounds
 
@@ -68,6 +77,8 @@ problems of a mock back to back.
 | B | [Longest Palindromic Substring](/problem/bb-longest-palindrome) | [Validate a Binary Search Tree](/problem/validate-bst) | Reported pair |
 | C | [Merge Intervals](/problem/merge-intervals) with a full dry run | [Find the Tree Root](/problem/bb-tree-root) | Not a reported pair: two shorter reported problems |
 | D | [Active Users in the Last Five Minutes](/problem/bb-active-users) | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | Not a reported pair: the two stream questions |
+| E | [Meeting Rooms II](/problem/meeting-rooms-ii) | [Candy Crush 1D](/problem/bb-candy-crush-1d) | Not a reported pair: two January 2026 problems |
+| F | [Collatz Sequence Steps](/problem/bb-collatz-steps) | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | Not a reported pair: a short one, then a hard one |
 
 ## What each report adds
 
@@ -112,13 +123,38 @@ asked: a node with two parents, a cycle, several roots, a child that's never def
 report's harder follow-up ("bucketize by boundary") isn't described, so it isn't in the app;
 if you get it, ask for the exact definition before coding.
 
+**Round-Robin Tournament Schedules.** The report asks for every schedule, so it's
+backtracking, and the hard part is symmetry: the lowest unmatched team takes the left slot
+(so pairs aren't built twice), and team 1's opponent names the round (so the same rounds in
+another order aren't counted again). Check the counts: 1 schedule for 4 teams and 6 for 6.
+For odd n, add a ghost team: playing it is the bye. If the interviewer only wants one
+schedule, the circle method builds it in O(n^2).
+
+**Candy Crush 1D.** A stack of `[char, count]` runs, but pop a run only when it's
+**complete** (a different character arrives, or the input ends). The report's own note pops
+when the count reaches k, which leaves `"a"` for `"aaaa"` instead of `""`. Ask which run
+goes first when several can be removed: the order changes the answer (the problem shows an
+example). The run-length and streaming variants reuse the same stack.
+
+**Meeting Rooms II.** Two accepted answers: sort by start with a min-heap of end times, or
+sort the starts and the ends separately and sweep. A meeting that ends at 10 frees its room
+for one starting at 10 (pop when the earliest end is `<=` the start). The follow-up asks
+which room each meeting gets; that needs the heap version, with the room id stored next to
+each end time. LeetCode 252 (can one person attend all meetings?) is the warm-up form.
+
+**Collatz Sequence Steps.** Only the title was listed, so expect the standard question: count
+the steps to 1, then the longest chain below a limit, where caching the answers for smaller
+starts is the point. In Python, use `//` and note that ints don't overflow (Java's `long`
+does, past 2^63).
+
 ## Patterns to have ready
 
-All eight problems use templates from the [80/20 page](/core): [linked
+The phone-screen problems use templates from the [80/20 page](/core): [linked
 lists](/core#core-linked-list), [stack](/core#core-stack), [intervals](/core#core-intervals),
 [sliding window](/core#core-window), [hash map](/core#core-hashmap), [tree
-DFS](/core#core-tree-dfs), [two pointers](/core#core-two-pointers) and
-[heap](/core#core-heap). On the [problem list](/), the topic filter shows every problem for each.
+DFS](/core#core-tree-dfs), [two pointers](/core#core-two-pointers), [heap](/core#core-heap)
+and [backtracking](/core#core-backtracking). On the [problem list](/), the topic filter shows
+every problem for each.
 
 <!-- stage: bb-onsite -->
 
@@ -134,6 +170,15 @@ What the reports describe:
   requirement mid-round. Ask your clarifying questions early, before committing to a data model.
 - **Warm-ups lead into follow-ups.** [Find the Tree Root](/problem/bb-tree-root) was also
   reported at the onsite stage, as a warm-up before a harder question on the same edge format.
+- **The first answer gets pushed.** In [Equal Character
+  Frequency](/problem/bb-equal-frequency) the interviewer asked for better time and space after
+  the first working version; in [Gas Tank Grid Reachability](/problem/bb-gas-grid) the
+  follow-ups test why the obvious BFS is wrong. Have the complexity argument ready, not just
+  the code.
+- **Phone-screen questions come back.** [Round-Robin Tournament
+  Schedules](/problem/bb-round-robin-schedule), [Candy Crush 1D](/problem/bb-candy-crush-1d)
+  and [Meeting Rooms II](/problem/meeting-rooms-ii) were reported at both stages; their notes
+  are on the phone-screen tab.
 
 ## The reported questions
 
@@ -141,6 +186,28 @@ What the reports describe:
 |---|---------|-----------|---------|---------------|
 | 1 | [Underground System](/problem/underground-system) (a variant) | 2026-06-16 | [O(1) design](/core#core-design) | Clarifying the twist; running totals against stored trips; an open check-in with no check-out; narrating throughout |
 | 2 | [Find the Tree Root](/problem/bb-tree-root) | 2026-02-25 | [Hash map / sets](/core#core-hashmap) | Noisy input, forests and cycles, streaming; then a harder follow-up |
+| 3 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | [Backtracking](/core#core-backtracking) | Symmetry breaking; the bye; one schedule directly |
+| 4 | [Gas Tank Grid Reachability](/problem/bb-gas-grid) | 2026-01-31 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Gas as part of the state; why visiting each cell once is wrong; optional refuelling |
+| 5 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
+| 6 | [Equal Character Frequency (Remove One)](/problem/bb-equal-frequency) | 2026-01-21 | [Hash map](/core#core-hashmap) | The count-of-counts conditions, including the case of one distinct character; optimal time and space |
+| 7 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap against sweep; touching meetings; room assignment |
+
+## What the onsite-only reports add
+
+**Gas Tank Grid Reachability.** The trap the report names: a BFS that marks each cell visited
+once is wrong, because a later visit can arrive with more gas (after a detour to a station).
+Make gas part of the state, `(row, col, gas)`, or keep the most gas seen per cell and only
+revisit with more. Clarify whether stations refill every time and whether you can wait in
+place. For the fewest moves, plain BFS is enough because every move costs 1; the report's
+notes suggest Dijkstra, which is only needed when moves cost different amounts.
+
+**Equal Character Frequency (Remove One).** Count the characters, then count the counts. One
+removal works only if the counts have one of a few shapes: all equal with each character once
+or only one character; one character with count 1 and the rest equal; or one character one
+above the rest. The report's part 2 wording ("exactly one position") is off: `aaa` is True
+and any of three positions works, so it means "remove exactly one character". The
+generalisation in the report's notes is LeetCode 1224 (the longest prefix), which the app
+includes as part 3.
 
 ## Underground System: preparing for the variant
 
