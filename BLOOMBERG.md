@@ -117,8 +117,8 @@ Two Bloomberg engineers' advice in the guide, paraphrased:
 
 ## The reported questions
 
-Each question below comes from a single 2026 report, except Collatz Sequence Steps, which was
-only listed by title (no date or details). "Pattern" links to the template on the [80/20
+Each question below comes from a single 2026 report, except Collatz Sequence Steps and Pascal's
+Triangle, which were only listed by title (no date or details). "Pattern" links to the template on the [80/20
 page](/core).
 
 | # | Problem | Last asked | Pattern | What's probed |
@@ -134,7 +134,8 @@ page](/core).
 | 9 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | [Backtracking](/core#core-backtracking) | Breaking symmetry so each schedule appears once; the bye for odd n; one schedule by the circle method |
 | 10 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
 | 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
-| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the standard step count and the longest-chain follow-up |
+| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain below a limit, and the harder ranking question (LeetCode 1387) |
+| 13 | [Pascal's Triangle](/problem/bb-pascal-triangle) | not given | [1-D DP](/core#core-dp-1d) | No details reported; the app has all rows, one row in O(k) space, and entries modulo a prime |
 
 ## Mock rounds
 
@@ -149,6 +150,7 @@ problems of a mock back to back.
 | D | [Active Users in the Last Five Minutes](/problem/bb-active-users) | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | Not a reported pair: the two stream questions |
 | E | [Meeting Rooms II](/problem/meeting-rooms-ii) | [Candy Crush 1D](/problem/bb-candy-crush-1d) | Not a reported pair: two January 2026 problems |
 | F | [Collatz Sequence Steps](/problem/bb-collatz-steps) | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | Not a reported pair: a short one, then a hard one |
+| G | [Pascal's Triangle](/problem/bb-pascal-triangle) | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | Not a reported pair: a warm-up, then a stream question |
 
 ## What each report adds
 
@@ -214,8 +216,14 @@ each end time. LeetCode 252 (can one person attend all meetings?) is the warm-up
 
 **Collatz Sequence Steps.** Only the title was listed, so expect the standard question: count
 the steps to 1, then the longest chain below a limit, where caching the answers for smaller
-starts is the point. In Python, use `//` and note that ints don't overflow (Java's `long`
-does, past 2^63).
+starts is the point. The harder version is LeetCode 1387 (sort a range by step count, then
+pick the k-th): the same cache, then a sort with the key `(steps, value)`. In Python, use `//`
+and note that ints don't overflow (Java's `long` does, past 2^63).
+
+**Pascal's Triangle.** Also listed by title only. The usual ladder: all rows (LeetCode 118),
+one row in O(k) space by updating right to left (LeetCode 119), then single entries for big
+rows. Know where Java overflows (an `int` holds rows up to 33, a `long` up to 66) and, for
+the last step, factorials modulo a prime with Fermat inverses.
 
 ## Patterns to have ready
 

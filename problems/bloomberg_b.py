@@ -1537,24 +1537,36 @@ COLLATZ_SOLUTION = '''def collatz_steps(n: int) -> int:
     return steps
 
 
-def longest_chain(limit: int) -> int:
+def steps_table(limit: int) -> list[int]:
     steps = [0] * (limit + 1)                    # steps[x], filled in for every x below start
-    best_start, best = 1, 0
     for start in range(2, limit + 1):
         n, walked = start, 0
         while n >= start:                        # walk until the value drops below start
             n = n // 2 if n % 2 == 0 else 3 * n + 1
             walked += 1
         steps[start] = walked + steps[n]
-        if steps[start] > best:                  # strictly more: ties keep the smaller start
-            best_start, best = start, steps[start]
+    return steps
+
+
+def longest_chain(limit: int) -> int:
+    steps = steps_table(limit)
+    best_start = 1
+    for start in range(2, limit + 1):
+        if steps[start] > steps[best_start]:     # strictly more: ties keep the smaller start
+            best_start = start
     return best_start
+
+
+def kth_by_steps(lo: int, hi: int, k: int) -> int:
+    steps = steps_table(hi)
+    ranked = sorted(range(lo, hi + 1), key=lambda x: (steps[x], x))
+    return ranked[k - 1]
 '''
 
 COLLATZ = {
     "id": "bb-collatz-steps",
     "title": "Collatz Sequence Steps",
-    "difficulty": "Easy",
+    "difficulty": "Medium",
     "category": CATEGORY,
     "stage": "Phone screen",
     "tags": ["math", "hash map", "memoization"],
@@ -1563,9 +1575,10 @@ COLLATZ = {
     "target_minutes": 20,
     "timeout": 30,
     "description": """
-*Listed among 2026 Bloomberg questions with no report details (no date, stage or follow-ups).
-This is the standard version: the step count, then the classic follow-up of the longest chain
-below a limit, which is where memoisation comes in.*
+*Listed among 2026 Bloomberg questions with no report details (no date, stage or follow-ups),
+so this is the standard question: the step count, then the classic follow-up of the longest
+chain below a limit, where memoisation comes in. Part 3 is the harder, well-known version,
+LeetCode 1387 (Sort Integers by the Power Value), with bigger ranges than LeetCode's.*
 
 The **Collatz sequence** from a positive integer `n` repeats one rule until it reaches 1:
 
@@ -1616,11 +1629,30 @@ longest_chain(1000)   # 871: 178 steps
 `limit` goes up to 300,000, and calling part 1 for every start is too slow.
 """,
         },
+        {
+            "title": "Rank a range by steps",
+            "description": """
+```python
+def kth_by_steps(lo: int, hi: int, k: int) -> int: ...
+```
+
+Sort the integers `lo..hi` (inclusive) by their number of steps, smallest first; on a tie, the
+smaller integer first. Return the `k`-th (1-based). `1 <= lo <= hi <= 300,000` and
+`1 <= k <= hi - lo + 1`.
+
+```python
+kth_by_steps(12, 15, 2)   # 13: steps are 12 -> 9, 13 -> 9, 14 -> 17, 15 -> 17
+kth_by_steps(7, 11, 4)    # 7:  the order is 8 (3), 10 (6), 11 (14), 7 (16), 9 (19)
+kth_by_steps(5, 5, 1)     # 5
+```
+""",
+        },
     ],
     "discussion": [
         "What's the time complexity of part 1? What can you say, and what can't you?",
         "Your part 2 caches results for starts below the limit. Why not cache every value the sequences pass through, and what would that cost?",
         "How would you split part 2 across many machines for a limit of 10^10?",
+        "Part 3 now gets 10,000 queries with different ranges, all with `hi <= 300,000`. What do you change?",
     ],
     "java_tip": """
 *This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
@@ -1638,6 +1670,10 @@ longest_chain(1000)   # 871: 178 steps
 
 def longest_chain(limit: int) -> int:
     pass
+
+
+def kth_by_steps(lo: int, hi: int, k: int) -> int:
+    pass
 ''',
     "solution": COLLATZ_SOLUTION,
     "tests": [
@@ -1651,6 +1687,15 @@ def longest_chain(limit: int) -> int:
         T(2, 'result = [longest_chain(100), longest_chain(1000), longest_chain(10_000)]', [97, 871, 6171],
           label="100, 1,000 and 10,000"),
         T(2, 'result = longest_chain(300_000)', 230631, label="300,000", time_limit_ms=1500),
+        T(3, 'result = [kth_by_steps(12, 15, 2), kth_by_steps(7, 11, 4), kth_by_steps(5, 5, 1)]', [13, 7, 5],
+          label="examples (LeetCode 1387)"),
+        T(3, 'result = [kth_by_steps(12, 15, k) for k in (1, 2, 3, 4)] + [kth_by_steps(1, 1, 1), kth_by_steps(10, 20, 5)]',
+          [12, 13, 14, 15, 1, 13], label="ties go to the smaller integer; a range of one"),
+        T(3, 'result = [kth_by_steps(1, 300_000, 1), kth_by_steps(1, 300_000, 300_000), kth_by_steps(250_000, 300_000, 1)]',
+          [1, 230631, 262144], label="300,000 numbers: fewest steps, most steps, a power of two",
+          time_limit_ms=4000),
+        T(3, 'result = kth_by_steps(100_000, 300_000, 123_456)', 166631, label="200,001 numbers, a middle rank",
+          time_limit_ms=2000),
     ],
 }
 
@@ -1719,9 +1764,42 @@ start 10: 10 -> 5              1 + steps[5] = 6
 - Keeping the best with `>=`: a tie must keep the smaller start.
 - A dict keyed by every value seen: correct, but it grows with the values passed through,
   which go far above the limit (discussion).
+""",
+    """
+**What this part adds:** rank a whole range by steps (LeetCode 1387), which needs every step
+count in the range, then a selection.
 
-**Follow-ups:** caching every value seen (discussion); the longest chain in a range `[a, b]`;
-returning the sequence itself; distributing the search (discussion).
+**Idea:** two independent halves.
+
+1. **Step counts for the range.** Part 2's table already does it: build `steps[x]` for every
+   `x` up to `hi` (the walk-until-below-start trick needs all smaller starts, so start from 2,
+   not from `lo`). For a range far from 1 with few numbers, a dict memo filled by walking each
+   number until it hits a known value works too.
+2. **Pick the k-th.** Sort the range by the key `(steps[x], x)`: the tuple gives the tie rule
+   for free. Sorting is O(n log n); `heapq.nsmallest(k, ...)` is O(n log k), which helps when
+   `k` is small; quickselect is O(n) on average if you're asked for better.
+
+**Walkthrough** `kth_by_steps(7, 11, 4)`:
+
+```text
+steps:  7 -> 16   8 -> 3   9 -> 19   10 -> 6   11 -> 14
+keys:   (16,7) (3,8) (19,9) (6,10) (14,11)
+sorted: 8, 10, 11, 7, 9        4th -> 7
+```
+
+**Complexity:** O(hi) to build the table (in practice) plus O(n log n) for n = hi - lo + 1
+numbers. O(hi) space.
+
+**Pitfalls:**
+
+- Calling part 1 for every number: correct, but about 7 times slower on 200,000 numbers.
+- Sorting by steps alone and hoping the sort is stable: it is stable in Python, so sorting
+  `range(lo, hi + 1)` by steps alone happens to work, but say why; the tuple key states the
+  rule.
+- Off by one in `k` (1-based) or in `hi` (inclusive).
+
+**Follow-ups:** many queries (discussion); caching every value seen (discussion); returning the
+sequence itself; distributing the search (discussion).
 """,
 ]
 
@@ -1762,7 +1840,362 @@ Work per start is uneven, so hand out many small chunks from a queue rather than
 range per machine.
 """,
 ]
+DISCUSSION_ANSWERS["bb-collatz-steps"].append("""
+Build the step table **once**, up to the largest `hi` (300,000), and keep it: every query then
+reads its step counts in O(1), and only the selection is per query.
+
+For the selection: if queries are many and ranges are wide, precompute more. Sort all of
+`1..300,000` once by `(steps, x)`; a query then needs the k-th element among those with value
+in `[lo, hi]`. Put another way: in the array `key[x] = rank of (steps[x], x)`, find the k-th
+smallest value in the index range `[lo, hi]`, the classic "k-th smallest in a subarray"
+query, which a persistent segment tree or a wavelet tree answers in O(log n) after O(n log n)
+preprocessing. Before reaching for those, ask how many
+queries and how wide: 10,000 queries of 1,000 numbers each is just 10 million key lookups and
+small sorts, fine with the shared table alone.
+""")
 COLLATZ["editorial"] = EDITORIALS["bb-collatz-steps"]
 COLLATZ["discussion_answers"] = DISCUSSION_ANSWERS["bb-collatz-steps"]
 
-PROBLEMS = [ROUND_ROBIN, GAS, CANDY, EQUAL_FREQ, COLLATZ]
+# ============================================================ pascal's triangle
+PASCAL_SOLUTION = """MOD = 1_000_000_007
+
+
+def generate(num_rows: int) -> list[list[int]]:
+    rows = []
+    for i in range(num_rows):
+        row = [1] * (i + 1)                      # the edges are 1
+        for j in range(1, i):
+            row[j] = rows[-1][j - 1] + rows[-1][j]
+        rows.append(row)
+    return rows
+
+
+def get_row(row_index: int) -> list[int]:
+    row = [1] * (row_index + 1)
+    for i in range(2, row_index + 1):            # turn row i - 1 into row i, in place
+        for j in range(i - 1, 0, -1):            # right to left: row[j - 1] is still the old value
+            row[j] += row[j - 1]
+    return row
+
+
+class PascalTable:
+    def __init__(self, max_n: int):
+        fact = [1] * (max_n + 1)
+        for i in range(1, max_n + 1):
+            fact[i] = fact[i - 1] * i % MOD
+        inv_fact = [1] * (max_n + 1)
+        inv_fact[max_n] = pow(fact[max_n], MOD - 2, MOD)     # Fermat: MOD is prime
+        for i in range(max_n, 0, -1):
+            inv_fact[i - 1] = inv_fact[i] * i % MOD          # 1/(i-1)! = i/i!
+        self.fact, self.inv_fact = fact, inv_fact
+
+    def entry(self, n: int, k: int) -> int:
+        if k < 0 or k > n:
+            return 0
+        return self.fact[n] * self.inv_fact[k] % MOD * self.inv_fact[n - k] % MOD
+"""
+
+PASCAL = {
+    "id": "bb-pascal-triangle",
+    "title": "Pascal's Triangle",
+    "difficulty": "Medium",
+    "category": CATEGORY,
+    "stage": "Phone screen",
+    "tags": ["math", "dynamic programming", "arrays"],
+    "entry": "generate",
+    "mode": "script",
+    "target_minutes": 25,
+    "timeout": 30,
+    "description": """
+*Listed among 2026 Bloomberg questions by title only (no date, stage or follow-ups), so this is
+the standard question and its usual follow-ups: all rows (LeetCode 118), one row in O(k) space
+(LeetCode 119), then single entries at scale.*
+
+In **Pascal's triangle**, row 0 is `[1]`, and each later row starts and ends with 1, with every
+other entry the sum of the two entries above it:
+
+```text
+row 0          1
+row 1         1 1
+row 2        1 2 1
+row 3       1 3 3 1
+row 4      1 4 6 4 1
+```
+
+Entry `k` of row `n` (both counted from 0) is the binomial coefficient C(n, k), the number of
+ways to choose `k` things out of `n`.
+""",
+    "parts": [
+        {
+            "title": "The first rows",
+            "description": """
+```python
+def generate(num_rows: int) -> list[list[int]]: ...
+```
+
+Return the first `num_rows` rows (`num_rows >= 0`).
+
+```python
+generate(5)   # [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1], [1, 4, 6, 4, 1]]
+generate(1)   # [[1]]
+generate(0)   # []
+```
+""",
+        },
+        {
+            "title": "One row in O(k) space",
+            "description": """
+```python
+def get_row(row_index: int) -> list[int]: ...
+```
+
+Return row `row_index` only, using **O(row_index) extra memory**: don't keep the rows above it.
+The tests measure peak memory while building row 600 (the whole triangle up to there takes
+over 10 MB; one row takes well under 1 MB).
+
+```python
+get_row(3)   # [1, 3, 3, 1]
+get_row(0)   # [1]
+```
+""",
+        },
+        {
+            "title": "Single entries, many times",
+            "description": """
+```python
+class PascalTable:
+    def __init__(self, max_n: int): ...
+    def entry(self, n: int, k: int) -> int: ...
+```
+
+The interviewer now wants single entries of rows up to `max_n = 200,000`, for 100,000 queries.
+The numbers have tens of thousands of digits, so return them **modulo 1,000,000,007** (a
+prime). `entry(n, k)` returns C(n, k) mod 1,000,000,007 for `0 <= n <= max_n`, and 0 when `k` is
+outside `0..n`.
+
+```python
+t = PascalTable(10)
+t.entry(4, 2)    # 6
+t.entry(10, 11)  # 0
+```
+
+Building rows is far too slow here, and so is `math.comb` per query (it computes the huge exact
+number first): each query must be O(1) after an O(max_n) set-up.
+""",
+        },
+    ],
+    "discussion": [
+        "In Java, which rows still fit in an `int`, and in a `long`? Where does the shortcut C(n, k) = C(n, k - 1) * (n - k + 1) / k overflow first?",
+        "Part 2 updates the row from right to left. What goes wrong left to right, and is there another O(k) approach?",
+        "Part 3 inverts factorials with Fermat's little theorem. When does that stop working, and what would you do instead?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- Python ints are arbitrary precision, so rows never overflow (Java's `int` does past row 33).
+- `[1] * (i + 1)` makes a row of ones; build each row fresh (`[[1] * n] * m` would share one
+  list m times).
+- `range(i - 1, 0, -1)` counts down from `i - 1` to 1.
+- `pow(a, b, m)` is modular exponentiation in one call (`BigInteger.modPow`).
+- `math.comb(n, k)` exists; say you know it, then implement what the interviewer asks for.
+""",
+    "starter": """def generate(num_rows: int) -> list[list[int]]:
+    pass
+
+
+def get_row(row_index: int) -> list[int]:
+    pass
+
+
+class PascalTable:
+    def __init__(self, max_n: int):
+        pass
+
+    def entry(self, n: int, k: int) -> int:
+        pass
+""",
+    "solution": PASCAL_SOLUTION,
+    "tests": [
+        T(1, "result = [generate(5), generate(1), generate(0)]",
+          [[[1], [1, 1], [1, 2, 1], [1, 3, 3, 1], [1, 4, 6, 4, 1]], [[1]], []], label="examples"),
+        T(1, """
+            import math
+            rows = generate(300)
+            result = [len(rows), all(row == [math.comb(i, j) for j in range(i + 1)] for i, row in enumerate(rows))]
+        """, [300, True], label="300 rows against C(n, k)", time_limit_ms=3000),
+        T(2, "result = [get_row(3), get_row(0), get_row(1), get_row(4)]", [[1, 3, 3, 1], [1], [1, 1], [1, 4, 6, 4, 1]],
+          label="examples"),
+        T(2, """
+            import math
+            result = [get_row(33)[16], get_row(34)[17], get_row(67)[33]]
+        """, [1166803110, 2333606220, 14226520737620288370], label="past a 32-bit and a 64-bit int"),
+        T(2, """
+            import math
+            import tracemalloc
+            tracemalloc.start()
+            row = get_row(600)
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            result = [row == [math.comb(600, j) for j in range(601)], peak < 2_000_000]
+        """, [True, True], label="row 600 with under 2 MB peak memory", time_limit_ms=5000),
+        T(3, """
+            t = PascalTable(10)
+            result = [t.entry(4, 2), t.entry(10, 11), t.entry(10, -1), t.entry(0, 0), t.entry(10, 10)]
+        """, [6, 0, 0, 1, 1], label="examples; outside the row; the edges"),
+        T(3, """
+            import math
+            t = PascalTable(300)
+            result = all(t.entry(n, k) == math.comb(n, k) % 1_000_000_007 for n in range(301) for k in range(n + 1))
+        """, True, label="every entry of rows 0 to 300 against C(n, k)"),
+        T(3, """
+            import random
+            t = PascalTable(200_000)
+            rng = random.Random(5)
+            total = 0
+            for _ in range(100_000):
+                n = rng.randint(0, 200_000)
+                total += t.entry(n, rng.randint(-2, n + 2))
+            result = [total % 1_000_000_007, t.entry(200_000, 100_000)]
+        """, [216621555, 879467333], label="max_n 200,000 and 100,000 queries", time_limit_ms=3000),
+    ],
+}
+
+EDITORIALS["bb-pascal-triangle"] = [
+    """
+**What this part adds:** build the triangle row by row.
+
+**How to spot it:** each row depends only on the row above it: that's bottom-up dynamic
+programming with the simplest possible recurrence, `row[j] = prev[j - 1] + prev[j]`, and 1 at
+both ends.
+
+**Brute force:** compute every entry from the formula C(n, k) = n! / (k! (n - k)!). Correct
+(Python's integers are exact), but it recomputes huge factorials for every entry; the
+recurrence reuses the row above and only adds.
+
+**Walkthrough** row 4 from row 3 `[1, 3, 3, 1]`:
+
+```text
+start   [1, 1, 1, 1, 1]
+j = 1   1 + 3 = 4
+j = 2   3 + 3 = 6
+j = 3   3 + 1 = 4        -> [1, 4, 6, 4, 1]
+```
+
+**Steps:**
+
+1. `rows = []`.
+2. For `i` in `0..num_rows - 1`: `row = [1] * (i + 1)`; for `j` in `1..i - 1`, `row[j] =
+   rows[-1][j - 1] + rows[-1][j]`; append.
+3. Return `rows`.
+
+**Complexity:** O(n^2) additions for n rows, which is also the size of the output.
+
+**Pitfalls:**
+
+- `num_rows = 0`: return `[]`, not `[[1]]`.
+- Row 1 has no middle: the inner loop must not run (`range(1, 1)` is empty, so it doesn't).
+""",
+    """
+**What this part adds:** one row, without keeping the triangle.
+
+**Idea:** keep a single list and turn row `i - 1` into row `i` **in place**, updating from
+**right to left**: `row[j] += row[j - 1]` for `j` from `i - 1` down to 1. Going right to left,
+`row[j - 1]` still holds the old row's value when `row[j]` needs it. (Left to right, it would
+already have been overwritten.)
+
+**Walkthrough** row 3 to row 4 in `[1, 3, 3, 1, 1]`:
+
+```text
+j = 3   row[3] = 1 + 3 = 4    [1, 3, 3, 4, 1]
+j = 2   row[2] = 3 + 3 = 6    [1, 3, 6, 4, 1]
+j = 1   row[1] = 3 + 1 = 4    [1, 4, 6, 4, 1]
+```
+
+**Complexity:** O(k^2) time, O(k) space for row `k`.
+
+**Pitfalls:**
+
+- Updating left to right (discussion).
+- Keeping every row "just for now": that's the O(k^2) memory the test catches.
+""",
+    """
+**What this part adds:** O(1) per entry for big rows, with modular arithmetic.
+
+**Idea:** C(n, k) = n! / (k! (n - k)!). Modulo a prime `p` you can't divide directly, but you
+can multiply by an **inverse**: by Fermat's little theorem, `a^(p - 2)` is the inverse of `a`
+mod `p` whenever `p` doesn't divide `a`. So precompute:
+
+1. `fact[i] = i! mod p` for `i` up to `max_n`;
+2. `inv_fact[max_n] = pow(fact[max_n], p - 2, p)`, then walk down with
+   `inv_fact[i - 1] = inv_fact[i] * i`, since 1/(i - 1)! = i / i!. That's one `pow` call instead
+   of one per entry.
+
+Then `entry(n, k) = fact[n] * inv_fact[k] * inv_fact[n - k] mod p`, reducing after each
+multiplication.
+
+**Walkthrough** C(4, 2) with `p = 7` (small, to follow by hand):
+
+```text
+fact      1  1  2  6  24 % 7 = 3
+4! = 3,  2! = 2;  inverse of 2 mod 7 is 4 (2 * 4 = 8 = 1 mod 7)
+C(4, 2) = 3 * 4 * 4 = 48 = 6 mod 7         (and C(4, 2) = 6)
+```
+
+**Complexity:** O(max_n) set-up plus one O(log p) `pow`; O(1) per query; O(max_n) space.
+
+**Pitfalls:**
+
+- `math.comb(n, k) % p` per query: correct, but it builds a number with tens of thousands of
+  digits each time; the timed test takes minutes that way.
+- Forgetting `% p` between multiplications: correct in Python (big ints), but much slower, and
+  in Java it overflows.
+- `k` outside `0..n` must give 0, not an index error.
+
+**Follow-ups:** `n` at least `p`, or a modulus that isn't prime (discussion); counting the odd
+entries of a row (Lucas's theorem with `p = 2`: 2 to the power of the number of 1 bits in `n`);
+the sum of a row (2^n).
+""",
+]
+
+DISCUSSION_ANSWERS["bb-pascal-triangle"] = [
+    """
+A 32-bit `int` (max 2,147,483,647) holds every entry up to **row 33**: the largest entry there
+is C(33, 16) = 1,166,803,110, while row 34 reaches C(34, 17) = 2,333,606,220. That's why
+LeetCode 119 caps `rowIndex` at 33. A 64-bit `long` holds every entry up to **row 66**
+(C(66, 33) is about 7.2 * 10^18); row 67 reaches about 1.4 * 10^19.
+
+The multiplicative shortcut overflows earlier, because its intermediate product
+`C(n, k - 1) * (n - k + 1)` is bigger than the result: with `long` it first overflows in
+**row 62**, although every entry of row 62 fits. Fixes: the addition recurrence (its values
+never exceed the answer), `BigInteger`, or working modulo a prime as in part 3. In Python none
+of this arises, but naming it shows you know where the Java version breaks.
+""",
+    """
+Left to right, `row[j] += row[j - 1]` reads `row[j - 1]` **after** it has already been
+updated to the new row's value, so each entry adds the wrong number. From `[1, 3, 3, 1, 1]`,
+left to right gives `[1, 4, 7, 8, 1]` instead of `[1, 4, 6, 4, 1]`. Right to left reads only
+values not yet updated. (Same idea as the 0/1 knapsack's one-row table, which also runs its
+inner loop backwards.)
+
+Another O(k) approach builds the row directly from the multiplicative formula:
+`row[j] = row[j - 1] * (k - j + 1) // j`. It's O(k) time instead of O(k^2), and exact in Python
+because the product is always divisible by `j`; in Java its intermediate product overflows
+sooner (previous question).
+""",
+    """
+Fermat's inverse needs the modulus `p` to be **prime** and the number being inverted not to be
+a multiple of `p`. Factorials up to `n` contain the factor `p` once `n >= p`, so the method
+breaks when `n >= p`; with `p = 1,000,000,007` and `n <= 200,000` that can't happen.
+
+- **`n >= p`, `p` prime:** use **Lucas's theorem**: write `n` and `k` in base `p` and multiply
+  the C(n_i, k_i) of their digits, each computed with the table.
+- **Modulus not prime:** inverses exist only for numbers coprime to it (found with the extended
+  Euclidean algorithm), so factorials don't work directly. For small `n`, the addition
+  recurrence mod `m` needs no division at all (O(n^2) time). For big `n`, factor the modulus
+  into prime powers, solve for each, and combine with the Chinese remainder theorem.
+""",
+]
+PASCAL["editorial"] = EDITORIALS["bb-pascal-triangle"]
+PASCAL["discussion_answers"] = DISCUSSION_ANSWERS["bb-pascal-triangle"]
+
+PROBLEMS = [ROUND_ROBIN, GAS, CANDY, EQUAL_FREQ, COLLATZ, PASCAL]
