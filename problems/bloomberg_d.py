@@ -2312,4 +2312,1008 @@ FLATTEN["editorial"] = EDITORIALS["bb-flatten-multilevel"]
 FLATTEN["discussion_answers"] = DISCUSSION_ANSWERS["bb-flatten-multilevel"]
 
 
-PROBLEMS = [WALLS, CACHE, FLIGHTS, SUBWAY, TICKERS, FLATTEN]
+
+# ============================================================ valid triangle number
+TRIANGLE_SOLUTION = """from math import comb
+
+
+def triangle_number(nums: list) -> int:
+    nums = sorted(nums)
+    total = 0
+    for k in range(len(nums) - 1, 1, -1):         # nums[k] is the longest side
+        i, j = 0, k - 1
+        while i < j:
+            if nums[i] + nums[j] > nums[k]:
+                total += j - i                    # every i' in [i, j) works with this j
+                j -= 1
+            else:
+                i += 1
+    return total
+
+
+def triangle_number_counts(nums: list) -> int:
+    top = max(nums, default=0)
+    count = [0] * (top + 1)
+    for v in nums:
+        count[v] += 1
+    prefix = [0] * (top + 2)                      # prefix[v] = how many values are below v
+    for v in range(top + 1):
+        prefix[v + 1] = prefix[v] + count[v]
+
+    def strictly_between(lo, hi):                 # how many values are in (lo, hi]
+        hi = min(hi, top)
+        return prefix[hi + 1] - prefix[lo + 1] if hi > lo else 0
+
+    values = [v for v in range(1, top + 1) if count[v]]   # a 0 is never a side
+    total = 0
+    for a, x in enumerate(values):
+        cx = count[x]
+        total += comb(cx, 3)                                  # x, x, x
+        total += comb(cx, 2) * strictly_between(x, 2 * x - 1) # x, x, z with x < z < 2x
+        for y in values[a + 1:]:
+            cy = count[y]
+            total += cx * comb(cy, 2)                         # x, y, y
+            total += cx * cy * strictly_between(y, x + y - 1) # x, y, z with y < z < x + y
+    return total
+"""
+
+TRIANGLE_BRUTE = """
+from itertools import combinations
+
+
+def brute(nums):
+    return sum(1 for a, b, c in combinations(nums, 3) if a + b > c and a + c > b and b + c > a)
+"""
+
+TRIANGLE = {
+    "id": "bb-valid-triangle",
+    "title": "Valid Triangle Number",
+    "difficulty": "Medium",
+    "category": CATEGORY,
+    "stage": "Phone screen",
+    "tags": ["two pointers", "sorting", "prefix sum"],
+    "entry": "triangle_number",
+    "mode": "script",
+    "target_minutes": 25,
+    "timeout": 30,
+    "description": """
+*From the Bloomberg question list, by title only: no date or details. Part 1 is LeetCode 611.
+Part 2 is the app's own follow-up: the same count when the list is too long for O(n^2) but the
+lengths are small.*
+
+`nums` holds side lengths (non-negative integers). Count the **triples of positions**
+`i < j < k` whose lengths can be the sides of a triangle: each side shorter than the sum of the
+other two. A side of length 0 never works, and equal lengths at different positions count as
+different triples.
+""",
+    "parts": [
+        {
+            "title": "Count the triangles",
+            "description": """
+```python
+def triangle_number(nums: list[int]) -> int: ...
+```
+
+Up to 2,000 numbers, each from 0 to 1,000. Checking every triple is about 1.3 billion checks:
+too slow.
+
+```python
+triangle_number([2, 2, 3, 4])   # 3: (2, 3, 4) twice (either 2), and (2, 2, 3)
+triangle_number([4, 2, 3, 4])   # 4: (4, 2, 3), (4, 2, 4), (4, 3, 4), (2, 3, 4)
+triangle_number([0, 1, 1])      # 0
+```
+""",
+        },
+        {
+            "title": "Long lists of short sides",
+            "description": """
+```python
+def triangle_number_counts(nums: list[int]) -> int: ...
+```
+
+The same count, but now up to **200,000** numbers, still each from 0 to 1,000. O(n^2) is too
+slow; use the small range of lengths.
+
+```python
+triangle_number_counts([2, 2, 3, 4])        # 3
+triangle_number_counts([7] * 4)             # 4: any 3 of the 4 sevens
+triangle_number_counts([1, 2, 3] * 1000)    # 2496501000
+```
+""",
+        },
+    ],
+    "discussion": [
+        "After sorting, why is a + b > c the only check needed for a <= b <= c?",
+        "Walk through why the two-pointer loop adds j - i at once. Why does the longest side go in the outer loop and not the shortest?",
+        "Change the question to the largest perimeter of any triangle (LeetCode 976). What's the fastest answer?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `sorted(nums)` returns a new list; `nums.sort()` sorts in place (`Arrays.sort`).
+- `range(len(nums) - 1, 1, -1)` counts down from the last index to 2.
+- `math.comb(n, 3)` is "n choose 3", 0 when n < 3; Python ints don't overflow, but in Java
+  the part 2 counts need a `long`.
+- A prefix-count list (`prefix[v + 1] = prefix[v] + count[v]`) counts values in a range with
+  one subtraction.
+""",
+    "starter": """def triangle_number(nums: list) -> int:
+    pass
+
+
+def triangle_number_counts(nums: list) -> int:
+    pass
+""",
+    "solution": TRIANGLE_SOLUTION,
+    "tests": [
+        T(1, 'result = [triangle_number([2, 2, 3, 4]), triangle_number([4, 2, 3, 4]), triangle_number([0, 1, 1])]', [3, 4, 0],
+          label="examples"),
+        T(1, 'result = [triangle_number([]), triangle_number([5, 5]), triangle_number([0, 0, 0]), triangle_number([1, 2, 3]), triangle_number([7, 7, 7, 7]), triangle_number([1, 1, 1, 1000])]',
+          [0, 0, 0, 0, 4, 1], label="too few; zeros; a flat triple (1 + 2 = 3); equal sides; one side too long"),
+        T(1, _with(TRIANGLE_BRUTE, """
+            import random
+            rng = random.Random(1)
+            wrong = []
+            for _ in range(500):
+                nums = [rng.randint(0, 12) for _ in range(rng.randint(0, 12))]
+                if triangle_number(nums) != brute(nums):
+                    wrong.append(nums)
+            result = wrong[:3]
+        """), [], label="500 random lists against checking every triple"),
+        T(1, '''
+            import random
+            rng = random.Random(2)
+            result = triangle_number([rng.randint(1, 1000) for _ in range(2000)])
+        ''', 676969562, label="2,000 numbers", time_limit_ms=3000),
+        T(2, 'result = [triangle_number_counts([2, 2, 3, 4]), triangle_number_counts([7] * 4), triangle_number_counts([1, 2, 3] * 1000)]',
+          [3, 4, 2496501000], label="examples"),
+        T(2, 'result = [triangle_number_counts([]), triangle_number_counts([0] * 10), triangle_number_counts([0, 5, 5, 5]), triangle_number_counts([1, 1000, 1000])]',
+          [0, 0, 1, 1], label="empty; all zeros; a zero among valid sides; the widest range"),
+        T(2, _with(TRIANGLE_BRUTE, """
+            import random
+            rng = random.Random(3)
+            wrong = []
+            for _ in range(500):
+                nums = [rng.randint(0, 15) for _ in range(rng.randint(0, 14))]
+                if triangle_number_counts(nums) != brute(nums):
+                    wrong.append(nums)
+            result = wrong[:3]
+        """), [], label="500 random lists against checking every triple"),
+        T(2, '''
+            import random
+            rng = random.Random(3)
+            result = [triangle_number_counts([rng.randint(0, 1000) for _ in range(200_000)]), triangle_number_counts([7] * 200_000)]
+        ''', [663513940097999, 1333313333400000], label="200,000 numbers", time_limit_ms=4000),
+    ],
+}
+
+EDITORIALS["bb-valid-triangle"] = [
+    """
+**What this part adds:** sorting turns three checks into one, and two pointers count in bulk.
+
+**How to spot it:** "count triples satisfying an inequality" on numbers you're allowed to sort
+is the 3Sum family: fix one element, then sweep the other two with **two pointers**. Sorting
+also simplifies the rule: for `a <= b <= c`, only `a + b > c` needs checking (discussion).
+
+**Brute force:** three nested loops over positions: O(n^3), about 1.3 billion checks for 2,000
+numbers. The tests use it on small lists.
+
+**Idea:** sort. Fix the **longest** side at index `k`. Put `i` at 0 and `j` at `k - 1`. If
+`nums[i] + nums[j] > nums[k]`, then every `i'` from `i` to `j - 1` also works with `j` (those
+values are at least `nums[i]`), so add `j - i` at once and move `j` down. Otherwise `nums[i]`
+is too short for any partner, so move `i` up.
+
+**Walkthrough** `[2, 2, 3, 4]`:
+
+```text
+k = 3 (4):  i=0 (2), j=2 (3): 2 + 3 > 4 -> add 2 (both 2s pair with 3); j = 1
+            i=0 (2), j=1 (2): 2 + 2 > 4? no -> i = 1; i == j, stop
+k = 2 (3):  i=0 (2), j=1 (2): 2 + 2 > 3 -> add 1; j = 0, stop
+total 3
+```
+
+**Steps:**
+
+1. Sort.
+2. For `k` from the end down to 2: two pointers over `[0, k)`, adding `j - i` on success.
+
+**Complexity:** O(n^2) time after an O(n log n) sort; O(1) extra space besides the sort.
+
+**Pitfalls:**
+
+- Fixing the **shortest** side instead: the pointers no longer move monotonically
+  (discussion).
+- `>=` instead of `>`: `[1, 2, 3]` is flat, not a triangle.
+- Zeros need no special case: `0 + b > c` fails when `b <= c`.
+""",
+    """
+**What this part adds:** a long list of small values, so count by value instead of position.
+
+**Idea:** with lengths at most 1,000, count how many times each length occurs. A triangle is
+a choice of lengths `x <= y <= z` with `x + y > z`, and the number of position triples for it
+depends only on the counts. Split by which lengths are equal:
+
+```text
+x = y = z           C(count[x], 3)
+x = y < z           C(count[x], 2) * (how many values in (x, 2x - 1])
+x < y = z           count[x] * C(count[y], 2)          (always valid: x + y > y)
+x < y < z           count[x] * count[y] * (how many values in (y, x + y - 1])
+```
+
+A prefix-count array answers "how many values in a range" in O(1). Zero is skipped: it's
+never a side.
+
+**Walkthrough** `[2, 2, 3, 4]`, counts `{2: 2, 3: 1, 4: 1}`:
+
+```text
+x = 2         C(2, 3) = 0;  C(2, 2) * values in (2, 3] = 1 * 1 = 1     (2, 2, 3)
+x = 2, y = 3  2 * C(1, 2) = 0;  2 * 1 * values in (3, 4] = 2           (2, 3, 4) twice
+x = 2, y = 4  values in (4, 5] = 0
+x = 3, y = 4  values in (4, 6] = 0
+total 3
+```
+
+**Complexity:** O(n + V^2) for lengths up to V = 1,000: about a million pair steps, however
+long the list is. O(V) space.
+
+**Pitfalls:**
+
+- Counting `x, x, z` with `count[x] ** 2`: that pairs a position with itself; it's
+  `C(count, 2)`.
+- Forgetting to cap the range at the largest value (`x + y - 1` can exceed it).
+- Including 0 as a value: `0, y, y` would be counted by the `x < y = z` case.
+
+**Follow-ups:**
+
+- The largest perimeter (discussion).
+- Listing the triangles: the output alone can be O(n^3), so counting is the only scalable form.
+""",
+]
+
+DISCUSSION_ANSWERS["bb-valid-triangle"] = [
+    """A triangle needs all three: `a + b > c`, `a + c > b`, `b + c > a`. Take `a <= b <= c` and
+suppose `a + b > c`. Then `a > c - b >= 0`, so `a` is positive.
+
+- `a + c > b`: `c >= b` and `a > 0`, so `a + c > b`.
+- `b + c > a`: `c >= a` and `b >= a > 0`, so `b + c > a`.
+
+So once the three are sorted, "the two shorter sides beat the longest" is the whole test. That's
+why sorting first is the key step: it turns a three-way check into one comparison and makes the
+two-pointer sweep possible.""",
+    """With `k` fixed as the longest side and `nums` sorted, take `i < j < k`. If
+`nums[i] + nums[j] > nums[k]`, then for every `i'` with `i <= i' < j`, `nums[i'] >= nums[i]`,
+so `nums[i'] + nums[j] > nums[k]` too. That's `j - i` triangles found in one step, all using
+`j`; then `j` is done, so move it down. If the check fails, `nums[i]` is too short even with the
+largest remaining partner `nums[j]`, so it fails with every smaller partner too: move `i` up.
+
+Each step moves one pointer, so the sweep for one `k` is O(k), and O(n^2) overall.
+
+If you fix the **shortest** side `a` instead, you need `b <= c` with `a + b > c`, and moving
+either pointer can make the check pass or fail. There's no rule for which pointer to move, so
+the bulk count doesn't work.""",
+    """Sort in descending order and return `a + b + c` for the first three **consecutive** values
+`c >= b >= a` with `a + b > c` (0 if none).
+
+Why consecutive values suffice: for a given longest side `c`, the best partners are the next
+two largest values. If they don't beat `c`, no smaller pair does, so `c` can't be the longest
+side of any triangle; move on. If they do, that's the largest perimeter with that `c`, and any
+later `c` gives a smaller one.
+
+O(n log n) for the sort and O(n) for the scan. A good contrast: counting needs pairs, the
+maximum needs only neighbours.""",
+]
+TRIANGLE["editorial"] = EDITORIALS["bb-valid-triangle"]
+TRIANGLE["discussion_answers"] = DISCUSSION_ANSWERS["bb-valid-triangle"]
+
+
+
+# ============================================================ n-ary huffman decoding
+HUFFMAN_SOLUTION = """def decode(tree: list, codes: list) -> str:
+    out, node = [], tree
+    for code in codes:
+        node = node[code]                  # follow the child with that index
+        if isinstance(node, str):          # a leaf: emit it and start again at the root
+            out.append(node)
+            node = tree
+    return "".join(out)
+
+
+class StreamDecoder:
+    def __init__(self, tree: list):
+        self.tree = tree
+        self.node = tree                   # where the half-read code has got to
+
+    def feed(self, codes: list) -> str:
+        out = []
+        for code in codes:
+            self.node = self.node[code]
+            if isinstance(self.node, str):
+                out.append(self.node)
+                self.node = self.tree
+        return "".join(out)
+
+    def at_boundary(self) -> bool:
+        return self.node is self.tree
+
+
+def encode(tree: list, text: str) -> list:
+    table, stack = {}, [(tree, [])]
+    while stack:                           # one walk builds every character's path
+        node, path = stack.pop()
+        if isinstance(node, str):
+            table[node] = path
+        else:
+            for i, child in enumerate(node):
+                stack.append((child, path + [i]))
+    out = []
+    for ch in text:
+        out.extend(table[ch])
+    return out
+"""
+
+HUFFMAN_HELPERS = """
+import random as _random
+
+TREE = [["a", "b"], "c", ["d", ["e", "f"]]]
+
+
+def random_tree(rng, letters, arity):
+    if len(letters) == 1:
+        return letters[0] if rng.random() < 0.8 else [letters[0]]
+    k = min(len(letters), rng.randint(2, arity))
+    cuts = sorted(rng.sample(range(1, len(letters)), k - 1))
+    return [random_tree(rng, letters[i:j], arity) for i, j in zip([0] + cuts, cuts + [len(letters)])]
+
+
+def ref_paths(tree, path=()):
+    if isinstance(tree, str):
+        return {tree: list(path)}
+    out = {}
+    for i, child in enumerate(tree):
+        out.update(ref_paths(child, path + (i,)))
+    return out
+
+
+def case(rng):
+    letters = list("abcdefghijklmnopqrstuvwxyz"[:rng.randint(2, 26)])
+    rng.shuffle(letters)
+    tree = random_tree(rng, letters, rng.randint(2, 5))
+    if isinstance(tree, str):
+        tree = [tree]
+    text = "".join(rng.choice(letters) for _ in range(rng.randint(0, 30)))
+    paths = ref_paths(tree)
+    return tree, text, [c for ch in text for c in paths[ch]]
+"""
+
+HUFFMAN = {
+    "id": "bb-huffman-decode",
+    "title": "N-ary Huffman Decoding",
+    "difficulty": "Medium",
+    "category": CATEGORY,
+    "stage": "Phone screen",
+    "tags": ["tree", "parsing", "simulation"],
+    "entry": "decode",
+    "mode": "script",
+    "target_minutes": 25,
+    "timeout": 30,
+    "description": """
+*From the Bloomberg question list, with a one-line description and no date. Part 1 is that
+description; parts 2 and 3 are the app's own follow-ups (a stream of codes, and the reverse
+direction). The report doesn't say how the tree is given; the statement fixes nested lists.*
+
+An encoding tree is given as nested lists: an **internal node** is a list of its children, and
+a **leaf** is a one-character string. The root is always a list. Each character appears in
+exactly one leaf.
+
+```python
+tree = [["a", "b"], "c", ["d", ["e", "f"]]]
+#            root
+#        /    |    \\
+#      0/    1|     \\2
+#     [a, b]  c    [d, [e, f]]
+```
+
+A code is a child index. Start at the root and follow one child per code; on reaching a leaf,
+output its character and go back to the root. So `b` is `0, 1`, `c` is `1`, and `e` is `2, 1, 0`.
+""",
+    "parts": [
+        {
+            "title": "Decode",
+            "description": """
+```python
+def decode(tree: list, codes: list[int]) -> str: ...
+```
+
+The codes are valid: every index exists, and the sequence ends exactly at a leaf (or is empty).
+Up to 1,000,000 codes.
+
+```python
+decode(tree, [0, 1, 1, 2, 1, 0, 2, 0, 0, 0])   # "bceda"
+decode(tree, [2, 1, 1])                        # "f"
+decode(tree, [])                               # ""
+```
+""",
+        },
+        {
+            "title": "A stream of codes",
+            "description": """
+```python
+class StreamDecoder:
+    def __init__(self, tree: list): ...
+    def feed(self, codes: list[int]) -> str: ...   # the characters completed by this chunk
+    def at_boundary(self) -> bool: ...             # True when no character is half-read
+```
+
+Codes now arrive in chunks, and a chunk can end in the middle of a character. `feed` returns
+only the characters completed so far; the half-read path carries over to the next chunk.
+
+```python
+d = StreamDecoder(tree)
+d.feed([0])          # "": half of b
+d.at_boundary()      # False
+d.feed([1, 1, 2])    # "bc": b completes, c, then half of something under 2
+d.feed([1])          # ""
+d.feed([0])          # "e"
+d.at_boundary()      # True
+```
+""",
+        },
+        {
+            "title": "Encode",
+            "description": """
+```python
+def encode(tree: list, text: str) -> list[int]: ...
+```
+
+The reverse: the codes for `text`. Every character of `text` is in the tree. Up to 200,000
+characters, and trees with up to 26 leaves.
+
+```python
+encode(tree, "bcfa")   # [0, 1, 1, 2, 1, 1, 0, 0]
+```
+""",
+        },
+    ],
+    "discussion": [
+        "Why does decoding never need to look ahead, i.e. why can't one code sequence decode two ways?",
+        "Part 2 keeps one pointer between chunks. What else would a real streaming decoder over bytes need?",
+        "How would you build the tree in the first place for an N-ary Huffman code, and what goes wrong if (n - 1) isn't a multiple of (N - 1)?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `isinstance(node, str)` tells a leaf from an internal node (Java: `instanceof`, or a
+  `Node` class with an `isLeaf()` method).
+- `"".join(out)` builds the string once at the end; `+=` on a string in a loop copies it
+  every time (Java's `StringBuilder` versus `String +`).
+- `out.extend(path)` appends every code of a path at once.
+- Keep state on `self` between calls for part 2: the current node is all a decoder needs.
+""",
+    "starter": """def decode(tree: list, codes: list) -> str:
+    pass
+
+
+class StreamDecoder:
+    def __init__(self, tree: list):
+        pass
+
+    def feed(self, codes: list) -> str:
+        pass
+
+    def at_boundary(self) -> bool:
+        pass
+
+
+def encode(tree: list, text: str) -> list:
+    pass
+""",
+    "solution": HUFFMAN_SOLUTION,
+    "tests": [
+        T(1, _with(HUFFMAN_HELPERS, 'result = [decode(TREE, [0, 1, 1, 2, 1, 0, 2, 0, 0, 0]), decode(TREE, [2, 1, 1]), decode(TREE, [])]'),
+          ["bceda", "f", ""], label="examples"),
+        T(1, _with(HUFFMAN_HELPERS, 'result = [decode(["x", "y"], [1, 0, 0, 1]), decode([["q"]], [0, 0, 0, 0]), decode([["a", ["b", ["c", ["d", "e"]]]]], [0, 1, 1, 1, 1, 0, 0])]'),
+          ["yxxy", "qq", "ea"], label="two leaves; a chain of single children; a deep leaf"),
+        T(1, _with(HUFFMAN_HELPERS, """
+            rng = _random.Random(1)
+            wrong = 0
+            for _ in range(300):
+                tree, text, codes = case(rng)
+                wrong += decode(tree, codes) != text
+            result = wrong
+        """), 0, label="300 random trees"),
+        T(1, _with(HUFFMAN_HELPERS, """
+            codes = [0, 1, 1, 2, 1, 0, 2, 0, 0, 0] * 100_000
+            out = decode(TREE, codes)
+            result = [len(out), out[:10]]
+        """), [500_000, "bcedabceda"], label="1,000,000 codes", time_limit_ms=3000),
+        T(2, _with(HUFFMAN_HELPERS, '''
+            d = StreamDecoder(TREE)
+            result = [d.feed([0]), d.at_boundary(), d.feed([1, 1, 2]), d.feed([1]), d.feed([0]), d.at_boundary()]
+        '''), ["", False, "bc", "", "e", True], label="example"),
+        T(2, _with(HUFFMAN_HELPERS, '''
+            d, e = StreamDecoder(TREE), StreamDecoder(TREE)
+            out = [d.at_boundary(), d.feed([]), d.feed([2, 1]), e.feed([1]), d.feed([1, 1])]
+            result = out + [d.at_boundary(), e.at_boundary()]
+        '''), [True, "", "", "c", "fc", True, True], label="empty chunks; two decoders don't share state"),
+        T(2, _with(HUFFMAN_HELPERS, """
+            rng = _random.Random(2)
+            wrong = 0
+            for _ in range(300):
+                tree, text, codes = case(rng)
+                d, pieces, i = StreamDecoder(tree), [], 0
+                while i < len(codes):
+                    j = i + rng.randint(0, 4)
+                    pieces.append(d.feed(codes[i:j]))
+                    i = j
+                wrong += "".join(pieces) != text or not d.at_boundary()
+            result = wrong
+        """), 0, label="300 random trees, codes cut into random chunks"),
+        T(3, _with(HUFFMAN_HELPERS, 'result = [encode(TREE, "bcfa"), encode(TREE, ""), encode(TREE, "eee")]'),
+          [[0, 1, 1, 2, 1, 1, 0, 0], [], [2, 1, 0, 2, 1, 0, 2, 1, 0]], label="examples"),
+        T(3, _with(HUFFMAN_HELPERS, """
+            rng = _random.Random(3)
+            wrong = 0
+            for _ in range(300):
+                tree, text, codes = case(rng)
+                wrong += encode(tree, text) != codes or decode(tree, encode(tree, text)) != text
+            result = wrong
+        """), 0, label="300 random trees: encode matches, and decode undoes it"),
+        T(3, _with(HUFFMAN_HELPERS, """
+            rng = _random.Random(4)
+            letters = list("abcdefghijklmnopqrstuvwxyz")
+            tree = random_tree(rng, letters, 4)
+            text = "".join(rng.choice(letters) for _ in range(200_000))
+            codes = encode(tree, text)
+            result = decode(tree, codes) == text
+        """), True, label="200,000 characters", time_limit_ms=3000),
+    ],
+}
+
+EDITORIALS["bb-huffman-decode"] = [
+    """
+**What this part adds:** walking a tree with a pointer that resets.
+
+**How to spot it:** "follow child i for each code, output at a leaf, go back to the root" is a
+tiny state machine whose state is **the current node**. No recursion, no lookahead: one pointer
+moved once per code.
+
+**Brute force:** build a table from every character's full code to the character, then grow a
+buffer of codes and look it up after each one. It works (codes are prefix-free), but it hashes
+a growing tuple per step, where the pointer does O(1).
+
+**Idea:** `node = tree`; for each code, `node = node[code]`; if `node` is a string, append it
+and reset `node = tree`.
+
+**Walkthrough** `[0, 1, 1, 2, 1, 0, 2, 0, 0, 0]`:
+
+```text
+0 -> [a, b]     1 -> b   emit b, back to root
+1 -> c          emit c
+2 -> [d, [e,f]] 1 -> [e, f]   0 -> e   emit e
+2 -> [d, ...]   0 -> d   emit d
+0 -> [a, b]     0 -> a   emit a
+-> "bceda"
+```
+
+**Steps:**
+
+1. Start at the root.
+2. For each code: move to that child; at a leaf, record the character and return to the root.
+3. Join the characters.
+
+**Complexity:** O(number of codes) time, O(output) space.
+
+**Pitfalls:**
+
+- Resetting to the root *before* recording the leaf, or forgetting to reset.
+- Building the output with `+=` on a string inside the loop: quadratic in the worst case.
+- Recursing per character: fine, but a pointer is simpler and has no depth limit.
+""",
+    """
+**What this part adds:** state that survives between calls.
+
+**Idea:** the decoder's only state is the current node. Keep it on `self`; each `feed` runs the
+part 1 loop from wherever the last chunk stopped. `at_boundary` is "the current node is the
+root".
+
+**Walkthrough** (the example): `feed([0])` stops at `[a, b]` and returns `""`.
+`feed([1, 1, 2])` finishes `b`, decodes `c`, and stops at the `[d, [e, f]]` node. `feed([1])`
+moves to `[e, f]`. `feed([0])` reaches `e` and returns to the root.
+
+**Complexity:** O(codes in the chunk) per call, O(1) state.
+
+**Pitfalls:**
+
+- Resetting to the root at the start of every `feed`: a character split across chunks is lost.
+- A class-level attribute for the current node: every decoder would share it (the second test
+  runs two decoders side by side).
+""",
+    """
+**What this part adds:** the reverse direction.
+
+**Idea:** one walk of the tree builds a table from each character to its path (the list of
+child indices from the root). Encoding is then a lookup per character.
+
+**Walkthrough:** the table for the example tree is `a: [0, 0]`, `b: [0, 1]`, `c: [1]`,
+`d: [2, 0]`, `e: [2, 1, 0]`, `f: [2, 1, 1]`. `"bcfa"` becomes `[0, 1] + [1] + [2, 1, 1] + [0, 0]`.
+
+**Complexity:** O(tree size) to build the table, then O(output) to encode.
+
+**Pitfalls:**
+
+- Searching the tree for each character: O(tree) per character.
+- Sharing one mutable path list across branches while walking: every leaf ends up with the
+  same (last) path. Copy it (`path + [i]`) or append and pop carefully.
+
+**Follow-ups:**
+
+- Building the tree from frequencies (discussion).
+- Real streams of bytes: discussion.
+- Detecting corrupt input: an index past the node's children, or a stream that ends off a
+  boundary (`at_boundary()` is False at the end).
+""",
+]
+
+DISCUSSION_ANSWERS["bb-huffman-decode"] = [
+    """Characters live only in **leaves**. A character's code is the path from the root to its
+leaf, and no leaf lies on the path to another leaf, so no code is a prefix of another code (a
+**prefix-free** code). While reading, as long as you're at an internal node, no character can
+have ended yet; the moment you reach a leaf, exactly one character has ended. There's never a
+choice, so there's never ambiguity and never a need to look ahead.
+
+That's the property Huffman coding relies on. Codes where one is a prefix of another (say
+`a = 0` and `b = 01`) would need lookahead or separators.""",
+    """With bits or bytes on the wire:
+
+- **Unpacking:** for a binary tree, each byte holds 8 codes; for N-ary, codes are
+  `ceil(log2 N)` bits each, so you keep a bit buffer and pull codes out as enough bits arrive.
+- **The end:** the last byte is usually padded, so the format must say where the data stops:
+  a stored length, or a dedicated end-of-stream symbol in the tree.
+- **Validation:** an index beyond the node's children means corrupt input; report it with the
+  offset.
+- **Speed:** decode several codes at once with a lookup table indexed by the next k bits
+  (giving the character and how many bits it used), rather than one step per bit.
+- **Back-pressure:** return output incrementally (a generator), so a huge stream isn't held in
+  memory.""",
+    """Huffman's construction generalises: put every character in a min-heap by frequency,
+then repeatedly take the **N** least frequent nodes, make them children of a new node whose
+weight is their sum, and push it back, until one node is left.
+
+Each merge turns N nodes into 1, removing N - 1. To end with exactly one node from n
+characters, `n - 1` must be divisible by `N - 1`. If it isn't, the last merge has fewer than N
+children, and if that short merge happens at the top, the most frequent characters get longer
+codes than necessary. The fix is to add **dummy characters with frequency 0** until
+`(n - 1) % (N - 1) == 0`, so the short group is absorbed at the bottom, where it costs
+nothing. For N = 2 the condition always holds, which is why binary Huffman never needs it.""",
+]
+HUFFMAN["editorial"] = EDITORIALS["bb-huffman-decode"]
+HUFFMAN["discussion_answers"] = DISCUSSION_ANSWERS["bb-huffman-decode"]
+
+
+# ============================================================ top k frequent words
+WORDS_SOLUTION = """import heapq
+from collections import Counter
+
+
+def top_k_frequent(words: list, k: int) -> list:
+    counts = Counter(words)
+    return heapq.nsmallest(k, counts, key=lambda w: (-counts[w], w))
+
+
+class WordStream:
+    def __init__(self):
+        self.counts = {}
+        self.heap = []                     # (-count, word); older entries go stale
+
+    def add(self, word: str) -> None:
+        count = self.counts.get(word, 0) + 1
+        self.counts[word] = count
+        heapq.heappush(self.heap, (-count, word))
+
+    def top(self, k: int) -> list:
+        found, keep = [], []
+        while self.heap and len(found) < k:
+            neg, word = heapq.heappop(self.heap)
+            if self.counts[word] != -neg:
+                continue                   # stale: the word has been seen again since
+            if found and found[-1] == word:
+                continue
+            found.append(word)
+            keep.append((neg, word))
+        for entry in keep:
+            heapq.heappush(self.heap, entry)
+        return found
+"""
+
+WORDS_HELPERS = """
+import random as _random
+from collections import Counter as _C
+
+
+def ref_top(counts, k):
+    return [w for w, c in sorted(counts.items(), key=lambda x: (-x[1], x[0]))][:k]
+
+
+def workload(stream, seed):
+    rng = _random.Random(seed)
+    names = [f"w{i:05d}" for i in range(20_000)]
+    seen = []
+    for i in range(60_000):
+        stream.add(names[int(rng.random() ** 3 * 20_000)])
+        top = stream.top(10)
+        if i % 6_000 == 0:
+            seen.append(top)
+    return seen
+"""
+
+WORDS = {
+    "id": "bb-top-k-words",
+    "title": "Top K Frequent Words, Then a Stream",
+    "difficulty": "Medium",
+    "category": CATEGORY,
+    "stage": "Phone screen",
+    "tags": ["heap", "hash map", "design"],
+    "entry": "top_k_frequent",
+    "mode": "script",
+    "target_minutes": 30,
+    "timeout": 30,
+    "description": """
+*From the Bloomberg question list: LeetCode 692, with the follow-up "how would you handle it if
+the input were a stream?". The report doesn't say what the stream version must support; part 2
+takes the usual reading (words keep arriving, and the top K is asked for at any time) and the
+discussion covers the other readings.*
+
+Words are lowercase strings. Rank words by **count, highest first**; equal counts go
+**alphabetically**.
+""",
+    "parts": [
+        {
+            "title": "Top K of a list",
+            "description": """
+```python
+def top_k_frequent(words: list[str], k: int) -> list[str]: ...
+```
+
+Return the `k` highest-ranked words. `1 <= k <=` the number of distinct words. Up to 200,000
+words.
+
+```python
+top_k_frequent(["i", "love", "leetcode", "i", "love", "coding"], 2)
+# ["i", "love"]: both twice; "i" sorts first
+
+top_k_frequent(["the", "day", "is", "sunny", "the", "the", "the", "sunny", "is", "is"], 4)
+# ["the", "is", "sunny", "day"]: 4, 3, 2, 1
+```
+
+The usual follow-up: can you do it in O(n log k)?
+""",
+        },
+        {
+            "title": "A stream of words",
+            "description": """
+```python
+class WordStream:
+    def add(self, word: str) -> None: ...
+    def top(self, k: int) -> list[str]: ...    # the current top k (all words if fewer)
+```
+
+Words arrive one at a time, and `top` can be asked at any moment. In the tests, `top(10)` is
+called after **every** one of 60,000 words, among 20,000 distinct words: recounting or
+re-sorting per call is too slow.
+
+```python
+s = WordStream()
+for w in ["b", "a", "b"]:
+    s.add(w)
+s.top(1)      # ["b"]
+s.add("a")
+s.top(2)      # ["a", "b"]: both twice now
+s.top(5)      # ["a", "b"]
+```
+""",
+        },
+    ],
+    "discussion": [
+        "Part 1 in O(n log k): a min-heap of size k. Which element sits at the top of that heap when ties are alphabetical? (It's the trickiest part of LeetCode 692.)",
+        "The stream is unbounded and has billions of distinct words. What do you keep, and what accuracy do you give up?",
+        "The stream version is often meant as 'top K over the last 10 minutes'. What changes?",
+    ],
+    "java_tip": """
+*This tab names Python tools, which can hint at an approach.* See also [Python Reference](/reference).
+
+- `Counter(words)` counts in one call; iterating it yields the distinct words.
+- `heapq.nsmallest(k, items, key=...)` keeps a heap of size k internally: O(n log k).
+  The key `(-count, word)` puts higher counts first and breaks ties alphabetically.
+- Java's `PriorityQueue` needs a comparator for the same order; in Python, tuples compare
+  element by element, so the key is the comparator.
+- `heapq` has no decrease-key: push a new entry and skip stale ones as they surface.
+""",
+    "starter": """def top_k_frequent(words: list, k: int) -> list:
+    pass
+
+
+class WordStream:
+    def __init__(self):
+        pass
+
+    def add(self, word: str) -> None:
+        pass
+
+    def top(self, k: int) -> list:
+        pass
+""",
+    "solution": WORDS_SOLUTION,
+    "tests": [
+        T(1, '''
+            result = [top_k_frequent(["i", "love", "leetcode", "i", "love", "coding"], 2),
+                      top_k_frequent(["the", "day", "is", "sunny", "the", "the", "the", "sunny", "is", "is"], 4)]
+        ''', [["i", "love"], ["the", "is", "sunny", "day"]], label="examples"),
+        T(1, '''
+            result = [top_k_frequent(["a"], 1), top_k_frequent(["c", "b", "a"], 3), top_k_frequent(["b", "b", "a", "a", "c"], 1),
+                      top_k_frequent(["aa", "a", "ab", "a", "aa", "ab"], 2)]
+        ''', [["a"], ["a", "b", "c"], ["a"], ["a", "aa"]], label="one word; all tied; a tie at the top; prefixes sort first"),
+        T(1, _with(WORDS_HELPERS, """
+            rng = _random.Random(1)
+            wrong = 0
+            for _ in range(300):
+                words = [rng.choice(["ab", "a", "b", "ba", "c", "abc"]) for _ in range(rng.randint(1, 30))]
+                k = rng.randint(1, len(set(words)))
+                wrong += top_k_frequent(words, k) != ref_top(_C(words), k)
+            result = wrong
+        """), 0, label="300 random lists against sorting the counts"),
+        T(1, _with(WORDS_HELPERS, """
+            rng = _random.Random(9)
+            words = [f"w{int(rng.random() ** 2 * 5000)}" for _ in range(200_000)]
+            result = top_k_frequent(words, 25) == ref_top(_C(words), 25)
+        """), True, label="200,000 words", time_limit_ms=3000),
+        T(2, '''
+            s = WordStream()
+            for w in ["b", "a", "b"]:
+                s.add(w)
+            out = [s.top(1)]
+            s.add("a")
+            result = out + [s.top(2), s.top(5)]
+        ''', [["b"], ["a", "b"], ["a", "b"]], label="example"),
+        T(2, '''
+            s, t = WordStream(), WordStream()
+            out = [s.top(3), s.top(0)]
+            s.add("x"); t.add("y")
+            out += [s.top(3), t.top(3)]
+            for w in ["y", "y", "z", "x", "z"]:
+                s.add(w)
+            result = out + [s.top(3), s.top(2), s.top(1)]
+        ''', [[], [], ["x"], ["y"], ["x", "y", "z"], ["x", "y"], ["x"]], label="empty; separate streams; a three-way tie"),
+        T(2, _with(WORDS_HELPERS, """
+            rng = _random.Random(2)
+            wrong = 0
+            for _ in range(100):
+                s, counts = WordStream(), _C()
+                for _ in range(60):
+                    w = rng.choice("abcdefg")
+                    s.add(w)
+                    counts[w] += 1
+                    k = rng.randint(0, 8)
+                    wrong += s.top(k) != ref_top(counts, k)
+            result = wrong
+        """), 0, label="100 random streams, top asked after every word"),
+        T(2, _with(WORDS_HELPERS, """
+            seen = workload(WordStream(), 5)
+            result = [seen[0], seen[5], seen[-1]]
+        """), [["w04833"], ["w00000", "w00001", "w00002", "w00003", "w00007", "w00005", "w00004", "w00006", "w00008", "w00011"],
+               ["w00000", "w00001", "w00002", "w00003", "w00005", "w00004", "w00006", "w00007", "w00009", "w00008"]], label="60,000 words, top(10) after each", time_limit_ms=5000),
+    ],
+}
+
+EDITORIALS["bb-top-k-words"] = [
+    """
+**What this part adds:** counting, then a ranking with a tie-break.
+
+**How to spot it:** "the k most frequent" is count-then-select. Selecting k of n is a heap of
+size k (O(n log k)) or a sort (O(n log n)); the tie-break decides the key.
+
+**Brute force:** count, then sort all distinct words by `(-count, word)` and take k: O(n log n).
+Fully correct, and what the tests compare against.
+
+**Idea:** `Counter`, then `heapq.nsmallest(k, counts, key=lambda w: (-counts[w], w))`. The
+smallest keys are the highest counts, then alphabetical. `nsmallest` keeps only k candidates.
+
+**Walkthrough** (the second example): counts `the 4, is 3, sunny 2, day 1`. Keys
+`(-4, the)`, `(-3, is)`, `(-2, sunny)`, `(-1, day)`. The 4 smallest in order:
+`the, is, sunny, day`.
+
+**Steps:**
+
+1. Count the words.
+2. Take the k smallest by `(-count, word)`.
+
+**Complexity:** O(n + d log k) for n words and d distinct ones; O(d) space.
+
+**Pitfalls:**
+
+- `Counter.most_common(k)`: ties come out in first-seen order, not alphabetically.
+- A hand-written min-heap of size k with key `(count, word)`: the heap pops the word to
+  **evict**, which must be the *lowest* count and, on ties, the alphabetically **largest**.
+  `(count, word)` evicts the smallest word instead (discussion).
+""",
+    """
+**What this part adds:** answering `top` at any time while words keep coming.
+
+**Idea:** a dict of counts plus a lazy max-heap of `(-count, word)`. Each `add` pushes the new
+entry; the old one for that word becomes stale. `top(k)` pops until it has k live, distinct
+words, discarding stale entries for good, then pushes the live ones back. It's the same
+structure as [Top-K Frequent Tickers](/problem/bb-top-k-tickers), simpler because counts only
+go up.
+
+**Walkthrough** (the example): after `b, a, b`, the heap holds `(-1,b) (-1,a) (-2,b)`.
+`top(1)` pops `(-2,b)`: live. After `a` again, `(-2,a)` is pushed. `top(2)` pops `(-2,a)` and
+`(-2,b)`, both live: `["a", "b"]`.
+
+**Complexity:** O(log n) per `add`; O(k log n) per `top` plus amortised cleanup, since each
+stale entry is discarded once.
+
+**Pitfalls:**
+
+- Recomputing `nsmallest` over all counts per `top`: 20,000 words per call, 60,000 calls.
+- Forgetting to push the live entries back after `top`.
+
+**Follow-ups:**
+
+- An unbounded stream with too many words to count exactly (discussion).
+- A sliding window ("the last 10 minutes"): discussion.
+""",
+]
+
+DISCUSSION_ANSWERS["bb-top-k-words"] = [
+    """Keep a min-heap of at most k entries whose top is the **worst** of the current top k, so
+it's the one evicted when a better word arrives. The worst is the lowest count and, among
+equal counts, the alphabetically **largest** word. A min-heap with a plain tuple can't express
+"largest word first", so wrap the word:
+
+```python
+import heapq
+from collections import Counter
+
+class Rev:
+    def __init__(self, w): self.w = w
+    def __lt__(self, other): return self.w > other.w   # reversed: larger words are "smaller"
+
+def top_k(words, k):
+    heap = []
+    for w, c in Counter(words).items():
+        heapq.heappush(heap, (c, Rev(w)))
+        if len(heap) > k:
+            heapq.heappop(heap)                          # evicts the worst
+    return [r.w for c, r in sorted(heap, key=lambda e: (-e[0], e[1].w))]
+```
+
+In Java, the comparator is `(a, b) -> a.count != b.count ? a.count - b.count :
+b.word.compareTo(a.word)`. Getting this comparator backwards is the classic bug.""",
+    """Exact counts need memory for every distinct word, which isn't possible at billions. Two
+standard approximations:
+
+- **Space-Saving (Misra-Gries family):** keep exactly m counters. A new word when all are
+  taken replaces the word with the smallest counter and inherits that count plus one. Any word
+  more frequent than n / m is guaranteed to be kept, and each count is overestimated by at
+  most the smallest counter.
+- **Count-Min Sketch plus a heap:** a few rows of counters indexed by different hashes
+  estimate any word's count (never too low, too high by at most epsilon * n with high
+  probability), and a heap of size k tracks the words with the highest estimates.
+
+Say what you give up: the ranking near the k-th place can be wrong, and counts are estimates.
+Across machines, shard by hash and merge per-shard top lists, keeping more than k per shard so
+the merge stays accurate.""",
+    """A window means counts also **go down**: when a word leaves the window, its count drops.
+Keep a queue of `(time, word)` and, before answering, pop words older than the window and
+decrement their counts (removing a word at 0). The ranking structure must now support
+decreases, as in [Top-K Frequent Tickers](/problem/bb-top-k-tickers): the lazy heap still works
+(push the new, lower entry), and so do count buckets.
+
+For very high rates, bucket time (one count map per second, with 600 of them for 10 minutes) and
+subtract the expired bucket as a whole, instead of handling each word. With approximate counts,
+a sliding-window sketch (or one sketch per time bucket) replaces the exact maps.""",
+]
+WORDS["editorial"] = EDITORIALS["bb-top-k-words"]
+WORDS["discussion_answers"] = DISCUSSION_ANSWERS["bb-top-k-words"]
+
+
+PROBLEMS = [WALLS, CACHE, FLIGHTS, SUBWAY, TICKERS, FLATTEN, TRIANGLE, HUFFMAN, WORDS]

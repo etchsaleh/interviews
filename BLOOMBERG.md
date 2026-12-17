@@ -2,30 +2,52 @@
 
 ## The format
 
-**What Bloomberg's candidate guide says** (Senior Software Engineer, 2026): the screen is a
-60-minute video call on **HackerRank**, the platform the later coding rounds use too.
+**Your technical screen:** one **90-minute** interview on **HackerRank** with **two coding
+problems** and their follow-ups. Bloomberg's candidate guide describes the coding as two
+60-minute rounds, a day-1 screen and a day-2 coding round; in this loop they're one session, so
+this tab covers both: every question reported for either round, and the language questions the
+guide says the coding round adds.
 
 | Part | Time | What happens |
 |------|------|--------------|
-| Introductions | 5–10 min | The interviewers introduce themselves; you walk through recent projects, and they may dig into the technical detail. Have 2–3 reasons for wanting Bloomberg ready already here. |
-| Problem(s) | 30–45 min | 1–2 **open-ended** problems: clarify and gather requirements first, then implement. Up to 45 minutes covers the main problem and its follow-ups. |
+| Introductions | about 5 min | The interviewers introduce themselves; you walk through recent projects, and they may dig into the technical detail. Have 2–3 reasons for wanting Bloomberg ready already here. |
+| Problem 1 | about 35 min | An **open-ended** problem: clarify and gather requirements first, then implement, dry-run, test, and take the follow-up. |
+| Problem 2 | about 35 min | The same, often harder, or a small class design (a cache, a todo list, a grep). |
 | Your questions | 5–10 min | Impact, scale, projects, tech stack, culture. |
 
 The guide asks candidates **not to use AI tools** (ChatGPT, Copilot or similar) at any point in
 the technical interviews. Your code should **run** by the end: some teams execute it.
 
-**What the 2026 reports add:**
+**What the guide says the coding round adds:** the discussion goes beyond the algorithm to
+**concurrency and thread safety, object-oriented design (polymorphism, encapsulation,
+inheritance), memory management and error handling**, plus questions on the language your CV
+highlights. The section [Language questions to have
+answers for](#bb-phone-language-questions-to-have-answers-for) covers these.
+
+**What the reports add:**
 
 - **Two problems in one slot is common.** A team phone screen asked
   [Add Two Numbers II](/problem/bb-add-two-numbers-ii) and then
   [Decode String](/problem/decode-string); another asked
   [Longest Palindromic Substring](/problem/bb-longest-palindrome) with
-  [Validate a Binary Search Tree](/problem/validate-bst). With two problems the interviewer
-  wants a **clean, bug-free implementation quickly**, not a long design discussion: the Add Two
-  Numbers II report suggests about 20 minutes for it.
-- **A complete dry run can be required.** One 60-minute screen
-  ([Merge Intervals](/problem/merge-intervals)) made a full dry run after the code part of the
-  format.
+  [Validate a Binary Search Tree](/problem/validate-bst). The interviewer wants a **clean,
+  bug-free implementation** of each, not a long design discussion.
+- **A complete dry run can be required.** One screen
+  ([Merge Intervals](/problem/merge-intervals)) made a full dry run part of the format.
+- **Communication during implementation is graded.** In one coding round the interviewer
+  explicitly graded that the candidate kept narrating while writing the code, as heavily as a
+  correct first version.
+- **The first answer gets pushed.** In [Equal Character
+  Frequency](/problem/bb-equal-frequency) the interviewer asked for better time and space after
+  the first working version; in [Gas Tank Grid Reachability](/problem/bb-gas-grid) the
+  follow-ups test why the obvious BFS is wrong. Have the complexity argument ready, not just
+  the code.
+- **Known problems come back as variants.** One round asked a variant of Design Underground
+  System (LeetCode 1396), and the report expects the interviewer to add a requirement
+  mid-round. Ask your clarifying questions early, before committing to a data model.
+- **Small class designs are common.** A todo list, a simplified grep, a subway map and caches
+  were all reported, graded on the class layout (what each piece owns) as much as on
+  correctness.
 - **Senior screens add stream processing.** [Duplicate Records Within a Time
   Window](/problem/bb-duplicate-records) and [Active Users in the Last Five
   Minutes](/problem/bb-active-users) are small to code, but the follow-ups (memory bounded by
@@ -38,10 +60,10 @@ the technical interviews. Your code should **run** by the end: some teams execut
   Schedules](/problem/bb-round-robin-schedule) the count depends on whether reordered rounds
   are a new schedule. Ask before coding; each problem's statement shows the rule it settles on.
 
-**Timing.** In the guide's 60 minutes, two problems means about 20 minutes each, including the
-test run. Some candidates report a 90-minute slot with two problems; if your invitation says
-so, plan about 35 minutes per problem including the dry run, and keep 10 minutes for
-follow-ups and your own questions. Your invitation decides.
+**Timing.** About 35 minutes per problem: roughly 5 to clarify and agree the approach, 20 to
+code, and 5–10 to dry-run, test and take the follow-up. If the first problem is still open
+around the 45-minute mark, say where you are and move on: leave yourself the full slot for the
+second.
 
 ## How you're scored
 
@@ -96,7 +118,7 @@ Two Bloomberg engineers' advice in the guide, paraphrased:
 
 - **Pick your language deliberately.** The rounds are language-agnostic, but the guide says
   interviewers may ask about the language your CV highlights. If you'll code in Python but your
-  CV is mostly another language, expect questions on both (the coding-round tab lists them).
+  CV is mostly another language, expect questions on both (listed further down this tab).
 - **No AI tools** during any technical interview: practise the way you'll be tested.
 
 ## How to run each problem
@@ -117,41 +139,56 @@ Two Bloomberg engineers' advice in the guide, paraphrased:
 
 ## The reported questions
 
-Each question below comes from a single report (2026 unless the date says otherwise), except
-Collatz Sequence Steps, Pascal's Triangle and Trapping Rain Water, which were only listed by
-title (no date or details). Questions reported at both stages are on both tabs. "Pattern" links to the template on the [80/20
-page](/core).
+Each question comes from a single report (2026 unless the date says otherwise), except the
+ones marked "Not given": Collatz Sequence Steps, Pascal's Triangle, Trapping Rain Water and
+Valid Triangle Number were listed by title only, and N-ary Huffman Decoding and Top K Frequent
+Words with a one-line description. "Reported at" says which of the guide's two coding rounds
+the report came from (the screen, the onsite coding round, or both); in your loop they're one
+session. "Pattern" links to the template on the [80/20 page](/core).
 
-| # | Problem | Last asked | Pattern | What's probed |
-|---|---------|-----------|---------|---------------|
-| 1 | [Add Two Numbers II](/problem/bb-add-two-numbers-ii) | 2026-10-05 | [Linked list](/core#core-linked-list), [stack](/core#core-stack) | The no-reversal follow-up and its space cost; the final carry; lists of different lengths |
-| 2 | [Decode String](/problem/decode-string) | 2026-10-05 (same slot) | [Stack](/core#core-stack) | Nested brackets, counts with several digits; recursion against an explicit stack; complexity in terms of the output length |
-| 3 | [Merge Intervals](/problem/merge-intervals) | 2026-08-07 | [Intervals](/core#core-intervals) | A complete dry run; whether touching ends overlap |
-| 4 | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | 2026-07-09 | [Sliding window](/core#core-window), [hash map](/core#core-hashmap) | Recognising the pattern (it isn't an LRU cache); evicting expired entries |
-| 5 | [Longest Palindromic Substring](/problem/bb-longest-palindrome) | not given | [Two pointers](/core#core-two-pointers) (expand around center) | "Can you do better?": describe Manacher's O(n) |
-| 6 | [Validate a Binary Search Tree](/problem/validate-bst) | not given | [Tree DFS](/core#core-tree-dfs) | Bounds against in-order traversal; the integer-overflow edge |
-| 7 | [Active Users in the Last Five Minutes](/problem/bb-active-users) | 2026-05-03 | [Sliding window](/core#core-window), [heap](/core#core-heap) | Duplicate users in the window; the 300-second boundary; late events; sharding |
-| 8 | [Find the Tree Root](/problem/bb-tree-root) | 2026-02-25 | [Hash map / sets](/core#core-hashmap), [graph DFS](/core#core-graph-dfs) | Noisy input; forests and cycles; streaming |
-| 9 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | [Backtracking](/core#core-backtracking) | Breaking symmetry so each schedule appears once; the bye for odd n; one schedule by the circle method |
-| 10 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
-| 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
-| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain below a limit, and the harder ranking question (LeetCode 1387) |
-| 13 | [Pascal's Triangle](/problem/bb-pascal-triangle) | not given | [1-D DP](/core#core-dp-1d) | No details reported; the app has all rows, one row in O(k) space, and entries modulo a prime |
-| 14 | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle) | 2026-10-23 | [Hash map](/core#core-hashmap) (counting) | Repeated letters: greens first, then yellows left to right; a minimax solver built on your own feedback function |
-| 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left as part of the state; the early exit; keeping the most breaks seen per cell |
-| 16 | [LRU Cache](/problem/lru-cache), then [LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) | 2026-07-28 | [O(1) design](/core#core-design), [linked list](/core#core-linked-list) | Sentinels and private list helpers; LFU; eviction behind a policy interface; thread safety, TTL, eviction callbacks |
-| 17 | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | 2026-01-26 | [Heap](/core#core-heap), [hash map](/core#core-hashmap) | Which call is hot; the tie-break; deleting an absent symbol; exact against approximate at scale |
-| 18 | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | 2026-01-22 | [Linked list](/core#core-linked-list) | Every `prev` rewired; the recursive version, then the iterative one |
-| 19 | Lottery System: [Backend Pool with Random Picks](/problem/g-random-pool) | 2026-01-22 | [O(1) design](/core#core-design) | Swap with the last element and fix the moved element's index; duplicates allowed (LeetCode 381) |
-| 20 | [String to Integer (atoi)](/problem/bb-atoi) | 2026-01-04 | [Parse and simulate](/core#core-parse-simulate) | Naming the edge cases first; the overflow check before the multiply; INT_MIN's extra value |
-| 21 | [Word Search](/problem/word-search) | 2026-01-01 | [Backtracking](/core#core-backtracking), [grid](/core#core-grid) | DFS rather than BFS; marking cells in place and restoring them; Word Search II with a trie |
-| 22 | [Minimum Steps to Make Two Strings Anagrams](/problem/bb-anagram-steps) | not given | [Hash map](/core#core-hashmap) | Counts, not positions; why the total shortfall is the answer |
-| 23 | [Trapping Rain Water](/problem/trapping-rain-water) | not given | [Two pointers](/core#core-two-pointers) | Listed by title only, with no stage or details |
+| # | Problem | Last asked | Reported at | Pattern | What's probed |
+|---|---------|-----------|-------------|---------|---------------|
+| 1 | [Add Two Numbers II](/problem/bb-add-two-numbers-ii) | 2026-10-05 | Screen | [Linked list](/core#core-linked-list), [stack](/core#core-stack) | The no-reversal follow-up and its space cost; the final carry; lists of different lengths |
+| 2 | [Decode String](/problem/decode-string) | 2026-10-05 (same slot) | Both | [Stack](/core#core-stack) | Nested brackets, counts with several digits; recursion against an explicit stack; complexity in terms of the output length |
+| 3 | [Merge Intervals](/problem/merge-intervals) | 2026-08-07 | Screen | [Intervals](/core#core-intervals) | A complete dry run; whether touching ends overlap |
+| 4 | [Duplicate Records Within a Time Window](/problem/bb-duplicate-records) | 2026-07-09 | Screen | [Sliding window](/core#core-window), [hash map](/core#core-hashmap) | Recognising the pattern (it isn't an LRU cache); evicting expired entries |
+| 5 | [Longest Palindromic Substring](/problem/bb-longest-palindrome) | not given | Screen | [Two pointers](/core#core-two-pointers) (expand around center) | "Can you do better?": describe Manacher's O(n) |
+| 6 | [Validate a Binary Search Tree](/problem/validate-bst) | not given | Screen | [Tree DFS](/core#core-tree-dfs) | Bounds against in-order traversal; the integer-overflow edge |
+| 7 | [Active Users in the Last Five Minutes](/problem/bb-active-users) | 2026-05-03 | Screen | [Sliding window](/core#core-window), [heap](/core#core-heap) | Duplicate users in the window; the 300-second boundary; late events; sharding |
+| 8 | [Find the Tree Root](/problem/bb-tree-root) | 2026-02-25 | Both | [Hash map / sets](/core#core-hashmap), [graph DFS](/core#core-graph-dfs) | Noisy input; forests and cycles; streaming |
+| 9 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | Both | [Backtracking](/core#core-backtracking) | Breaking symmetry so each schedule appears once; the bye for odd n; one schedule by the circle method |
+| 10 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | Both | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
+| 11 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | Both | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap of end times against the sweep; a meeting ending as another starts; which meeting goes in which room |
+| 12 | [Collatz Sequence Steps](/problem/bb-collatz-steps) | not given | Not given | [Hash map](/core#core-hashmap) (memoisation) | No details reported; the app has the step count, the longest chain below a limit, and the harder ranking question (LeetCode 1387) |
+| 13 | [Pascal's Triangle](/problem/bb-pascal-triangle) | not given | Not given | [1-D DP](/core#core-dp-1d) | No details reported; the app has all rows, one row in O(k) space, and entries modulo a prime |
+| 14 | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle) | 2026-10-23 | Screen | [Hash map](/core#core-hashmap) (counting) | Repeated letters: greens first, then yellows left to right; a minimax solver built on your own feedback function |
+| 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | Both | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left as part of the state; the early exit; keeping the most breaks seen per cell |
+| 16 | [LRU Cache](/problem/lru-cache), then [LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) | 2026-07-28 | Both | [O(1) design](/core#core-design), [linked list](/core#core-linked-list) | Sentinels and private list helpers; LFU; eviction behind a policy interface; thread safety, TTL, eviction callbacks |
+| 17 | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | 2026-01-26 | Both | [Heap](/core#core-heap), [hash map](/core#core-hashmap) | Which call is hot; the tie-break; deleting an absent symbol; exact against approximate at scale |
+| 18 | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | 2026-01-22 | Both | [Linked list](/core#core-linked-list) | Every `prev` rewired; the recursive version, then the iterative one |
+| 19 | Lottery System: [Backend Pool with Random Picks](/problem/g-random-pool) | 2026-01-22 | Both | [O(1) design](/core#core-design) | Swap with the last element and fix the moved element's index; duplicates allowed (LeetCode 381) |
+| 20 | [String to Integer (atoi)](/problem/bb-atoi) | 2026-01-04 | Screen | [Parse and simulate](/core#core-parse-simulate) | Naming the edge cases first; the overflow check before the multiply; INT_MIN's extra value |
+| 21 | [Word Search](/problem/word-search) | 2026-01-01 | Both | [Backtracking](/core#core-backtracking), [grid](/core#core-grid) | DFS rather than BFS; marking cells in place and restoring them; Word Search II with a trie |
+| 22 | [Minimum Steps to Make Two Strings Anagrams](/problem/bb-anagram-steps) | not given | Screen | [Hash map](/core#core-hashmap) | Counts, not positions; why the total shortfall is the answer |
+| 23 | [Trapping Rain Water](/problem/trapping-rain-water) | not given | Not given | [Two pointers](/core#core-two-pointers) | Listed by title only, with no stage or details |
+| 24 | [Underground System](/problem/underground-system) (a variant) | 2026-06-16 | Onsite | [O(1) design](/core#core-design) | Clarifying the twist; running totals against stored trips; an open check-in with no check-out; narrating throughout |
+| 25 | [Gas Tank Grid Reachability](/problem/bb-gas-grid) | 2026-01-31 | Onsite | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Gas as part of the state; why visiting each cell once is wrong; optional refuelling |
+| 26 | [Equal Character Frequency (Remove One)](/problem/bb-equal-frequency) | 2026-01-21 | Onsite | [Hash map](/core#core-hashmap) | The count-of-counts conditions, including the case of one distinct character; optimal time and space |
+| 27 | [Minimum Cost Flight Split](/problem/bb-flight-split) | 2026-06-04 | Onsite | [Greedy](/core#core-greedy) | Why sorting by the cost difference is right (the exchange argument); exactly k to one city; the DP on request |
+| 28 | [Subway Network Connectivity](/problem/bb-subway) | 2026-02-25 | Onsite | [Union-find](/core#core-union-find), [graph BFS](/core#core-graph-bfs) | One query against many; links added at runtime; the route itself; writing negative tests yourself |
+| 29 | [Todo List (OOP Design)](/problem/bb-todo-list) | 2026-01-04 | Onsite | [O(1) design](/core#core-design) | Ids never reused; insertion order; done-state fetched, never cached |
+| 30 | [Binary Tree Vertical Order Traversal](/problem/bb-vertical-order) | 2026-01-04 | Onsite | [Tree DFS](/core#core-tree-dfs) (here BFS) | BFS order inside a column; columns without a sort; the tie-by-value variant (LeetCode 987) |
+| 31 | [Friends of Appropriate Ages](/problem/bb-friend-requests) | 2025-11-22 | Onsite | [Prefix sum](/core#core-prefix-sum), [hash map](/core#core-hashmap) (buckets) | Bucket by age instead of checking pairs; the strict lower bound; the self-request |
+| 32 | [Simplified Grep](/problem/bb-grep) | 2025-11-22 | Onsite | [Parse and simulate](/core#core-parse-simulate) | Source, matcher and formatter kept apart; flags that compose; clarifying questions first |
+| 33 | [Valid Triangle Number](/problem/bb-valid-triangle) | not given | Not given | [Two pointers](/core#core-two-pointers) | Listed by title only; the app has LeetCode 611 and a counting follow-up for long lists |
+| 34 | [N-ary Huffman Decoding](/problem/bb-huffman-decode) | not given | Not given | [Parse and simulate](/core#core-parse-simulate) | One pointer that resets to the root at each leaf; the app adds a stream of codes and encoding |
+| 35 | [Top K Frequent Words, Then a Stream](/problem/bb-top-k-words) | not given | Not given | [Heap](/core#core-heap), [hash map](/core#core-hashmap) | The alphabetical tie-break in a size-k heap; the stream follow-up |
 
 ## Mock rounds
 
 Turn on **Interview mode** on each problem (hidden tests, timer, no editorial) and do both
-problems of a mock back to back.
+problems of a mock back to back in one **90-minute** sitting: about 35 minutes each, with the
+rest for introductions and questions, as on the day.
 
 | Mock | First problem | Second problem | Source |
 |------|---------------|----------------|--------|
@@ -165,6 +202,10 @@ problems of a mock back to back.
 | H | [Minimum Steps to Make Two Strings Anagrams](/problem/bb-anagram-steps) | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | Not a reported pair: the anagram question was the first of two in its screen; the second wasn't named |
 | I | [Wordle Feedback and a Minimax Solver](/problem/bb-wordle), all three parts | (none) | Reported as one round: the feedback function, then the solver |
 | J | [String to Integer (atoi)](/problem/bb-atoi) | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | Not a reported pair: a warm-up, then a design question |
+| K | [Todo List (OOP Design)](/problem/bb-todo-list) | [Binary Tree Vertical Order Traversal](/problem/bb-vertical-order) | Not a reported pair: two onsite questions from January 2026 |
+| L | [Friends of Appropriate Ages](/problem/bb-friend-requests) | [Simplified Grep](/problem/bb-grep) | Not a reported pair: two onsite questions from November 2025 |
+| M | [Valid Triangle Number](/problem/bb-valid-triangle) | [N-ary Huffman Decoding](/problem/bb-huffman-decode) | Not a reported pair: two title-only questions |
+| N | [Top K Frequent Words, Then a Stream](/problem/bb-top-k-words) | [Subway Network Connectivity](/problem/bb-subway) | Not a reported pair: a heap question, then a graph design |
 
 ## What each report adds
 
@@ -296,97 +337,6 @@ String came with follow-ups: recursion against an explicit stack (the stack surv
 nesting), complexity in terms of the output's length, malformed input, and a variant with the
 count after the group, `(ab){3}`, where only the parsing changes.
 
-## Patterns to have ready
-
-The phone-screen problems use templates from the [80/20 page](/core): [linked
-lists](/core#core-linked-list), [stack](/core#core-stack), [intervals](/core#core-intervals),
-[sliding window](/core#core-window), [hash map](/core#core-hashmap), [tree
-DFS](/core#core-tree-dfs), [two pointers](/core#core-two-pointers), [heap](/core#core-heap)
-and [backtracking](/core#core-backtracking). On the [problem list](/), the topic filter shows
-every problem for each.
-
-## The guide's practice list
-
-The guide lists warm-up problems on HackerRank, one or two per topic. Five match a problem
-here; the rest are short, so do them on HackerRank to get used to the editor.
-
-| Topic | The guide's problems | Here |
-|-------|----------------------|------|
-| Arrays and strings | A Very Big Sum; Left Rotation | Do on HackerRank |
-| Lists | Insert a Node at a Position; Cycle Detection | [Linked List Cycle](/problem/linked-list-cycle) is Cycle Detection |
-| Stacks and queues | Balanced Brackets; Queue Using Two Stacks | [Valid Parentheses](/problem/valid-parentheses) is Balanced Brackets |
-| Hash maps | Ice Cream Parlor | [Two Sum](/problem/two-sum): the same idea (HackerRank wants 1-based indices) |
-| Sorting | Insertion Sort, parts 1 and 2 | Do on HackerRank |
-| Trees | Binary Tree Insertion; Height of a Binary Tree | Do on HackerRank |
-| Graphs (BFS, DFS) | Breadth First Search: Shortest Reach; Snakes and Ladders | [Fewest Hops Around Outages](/problem/fewest-hops) is the same BFS |
-| Recursion | Fibonacci Numbers | [Climbing Stairs](/problem/climbing-stairs) is the Fibonacci recurrence |
-
-The books it recommends for algorithms: *Cracking the Coding Interview* (McDowell),
-*Programming Interviews Exposed* (Mongan, Giguère, Suojanen, Kindler), *Programming Pearls*
-(Bentley) and *Introduction to Algorithms* (Cormen, Leiserson, Rivest, Stein).
-
-<!-- stage: bb-onsite -->
-
-## The format
-
-**What the guide says:** day 2 has a 60-minute coding interview (and a 60-minute system design
-interview, next tab), with the same shape as the screen: introductions, 30–45 minutes of
-problems, your questions. Expect 1–2 open-ended problems, and expect the discussion to go
-beyond the algorithm to **concurrency and thread safety, object-oriented design (polymorphism,
-encapsulation, inheritance), memory management and error handling**, plus questions on the
-language your CV highlights. The section [Language questions to have
-answers for](#bb-onsite-language-questions-to-have-answers-for) covers these.
-
-**What the 2026 reports describe:**
-
-- **Communication during implementation is graded.** In one onsite coding round the
-  interviewer explicitly graded that the candidate kept narrating while writing the code, as
-  heavily as a correct first version.
-- **Known problems come back as variants.** The same round asked a variant of Design
-  Underground System (LeetCode 1396), and the report expects the interviewer to add a
-  requirement mid-round. Ask your clarifying questions early, before committing to a data model.
-- **Warm-ups lead into follow-ups.** [Find the Tree Root](/problem/bb-tree-root) was also
-  reported at the onsite stage, as a warm-up before a harder question on the same edge format.
-- **The first answer gets pushed.** In [Equal Character
-  Frequency](/problem/bb-equal-frequency) the interviewer asked for better time and space after
-  the first working version; in [Gas Tank Grid Reachability](/problem/bb-gas-grid) the
-  follow-ups test why the obvious BFS is wrong. Have the complexity argument ready, not just
-  the code.
-- **Small class designs are common.** A todo list, a simplified grep, a subway map and caches
-  were all reported here, graded on the class layout (what each piece owns) as much as on
-  correctness.
-- **Phone-screen questions come back.** [Round-Robin Tournament
-  Schedules](/problem/bb-round-robin-schedule), [Candy Crush 1D](/problem/bb-candy-crush-1d),
-  [Meeting Rooms II](/problem/meeting-rooms-ii), and the questions from 14 onward in the table
-  below were reported at both stages; their notes are on the technical-screen tab.
-
-## The reported questions
-
-| # | Problem | Last asked | Pattern | What's probed |
-|---|---------|-----------|---------|---------------|
-| 1 | [Underground System](/problem/underground-system) (a variant) | 2026-06-16 | [O(1) design](/core#core-design) | Clarifying the twist; running totals against stored trips; an open check-in with no check-out; narrating throughout |
-| 2 | [Find the Tree Root](/problem/bb-tree-root) | 2026-02-25 | [Hash map / sets](/core#core-hashmap) | Noisy input, forests and cycles, streaming; then a harder follow-up |
-| 3 | [Round-Robin Tournament Schedules](/problem/bb-round-robin-schedule) | 2026-02-22 | [Backtracking](/core#core-backtracking) | Symmetry breaking; the bye; one schedule directly |
-| 4 | [Gas Tank Grid Reachability](/problem/bb-gas-grid) | 2026-01-31 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Gas as part of the state; why visiting each cell once is wrong; optional refuelling |
-| 5 | [Candy Crush 1D](/problem/bb-candy-crush-1d) | 2026-01-22 | [Stack](/core#core-stack) | Runs longer than k; removal order; run-length input; streaming |
-| 6 | [Equal Character Frequency (Remove One)](/problem/bb-equal-frequency) | 2026-01-21 | [Hash map](/core#core-hashmap) | The count-of-counts conditions, including the case of one distinct character; optimal time and space |
-| 7 | [Meeting Rooms II](/problem/meeting-rooms-ii) | 2026-01-17 | [Intervals](/core#core-intervals), [heap](/core#core-heap) | Heap against sweep; touching meetings; room assignment |
-| 8 | [Minimum Cost Flight Split](/problem/bb-flight-split) | 2026-06-04 | [Greedy](/core#core-greedy) | Why sorting by the cost difference is right (the exchange argument); exactly k to one city; the DP on request |
-| 9 | [Subway Network Connectivity](/problem/bb-subway) | 2026-02-25 | [Union-find](/core#core-union-find), [graph BFS](/core#core-graph-bfs) | One query against many; links added at runtime; the route itself; writing negative tests yourself |
-| 10 | [Todo List (OOP Design)](/problem/bb-todo-list) | 2026-01-04 | [O(1) design](/core#core-design) | Ids never reused; insertion order; done-state fetched, never cached |
-| 11 | [Binary Tree Vertical Order Traversal](/problem/bb-vertical-order) | 2026-01-04 | [Tree DFS](/core#core-tree-dfs) (here BFS) | BFS order inside a column; columns without a sort; the tie-by-value variant (LeetCode 987) |
-| 12 | [Friends of Appropriate Ages](/problem/bb-friend-requests) | 2025-11-22 | [Prefix sum](/core#core-prefix-sum), [hash map](/core#core-hashmap) (buckets) | Bucket by age instead of checking pairs; the strict lower bound; the self-request |
-| 13 | [Simplified Grep](/problem/bb-grep) | 2025-11-22 | [Parse and simulate](/core#core-parse-simulate) | Source, matcher and formatter kept apart; flags that compose; clarifying questions first |
-| 14 | [Decode String](/problem/decode-string) | 2026-10-05 | [Stack](/core#core-stack) | Recursion against an explicit stack; the suffix variant |
-| 15 | [Shortest Path with K Wall Breaks](/problem/bb-grid-wall-breaks) | 2026-08-07 | [Graph BFS](/core#core-graph-bfs), [grid](/core#core-grid) | Breaks left in the state; the early exit |
-| 16 | [LRU, LFU and a Pluggable Policy](/problem/bb-cache-eviction) | 2026-07-28 | [O(1) design](/core#core-design) | LFU; the policy refactor; thread safety and TTL |
-| 17 | [Top-K Frequent Tickers](/problem/bb-top-k-tickers) | 2026-01-26 | [Heap](/core#core-heap) | The hot call; the tie-break |
-| 18 | [Flatten a Multilevel Doubly Linked List](/problem/bb-flatten-multilevel) | 2026-01-22 | [Linked list](/core#core-linked-list) | The back link; iterative version |
-| 19 | Lottery System: [Backend Pool with Random Picks](/problem/g-random-pool) | 2026-01-22 | [O(1) design](/core#core-design) | Swap-and-pop; duplicates |
-| 20 | [Word Search](/problem/word-search) | 2026-01-01 | [Backtracking](/core#core-backtracking) | In-place marking; Word Search II |
-
-## What the onsite-only reports add
-
 **Gas Tank Grid Reachability.** The trap the report names: a BFS that marks each cell visited
 once is wrong, because a later visit can arrive with more gas (after a detour to a station).
 Make gas part of the state, `(row, col, gas)`, or keep the most gas seen per cell and only
@@ -436,6 +386,54 @@ follow-up; the app's part 2 removes the age bound, which needs sorting and binar
 matcher built once from the pattern and flags, and a formatter. Case-insensitive, invert and
 regex change the matcher; line numbers change the formatter. Ask before coding about case, the
 line-number format, line boundaries and the empty pattern; the app fixes all four.
+
+**Valid Triangle Number.** Listed by title only; LeetCode 611 is the usual form. Sort, fix the
+longest side, and sweep the other two with two pointers, adding `j - i` whenever the pair works:
+O(n^2). Be ready to say why one check (`a + b > c`) is enough once sorted. The app adds a
+follow-up where the list is long but lengths are small, solved by counting lengths.
+
+**N-ary Huffman Decoding.** One pointer: follow child `code` from the current node, emit at a
+leaf, reset to the root. Clarify how the tree is given and what happens on bad input (an index
+out of range, or codes ending mid-character). Natural follow-ups, both in the app: codes arriving
+in chunks (keep the pointer between calls) and encoding (one walk builds each character's path).
+
+**Top K Frequent Words.** LeetCode 692: count, then the k highest by count with ties
+alphabetical. The trap is the size-k heap's comparator: it must evict the lowest count and, on
+ties, the alphabetically largest word. For the stream follow-up, ask what "stream" means:
+words keep arriving and `top` is asked any time (a lazy heap, as in Top-K Frequent Tickers);
+too many words to count exactly (Space-Saving or Count-Min Sketch); or only the last few
+minutes (a window, where counts also go down).
+
+## Patterns to have ready
+
+The reported problems use templates from the [80/20 page](/core): [linked
+lists](/core#core-linked-list), [stack](/core#core-stack), [intervals](/core#core-intervals),
+[sliding window](/core#core-window), [hash map](/core#core-hashmap), [tree
+DFS](/core#core-tree-dfs), [two pointers](/core#core-two-pointers), [heap](/core#core-heap),
+[backtracking](/core#core-backtracking), [graph BFS](/core#core-graph-bfs),
+[union-find](/core#core-union-find), [greedy](/core#core-greedy), [prefix
+sums](/core#core-prefix-sum) and [O(1) design](/core#core-design). On the [problem list](/), the topic filter shows
+every problem for each.
+
+## The guide's practice list
+
+The guide lists warm-up problems on HackerRank, one or two per topic. Five match a problem
+here; the rest are short, so do them on HackerRank to get used to the editor.
+
+| Topic | The guide's problems | Here |
+|-------|----------------------|------|
+| Arrays and strings | A Very Big Sum; Left Rotation | Do on HackerRank |
+| Lists | Insert a Node at a Position; Cycle Detection | [Linked List Cycle](/problem/linked-list-cycle) is Cycle Detection |
+| Stacks and queues | Balanced Brackets; Queue Using Two Stacks | [Valid Parentheses](/problem/valid-parentheses) is Balanced Brackets |
+| Hash maps | Ice Cream Parlor | [Two Sum](/problem/two-sum): the same idea (HackerRank wants 1-based indices) |
+| Sorting | Insertion Sort, parts 1 and 2 | Do on HackerRank |
+| Trees | Binary Tree Insertion; Height of a Binary Tree | Do on HackerRank |
+| Graphs (BFS, DFS) | Breadth First Search: Shortest Reach; Snakes and Ladders | [Fewest Hops Around Outages](/problem/fewest-hops) is the same BFS |
+| Recursion | Fibonacci Numbers | [Climbing Stairs](/problem/climbing-stairs) is the Fibonacci recurrence |
+
+The books it recommends for algorithms: *Cracking the Coding Interview* (McDowell),
+*Programming Interviews Exposed* (Mongan, Giguère, Suojanen, Kindler), *Programming Pearls*
+(Bentley) and *Introduction to Algorithms* (Cormen, Leiserson, Rivest, Stein).
 
 ## Language questions to have answers for
 

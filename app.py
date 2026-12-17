@@ -276,11 +276,9 @@ def stripe_stages():
 
 BLOOMBERG_STAGES = [
     {"id": "bb-phone", "id_prefix": "bb-phone-", "title": "Technical screen",
-     "meta": "Day 1 · HackerRank · 60 minutes · 1–2 problems",
-     "blurb": "Open-ended coding problems; clarify first, then code, test and refine out loud."},
-    {"id": "bb-onsite", "id_prefix": "bb-onsite-", "title": "Coding round",
-     "meta": "Day 2 · 60 minutes · 1–2 problems",
-     "blurb": "Harder follow-ups, plus questions on concurrency, OOP, memory and your language."},
+     "meta": "HackerRank · 90 minutes · 2 problems",
+     "blurb": "Two open-ended coding problems with follow-ups: clarify, code, dry-run and test out loud; "
+              "expect questions on concurrency, OOP, memory and your language too."},
     {"id": "bb-design", "id_prefix": "bb-design-", "title": "System design",
      "meta": "Day 2 · 60 minutes · HackerRank whiteboard",
      "blurb": "A design you built, then an open-ended problem about scale and reliability.",
@@ -321,10 +319,11 @@ def bloomberg_page():
     return render_template(
         "company.html", company="Bloomberg", storage_key="bloomberg:stage",
         stages=bloomberg_stages(),
-        intro="Bloomberg's process, as its own candidate guide describes it: a recruiter call, then a "
-              "60-minute coding screen on day 1, a coding round and a system design round on day 2, and "
-              "team lead, manager and HR interviews on day 3. Each stage below combines that guide with "
-              "the questions reported in 2026. Pick a stage.")
+        intro="Bloomberg's process: a recruiter call, then a 90-minute technical screen with two coding "
+              "problems (the candidate guide splits the coding into a day-1 screen and a day-2 round; "
+              "here they're one session), a system design round, and team lead, manager and HR "
+              "interviews. Each stage below combines the guide with the questions reported in 2025 and "
+              "2026. Pick a stage.")
 
 
 @app.get("/google")
