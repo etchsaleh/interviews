@@ -568,16 +568,17 @@ var PracticeEditor = (function () {
     // "+" copies the selected case into an editable custom case that runs with every Run and Submit.
     var casesKey = key + ":cases";
     var params = paramNames();
-    // On single-function problems "+" covers custom cases, so the code panel stays out of the way
-    // behind a link in the test case panel. Classes, multi-part scripts and interview mode keep it.
+    // "+" covers custom cases on every problem, so the code panel stays out of the way behind a link
+    // in the test case panel. Interview mode keeps it. A panel that already holds tests stays shown.
     var codeTestsKey = key + ":code-tests";
-    function codeTestsOptional() { return !!params && !interview; }
+    function codeTestsOptional() { return !interview; }
+    function panelHasTests() { var t = store(testsKey) || ""; return t !== testsStarter && /^\s*[^#\s]/m.test(t); }
     function showCodeTests(show) {
       testsPanel.hidden = !show;
       if (codeTestsOptional()) store(codeTestsKey, show ? "1" : null);
       if (show) setTestsOpen(true);
     }
-    testsPanel.hidden = codeTestsOptional() && store(codeTestsKey) !== "1";
+    testsPanel.hidden = codeTestsOptional() && store(codeTestsKey) !== "1" && !panelHasTests();
     var board = { selected: 0, report: null, custom: loadCustom() };
 
     // Parameter names from the starter's `def entry(...)`: the labels above each input.
@@ -600,13 +601,37 @@ var PracticeEditor = (function () {
       return names;
     }
     function loadCustom() {
-      try { return JSON.parse(store(casesKey) || "[]").filter(function (c) { return c && Array.isArray(c.values); }); }
+      try {
+        return JSON.parse(store(casesKey) || "[]").filter(function (c) {
+          return c && (params ? Array.isArray(c.values) : typeof c.code === "string");
+        });
+      }
       catch (err) { return []; }
     }
     function saveCustom() {
       store(casesKey, board.custom.length ? JSON.stringify(board.custom.map(function (c) {
-        return { values: c.values, expected: c.expected || "" };
+        return isCodeCase(c) ? { code: c.code } : { values: c.values, expected: c.expected || "" };
       })) : null);
+    }
+    function isCodeCase(c) { return typeof c.code === "string"; }
+    // A class or script case as editable code: the selected case's calls, then its check.
+    function caseAsCode(t) {
+      if (!t || !t.input || t.input.generated) {  // generated inputs are too big to edit: use the first literal one
+        t = problem.tests.filter(function (x) { return x.input && !x.input.generated && (!nParts || x.part <= currentPart()); })[0];
+      }
+      if (!t) return "";
+      if (isClass) {
+        var ops = t.input[0], args = t.input[1], lines = ["obj = " + ops[0] + "(" + args[0].map(pyRepr).join(", ") + ")"];
+        for (var i = 1; i < ops.length; i++) {
+          var call = "obj." + ops[i] + "(" + args[i].map(pyRepr).join(", ") + ")";
+          var want = t.expected ? t.expected[i] : null;
+          lines.push(want === null || want === undefined ? call : "assert " + call + " == " + pyRepr(want));
+        }
+        return lines.join("\n");
+      }
+      var code = String(t.input[0]).replace(/\s+$/, "");
+      var want = t.expected === null || t.expected === undefined ? null : pyRepr(t.expected);
+      return code + "\n" + (want !== null && want.length <= 300 ? "assert result == " + want : "result   # a bare expression shows its value");
     }
     // Grids read better one row per line, as in the problem statements.
     function prettyRepr(v, whole) {
@@ -652,16 +677,24 @@ var PracticeEditor = (function () {
       return { call: call, expected: expected };
     }
     function customLine(c) {
+      if (isCodeCase(c)) return c.code.replace(/\s+$/, "") || "pass";
       var x = customCall(c);
       return x.expected ? "assert " + x.call + " == " + x.expected : x.call;
     }
     function addCustomCase() {
-      if (!params) {  // classes and multi-part scripts: free-form asserts fit better than one call
-        setTestsOpen(true);
-        setTimeout(function () { userTests.refresh(); if (userTests.cm) userTests.cm.focus(); }, 0);
+      var builtin = builtinCases(), values;
+      if (!params) {  // classes and scripts: the case as a few lines of code
+        var from = board.selected >= builtin.length ? board.custom[board.selected - builtin.length] : null;
+        var picked = builtin[board.selected];
+        var code = from ? from.code : caseAsCode(picked && (problem.tests[picked.orig] || picked.test));
+        board.custom.push({ code: code });
+        saveCustom();
+        board.selected = builtin.length + board.custom.length - 1;
+        renderBoard();
+        var area = document.querySelector("#case-board textarea.io-val");
+        if (area) { area.focus(); area.setSelectionRange(0, 0); area.scrollLeft = 0; area.scrollTop = 0; }
         return;
       }
-      var builtin = builtinCases(), values;
       if (board.selected >= builtin.length) {  // copying a custom case
         var other = board.custom[board.selected - builtin.length];
         values = other ? other.values.slice() : [];
@@ -727,7 +760,11 @@ var PracticeEditor = (function () {
       card.id = "case-board";
       var head = el("div", "case-head");
       head.appendChild(el("span", "case-heading", "Test cases"));
-      var ran = all.filter(function (c) { return c.result && !(c.custom && !c.custom.expected); });
+      var ran = all.filter(function (c) {
+        if (!c.result || !c.custom) return !!c.result;
+        if (isCodeCase(c.custom)) return !c.result.passed || c.result.cases.some(function (x) { return x.kind === "assert"; });
+        return !!c.custom.expected;
+      });
       if (ran.length) {
         head.appendChild(el("span", "case-count", ran.filter(function (c) { return c.result.passed; }).length + " / " + ran.length + " passed"));
       } else if (!board.report) {
@@ -738,7 +775,8 @@ var PracticeEditor = (function () {
       var tabs = el("div", "case-tabs" + (all.length > 10 ? " compact" : ""));
       tabs.setAttribute("role", "tablist");
       all.forEach(function (c, i) {
-        var st = c.custom && c.result && !c.custom.expected && c.result.passed ? "shown" : statusOf(c.result);
+        var st = c.custom && c.result && c.result.passed && (isCodeCase(c.custom)
+          ? !c.result.cases.some(function (x) { return x.kind === "assert"; }) : !c.custom.expected) ? "shown" : statusOf(c.result);
         var b = el("button", "case-tab " + st + (c.custom ? " custom" : "") + (i === board.selected ? " active" : ""));
         b.type = "button";
         b.setAttribute("role", "tab");
@@ -754,7 +792,7 @@ var PracticeEditor = (function () {
       });
       var add = el("button", "case-add", "+");
       add.type = "button";
-      add.title = params ? "Add a test case (copies the selected case's inputs)" : "Add your own asserts in Custom tests";
+      add.title = params ? "Add a test case (copies the selected case's inputs)" : "Add a test case (copies the selected case as code you can edit)";
       add.setAttribute("aria-label", "Add a test case");
       add.addEventListener("click", addCustomCase);
       tabs.appendChild(add);
@@ -828,8 +866,9 @@ var PracticeEditor = (function () {
         renderBoard();
       });
       bar.appendChild(remove);
-      if (!docMode) bar.appendChild(debugCaseButton(sel));
+      if (!docMode && !isCodeCase(c)) bar.appendChild(debugCaseButton(sel));
       body.appendChild(bar);
+      if (isCodeCase(c)) return renderCodeCaseBody(body, c, r);
       params.forEach(function (name, i) {
         body.appendChild(editBox(name + " =", c.values[i] === undefined ? "" : c.values[i], "a Python value", function (v) {
           c.values[i] = v; c.result = null; saveCustom();
@@ -844,28 +883,89 @@ var PracticeEditor = (function () {
       }));
       body.appendChild(pair);
     }
+    // A code case: the code, then one line per assert or bare expression it ran.
+    function renderCodeCaseBody(body, c, r) {
+      var box = editBox("code", c.code, "obj = ...\nassert ... == ...   checks a case;  a bare expression shows its value", function (v) {
+        c.code = v; c.result = null; saveCustom();
+      });
+      box.classList.add("code-case");
+      box.querySelector("textarea").addEventListener("keydown", function (e) {  // Tab indents, as in the editor
+        if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        var a = e.target, at = a.selectionStart;
+        a.value = a.value.slice(0, at) + "    " + a.value.slice(a.selectionEnd);
+        a.selectionStart = a.selectionEnd = at + 4;
+        a.dispatchEvent(new Event("input"));
+      });
+      body.appendChild(box);
+      var out = el("div", "io");
+      out.appendChild(el("div", "io-label", "Output"));
+      var list = el("div", "io-val code-case-out" + (!r ? " idle" : ""));
+      if (!r) list.textContent = "Run to see each assert and expression";
+      else if (r.error && !(r.cases || []).length) list.appendChild(el("pre", "error-text", r.error));
+      else if (!(r.cases || []).length) list.textContent = "Ran: no asserts or bare expressions to report.";
+      // Calls like obj.push(1) return None: listing them would bury the values that matter.
+      var shown = (r && r.cases || []).filter(function (x) { return !(x.kind === "expr" && x.passed && x.got === "None"); });
+      if (r && !shown.length && (r.cases || []).length) list.textContent = "Ran: no asserts, and every bare expression returned None.";
+      shown.forEach(function (x) {
+        var row = el("div", "ut-case " + (x.kind === "expr" && x.passed ? "expr" : x.passed ? "pass" : "fail"));
+        row.appendChild(el("span", "mark", x.kind === "expr" && x.passed ? "›" : x.passed ? "✓" : "✗"));
+        row.appendChild(el("span", "src", x.source));
+        if (x.kind === "expr" && x.passed) { row.appendChild(el("span", "muted", "→")); row.appendChild(el("span", "val", x.got)); }
+        list.appendChild(row);
+        if (!x.passed) {
+          var detail = el("div", "ut-detail");
+          if (x.error) detail.appendChild(block("error", x.error, "error"));
+          else if (x.got !== undefined) { detail.appendChild(block("got", x.got)); detail.appendChild(block("expected", x.expected)); }
+          else if (x.message) detail.appendChild(block("message", x.message));
+          list.appendChild(detail);
+        }
+      });
+      if (r && r.error && (r.cases || []).length && /took longer/.test(r.error)) list.appendChild(block("error", r.error, "error"));
+      out.appendChild(list);
+      body.appendChild(out);
+    }
 
     // Split the user-tests report: the first lines are the custom cases, the rest is the free-form panel.
-    function applyCustomResults(ut, nLines) {
+    // `spans[i]` is [first, last] line of custom case i (a code case can span several lines).
+    function caseSpans(lines) {
+      var at = 1;
+      return lines.map(function (text) { var n = text.split("\n").length, span = [at, at + n - 1]; at += n; return span; });
+    }
+    function caseAtLine(spans, line) {
+      for (var i = 0; i < spans.length; i++) if (line >= spans[i][0] && line <= spans[i][1]) return i;
+      return -1;
+    }
+    function applyCustomResults(ut, spans) {
       board.custom.forEach(function (c) { c.result = null; });
+      var nLines = spans.length ? spans[spans.length - 1][1] : 0;
       if (!ut || !nLines) return ut;
       var cases = ut.cases || [];
+      board.custom.forEach(function (c) { if (isCodeCase(c)) c.result = { cases: [], passed: true }; });
       cases.forEach(function (c) {
-        if (c.line <= nLines && board.custom[c.line - 1]) board.custom[c.line - 1].result = c;
+        var i = caseAtLine(spans, c.line), cc = board.custom[i];
+        if (!cc) return;
+        if (!isCodeCase(cc)) { cc.result = c; return; }
+        var local = Object.assign({}, c, { line: c.line - spans[i][0] + 1 });
+        cc.result.cases.push(local);
+        if (!c.passed) cc.result.passed = false;
       });
       var m = !cases.length && ut.error && /line (\d+)/.exec(ut.error);
+      var badCase = m ? caseAtLine(spans, +m[1]) : -1;
       if (m) {  // a syntax error stops every test from running
-        var bad = +m[1];
         board.custom.forEach(function (c, i) {
-          c.result = { passed: false, error: i + 1 === bad ? ut.error
-            : "Not run: fix the syntax error in " + (bad <= nLines ? "Custom " + bad : "Custom tests") + " first." };
+          var msg = i === badCase ? ut.error.replace(/line (\d+)/, function (_, n) { return "line " + (n - spans[i][0] + 1); })
+            : "Not run: fix the syntax error in " + (badCase >= 0 ? "Custom " + (badCase + 1) : "Custom tests") + " first.";
+          c.result = { passed: false, error: msg, cases: [] };
         });
+      } else if (ut.error && /took longer/.test(ut.error)) {
+        board.custom.forEach(function (c) { if (isCodeCase(c)) { c.result.error = ut.error; c.result.passed = false; } });
       }
       var rest = cases.filter(function (c) { return c.line > nLines; }).map(function (c) {
         return Object.assign({}, c, { line: c.line - nLines });
       });
       var error = ut.error;
-      if (m && +m[1] <= nLines) error = "Not run: fix the syntax error in Custom " + m[1] + " first.";
+      if (m && badCase >= 0) error = "Not run: fix the syntax error in Custom " + (badCase + 1) + " first.";
       else if (m) error = ut.error.replace(/line (\d+)/, function (_, n) { return "line " + (n - nLines); });
       else if (error && /^line \d+:/.test(error)) {
         var failed = rest.filter(function (c) { return !c.passed; })[0];
@@ -877,7 +977,7 @@ var PracticeEditor = (function () {
       var all = builtinCases().concat(board.custom.map(function (c) { return { result: c.result || null, custom: c }; }));
       for (var i = 0; i < all.length; i++) {
         var r = all[i].result;
-        if (r && !r.passed && !(all[i].custom && !all[i].custom.expected && !r.error)) return i;
+        if (r && !r.passed && !(all[i].custom && !isCodeCase(all[i].custom) && !all[i].custom.expected && !r.error)) return i;
       }
       return -1;
     }
@@ -1060,9 +1160,10 @@ var PracticeEditor = (function () {
       }
       setBusy(true);
       results.innerHTML = "<p class='muted'>Running…</p>";
+      dock.summary("Running…");
       renderBoard();
       var part = currentPart();
-      var customLines = params ? board.custom.map(customLine) : [];
+      var customLines = board.custom.map(customLine);
       var panelCode = userTestCode();
       var testCode = customLines.concat(panelCode ? [panelCode] : []).join("\n") || null;
       post("/api/run", {
@@ -1074,6 +1175,7 @@ var PracticeEditor = (function () {
           board.report = null;
           PracticeProgress.log({ kind: "run", id: problem.id, passed: 0, total: 0, part: part, interview: interview, submit: submit, error: true });
           mobileResults(0, 0);
+          dock.summary("Error: open the panel for details", "fail");
           return renderError(results, report);
         }
         results.innerHTML = "";
@@ -1119,12 +1221,13 @@ var PracticeEditor = (function () {
           renderDryRun();  // the next part may have its own example
         }
         if (report.stdout) results.appendChild(block("stdout (module level)", report.stdout));
+        dock.summary(summary.textContent, allPassed ? "pass" : "fail");
         board.report = report;
         board.ranIndices = problem.tests.map(function (t, i) { return i; }).filter(function (i) {
           var t = problem.tests[i];
           return (!nParts || t.part <= part) && (!(interview && !submit) || t.example);
         });
-        var panelReport = applyCustomResults(report.user_tests, customLines.length);
+        var panelReport = applyCustomResults(report.user_tests, caseSpans(customLines));
         var failing = firstFailing();
         if (failing >= 0) board.selected = failing;
         renderBoard();
@@ -1147,6 +1250,61 @@ var PracticeEditor = (function () {
     if (submitBtn) submitBtn.addEventListener("click", function () { run(true); });
 
     // ---- Step debugger: breakpoints in the gutter, then step through one case.
+    // The test panel under the editor: hide it (Ctrl/⌘+J) for more room to code, or drag its bar.
+    var dock = (function () {
+      var box = document.getElementById("results-dock"), bar = document.getElementById("dock-bar");
+      var toggle = document.getElementById("dock-toggle"), summaryEl = document.getElementById("dock-summary");
+      if (!box || !bar) return { expand: function () {}, summary: function () {} };
+      function setCollapsed(c) {
+        box.classList.toggle("collapsed", c);
+        toggle.setAttribute("aria-expanded", String(!c));
+        store("dock-collapsed", c ? "1" : null);
+        refreshAll();
+      }
+      function refreshAll() { setTimeout(function () { editor.refresh(); if (!testsPanel.hidden) userTests.refresh(); }, 0); }
+      function setHeight(h) {
+        var pane = box.parentNode.getBoundingClientRect().height;
+        h = Math.max(90, Math.min(h, pane - 160));
+        box.style.height = h + "px";
+        box.classList.add("sized");
+        return h;
+      }
+      var saved = +store("dock-height");
+      if (saved) setHeight(saved);
+      if (store("dock-collapsed") === "1") setCollapsed(true);
+      toggle.addEventListener("click", function () { setCollapsed(!box.classList.contains("collapsed")); });
+      document.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "j" || e.key === "J")) {
+          e.preventDefault();
+          setCollapsed(!box.classList.contains("collapsed"));
+        }
+      }, true);
+      bar.addEventListener("mousedown", function (e) {
+        if (e.button !== 0 || box.classList.contains("collapsed") || e.target.closest("button")) return;
+        e.preventDefault();
+        var startY = e.clientY, startH = box.getBoundingClientRect().height, h = startH;
+        document.body.classList.add("dock-dragging");
+        function move(ev) { h = setHeight(startH + (startY - ev.clientY)); editor.refresh(); }
+        function up() {
+          document.removeEventListener("mousemove", move);
+          document.removeEventListener("mouseup", up);
+          document.body.classList.remove("dock-dragging");
+          store("dock-height", String(Math.round(h)));
+          refreshAll();
+        }
+        document.addEventListener("mousemove", move);
+        document.addEventListener("mouseup", up);
+      });
+      bar.addEventListener("dblclick", function (e) {  // double-click the bar: back to the automatic height
+        if (e.target.closest("button")) return;
+        box.style.height = ""; box.classList.remove("sized"); store("dock-height", null); refreshAll();
+      });
+      return {
+        expand: function () { if (box.classList.contains("collapsed")) setCollapsed(false); },
+        summary: function (text, state) { summaryEl.textContent = text || ""; summaryEl.className = "dock-summary" + (state ? " " + state : ""); }
+      };
+    })();
+
     var debugTarget = null;   // {index} for a built-in case, {custom: case} for one of yours
     var debugHost = el("div", "debug-host");
     results.parentNode.insertBefore(debugHost, results);
@@ -1196,6 +1354,7 @@ var PracticeEditor = (function () {
       else if (sel) debugTarget = { index: sel.orig };
       else return;
       if (window.PracticeMobile && PracticeMobile.isSmall()) PracticeMobile.show("results");
+      dock.expand();
       document.body.classList.add("debugging");
       dbg.start();
     }
@@ -1211,7 +1370,8 @@ var PracticeEditor = (function () {
       debugBtn.hidden = docMode || !dbg;
       debugBtn.addEventListener("click", function () {
         var all = builtinCases().concat(board.custom.map(function (c) { return { custom: c }; }));
-        debugCase(all[board.selected] || all[0]);
+        var pick = all[board.selected];
+        debugCase(pick && pick.custom && isCodeCase(pick.custom) ? all[0] : pick || all[0]);
       });
     }
     // Download for your IDE: this problem as a pytest folder, with the code in the editor.

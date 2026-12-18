@@ -128,8 +128,16 @@
     </button>
     <div class="editor-wrap"><textarea id="user-tests" spellcheck="false"></textarea></div>
   </div>
-  <div class="results-dock">
-    <div id="results" class="results"><p class="muted">Run your code to see test results.</p></div>
+  <div class="results-dock dockable" id="results-dock">
+    <div class="dock-bar" id="dock-bar" title="Drag to resize">
+      <button type="button" class="dock-toggle" id="dock-toggle" aria-expanded="true" title="Hide or show the test panel (Ctrl/⌘+J)">
+        <span class="chev" aria-hidden="true">›</span><strong>Tests</strong></button>
+      <span class="dock-summary" id="dock-summary"></span>
+      <span class="dock-keys muted small">Ctrl/⌘+J</span>
+    </div>
+    <div class="dock-body">
+      <div id="results" class="results"><p class="muted">Run your code to see test results.</p></div>
+    </div>
   </div>
 </section>
 <script type="application/json" id="problem-data">{{ problem|tojson }}</script>
