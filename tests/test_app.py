@@ -63,7 +63,7 @@ def test_except_exception_cannot_swallow_the_time_limit():
 
 
 def test_pages_render(client):
-    for path in ["/", "/reference", "/plan", "/google", "/stripe", "/bloomberg", "/system-design", "/fde", "/playground", "/problem/two-sum",
+    for path in ["/", "/reference", "/python-interview", "/plan", "/google", "/stripe", "/bloomberg", "/system-design", "/fde", "/playground", "/problem/two-sum",
                  "/problem/api-retry", "/problem/ttl-cache", "/problem/ai-agent-loop"]:
         resp = client.get(path)
         assert resp.status_code == 200, path
@@ -310,6 +310,19 @@ def test_python_reference_examples_all_run():
     root = Path(__file__).resolve().parent.parent
     proc = subprocess.run([sys.executable, "tools/check_reference.py"], cwd=root, capture_output=True, text=True)
     assert proc.returncode == 0, proc.stdout[-2000:]
+
+
+def test_python_interview_examples_all_run(client):
+    import subprocess, sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    proc = subprocess.run([sys.executable, "tools/check_reference.py", "PYTHON_INTERVIEW.md"], cwd=root,
+                          capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stdout[-2000:]
+    page = client.get("/python-interview").get_data(as_text=True)
+    text = (root / "PYTHON_INTERVIEW.md").read_text(encoding="utf-8")
+    assert page.count('<details class="qa">') == text.count('<details class="qa"') == 78
+    assert "py-cheats-flask-fastapi-and-django" in page
 
 
 def test_fast_track_page_and_ids(client):

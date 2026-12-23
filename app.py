@@ -326,6 +326,35 @@ def bloomberg_page():
               "2026. Pick a stage.")
 
 
+PY_STAGES = [
+    {"id": "py-discuss", "id_prefix": "py-discuss-", "title": "Technical discussion",
+     "meta": "78 questions · answers hidden until you click",
+     "blurb": "Fundamentals, collections, functions, OOP, generators, decorators, closures, the GIL and "
+              "concurrency, DSA, practical Python, APIs, databases, testing, Git and backend.",
+     "card_note": "Say the answer out loud, then compare"},
+    {"id": "py-cheats", "id_prefix": "py-cheats-", "title": "Cheatsheets",
+     "meta": "One screen per topic · for the night before",
+     "blurb": "Basics, collections, functions, OOP, advanced Python, DSA, practical Python, GIL, threading, "
+              "multiprocessing, async/await, APIs, and Flask / FastAPI / Django side by side.",
+     "card_note": "Quick revision"},
+]
+
+
+@app.get("/python-interview")
+def python_interview():
+    stages = company_stages("PYTHON_INTERVIEW.md", PY_STAGES, [])
+    for st in stages:
+        st["side_extra"] = Markup(
+            f'Longer treatment of each built-in: <a href="{url_for("reference")}">Python Reference</a>. '
+            f'Bloomberg\'s language questions: <a href="{url_for("bloomberg_page")}'
+            '#bb-phone-language-questions-to-have-answers-for">Bloomberg tab</a>.')
+    return render_template(
+        "company.html", company="Python Q&A", storage_key="pyqa:stage", stages=stages,
+        intro="For the part of an interview that's a conversation, not code: Bloomberg's coding round asks "
+              "about concurrency, OOP, memory and your language, and backend loops add APIs, databases, "
+              "testing and Git. Practise answers in the first tab; revise from the second.")
+
+
 @app.get("/google")
 def google_page():
     return render_template(

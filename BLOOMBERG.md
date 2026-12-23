@@ -439,7 +439,9 @@ The books it recommends for algorithms: *Cracking the Coding Interview* (McDowel
 
 Short answers in Python, with the Java contrast an interviewer may ask about. The [Python
 Reference](/reference#21-concurrency-in-one-page) has more on concurrency, and its [Java
-section](/reference#24-syntax-for-java-developers) maps the syntax.
+section](/reference#24-syntax-for-java-developers) maps the syntax. For the wider discussion
+(OOP, generators, decorators, closures, memory, testing, APIs), practise the 78 questions on
+the [Python Q&A](/python-interview) page.
 
 **Threads and the GIL.** In CPython's standard build, one thread runs Python bytecode at a
 time (the global interpreter lock). It's released while a thread waits on I/O, so threads

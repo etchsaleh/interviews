@@ -107,6 +107,9 @@ input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px;
 .topbar nav a:hover { color: var(--text); background: var(--surface-2); }
 .topbar nav a.active { color: var(--text); background: var(--surface-3); }
 .nav-sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; flex-shrink: 0; }
+/* Laptop widths: tighter tabs so every one fits without scrolling */
+@media (min-width: 861px) and (max-width: 1599px) { .topbar nav a { padding: 6px 7px; font-size: 13px; } .nav-sep { margin: 0 3px; } }
+@media (min-width: 861px) and (max-width: 1379px) { .topbar nav a { padding: 5px 5px; font-size: 12.5px; letter-spacing: -0.01em; } }
 
 /* ------------------------------------------------------------------ pages */
 .page { max-width: 1040px; margin: 0 auto; padding: 36px 24px 80px; }
@@ -467,6 +470,16 @@ pre.test-code { margin: 4px 0; padding: 10px 14px; font-size: 12.25px; white-spa
 .prose > :first-child { margin-top: 0; }
 .prose h1 { font-size: 30px; font-weight: 650; letter-spacing: -0.028em; margin: 0 0 14px; color: var(--text); }
 .prose h2 { font-size: 19px; font-weight: 600; margin: 34px 0 10px; }
+/* Python Q&A: a question you answer out loud, then open to compare */
+.prose details.qa { border: 1px solid var(--border); border-radius: var(--radius-lg, 10px); background: var(--surface); margin: 10px 0; }
+.prose details.qa > summary { cursor: pointer; list-style: none; padding: 11px 14px 11px 36px; position: relative; color: var(--text); font-weight: 550; }
+.prose details.qa > summary::-webkit-details-marker { display: none; }
+.prose details.qa > summary::before { content: "\203A"; position: absolute; left: 15px; top: 10px; color: var(--muted); transition: transform .15s ease; }
+.prose details.qa[open] > summary::before { transform: rotate(90deg); }
+.prose details.qa > summary:hover { background: var(--surface-2); border-radius: var(--radius-lg, 10px); }
+.prose details.qa[open] > summary { border-bottom: 1px solid var(--border); }
+.prose details.qa > :not(summary) { margin-left: 16px; margin-right: 16px; }
+.prose details.qa > :last-child { margin-bottom: 14px; }
 .prose h3 { font-size: 15.5px; font-weight: 600; margin: 26px 0 8px; }
 .prose h4 { font-size: 14px; font-weight: 600; margin: 20px 0 6px; }
 .prose p { margin: 0 0 12px; }

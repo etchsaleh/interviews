@@ -44,6 +44,7 @@
       <a href="{{ url_for('system_design') }}" class="{{ 'active' if request.endpoint == 'system_design' }}">System Design</a>
       <a href="{{ url_for('fde_page') }}" class="{{ 'active' if request.endpoint == 'fde_page' }}">Role Prep</a>
       <a href="{{ url_for('reference') }}" class="{{ 'active' if request.endpoint == 'reference' }}">Reference</a>
+      <a href="{{ url_for('python_interview') }}" class="{{ 'active' if request.endpoint == 'python_interview' }}">Python Q&amp;A</a>
       <a href="{{ url_for('kits_page') }}" class="{{ 'active' if request.endpoint in ('kits_page', 'kit_page', 'debugging_page') }}">Kits &amp; IDE</a>
       <a href="{{ url_for('playground') }}" class="{{ 'active' if request.endpoint == 'playground' }}">Playground</a>
     </nav>
