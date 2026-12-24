@@ -2203,4 +2203,232 @@ class Router:
         (None,
          "A catch-all is a third, lowest-priority option at a node: a handler that takes all the remaining segments (at least one). It's stored per node as (handler, names) and tried only after the literal and placeholder branches fail. '*' anywhere but at the end is rejected when adding."),
     ],
+    'g-expr-flips': [
+        ('''BINARY = {"AND": lambda a, b: a and b, "OR": lambda a, b: a or b, "XOR": lambda a, b: a != b}
+
+
+def _children(node):
+    if isinstance(node, bool):
+        return ()
+    op = node[0]
+    if op == "NOT" and len(node) == 2:
+        return (node[1],)
+    if op in BINARY and len(node) == 3:
+        return node[1], node[2]
+    raise ValueError(f"bad node {node!r}")
+
+
+def _postorder(tree):
+    """Every node, children before parents, without recursion (trees can be very deep)."""
+    order, stack = [], [tree]
+    while stack:
+        node = stack.pop()
+        order.append(node)
+        stack.extend(_children(node))
+    return order[::-1]
+
+
+def _values(tree):
+    value = {}                                  # id(node) -> bool
+    for node in _postorder(tree):
+        if isinstance(node, bool):
+            value[id(node)] = node
+        elif node[0] == "NOT":
+            value[id(node)] = not value[id(node[1])]
+        else:
+            value[id(node)] = BINARY[node[0]](value[id(node[1])], value[id(node[2])])
+    return value
+
+
+def evaluate(tree) -> bool:
+    return _values(tree)[id(tree)]
+''',
+         "Trees can be 100,000 deep, so no recursion: build a post-order list with an explicit stack (children before parents), then evaluate in that order, storing each node's value by id(node). _children() validates the node shapes in one place."),
+        ('''BINARY = {"AND": lambda a, b: a and b, "OR": lambda a, b: a or b, "XOR": lambda a, b: a != b}
+
+
+def _children(node):
+    if isinstance(node, bool):
+        return ()
+    op = node[0]
+    if op == "NOT" and len(node) == 2:
+        return (node[1],)
+    if op in BINARY and len(node) == 3:
+        return node[1], node[2]
+    raise ValueError(f"bad node {node!r}")
+
+
+def _postorder(tree):
+    """Every node, children before parents, without recursion (trees can be very deep)."""
+    order, stack = [], [tree]
+    while stack:
+        node = stack.pop()
+        order.append(node)
+        stack.extend(_children(node))
+    return order[::-1]
+
+
+def _values(tree):
+    value = {}                                  # id(node) -> bool
+    for node in _postorder(tree):
+        if isinstance(node, bool):
+            value[id(node)] = node
+        elif node[0] == "NOT":
+            value[id(node)] = not value[id(node[1])]
+        else:
+            value[id(node)] = BINARY[node[0]](value[id(node[1])], value[id(node[2])])
+    return value
+
+
+def evaluate(tree) -> bool:
+    return _values(tree)[id(tree)]
+
+
+def flip_results(tree) -> list[bool]:
+    """For each leaf, left to right: the tree's value if only that leaf is flipped."""
+    value = _values(tree)
+    root = value[id(tree)]
+    out = []
+    stack = [(tree, True)]                      # (node, does a change here reach the root?)
+    while stack:
+        node, passes = stack.pop()
+        if isinstance(node, bool):
+            out.append(root != passes)          # flipped root if the change gets through
+            continue
+        op = node[0]
+        if op == "NOT":
+            stack.append((node[1], passes))
+            continue
+        left, right = node[1], node[2]
+        if op == "AND":                         # a change passes if the other side is True
+            through_left, through_right = value[id(right)], value[id(left)]
+        elif op == "OR":                        # ... or False for OR
+            through_left, through_right = not value[id(right)], not value[id(left)]
+        else:
+            through_left = through_right = True
+        stack.append((right, passes and through_right))
+        stack.append((left, passes and through_left))
+    return out
+''',
+         "A leaf flip reaches the root only if every ancestor passes the change through: NOT and XOR always do, AND only if the sibling is True, OR only if the sibling is False. With all values from part 1, push a 'passes' flag down from the root in one pass; each leaf's answer is the root flipped if its flag is set. O(n)."),
+        (None,
+         'Fewest flips is a bottom-up DP: each node keeps (flips to make it False, flips to make it True). A leaf is (0, 1) or (1, 0); NOT swaps; AND is False if either side is False (min) and True only if both are (sum); OR is the mirror; XOR combines the matching pairs. Same post-order as part 1.'),
+    ],
+    'g-active-users': [
+        ('''import heapq
+from collections import defaultdict
+
+
+def top_users(pairs: list[tuple[str, str]], k: int) -> list[str]:
+    """The k users with the most distinct partners (ties: name, A to Z)."""
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    partners = defaultdict(set)
+    for a, b in pairs:
+        if a != b:                              # talking to yourself doesn't count
+            partners[a].add(b)
+            partners[b].add(a)
+    return heapq.nsmallest(k, partners, key=lambda user: (-len(partners[user]), user))
+''',
+         'Activity is distinct partners, so a set per user, adding both directions and ignoring self-pairs. heapq.nsmallest with key (-activity, name) gives the top k in O(n log k).'),
+        ('''import heapq
+from collections import defaultdict
+
+
+def top_users(pairs: list[tuple[str, str]], k: int) -> list[str]:
+    """The k users with the most distinct partners (ties: name, A to Z)."""
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    partners = defaultdict(set)
+    for a, b in pairs:
+        if a != b:                              # talking to yourself doesn't count
+            partners[a].add(b)
+            partners[b].add(a)
+    return heapq.nsmallest(k, partners, key=lambda user: (-len(partners[user]), user))
+
+
+class ActivityTracker:
+    def __init__(self):
+        self.partners = defaultdict(set)
+        self.best = None                        # first user to reach the highest count
+        self.best_count = 0
+
+    def register(self, a: str, b: str) -> None:
+        if a == b or b in self.partners[a]:
+            return                              # self-pair or a repeat: nothing changes
+        self.partners[a].add(b)
+        self.partners[b].add(a)
+        for user in (a, b):
+            if len(self.partners[user]) > self.best_count:
+                self.best, self.best_count = user, len(self.partners[user])
+
+    def most_active(self) -> str | None:
+        return self.best
+''',
+         "O(1) most_active: counts only ever increase, so track the current leader and its count, and replace it only when someone goes strictly above, which is exactly 'first to reach the count wins ties'. Skip repeats before touching anything."),
+        (None,
+         "Arbitrary k on demand: the leader trick only covers k = 1, so reuse part 1's nsmallest over the live partner sets. O(n log k) per call, as asked."),
+    ],
+    'g-folder-sizes': [
+        ('''def _entry(fs, name):
+    if name not in fs:
+        raise KeyError(name)
+    entry = fs[name]
+    if isinstance(entry, int) and entry < 0:
+        raise ValueError(f"negative size for {name}")
+    return entry
+
+
+def total_size(fs: dict[str, int | list[str]], root: str) -> int:
+    """Size of root: a file's own size, or everything inside a folder (a tree)."""
+    total, stack = 0, [root]
+    while stack:
+        entry = _entry(fs, stack.pop())
+        if isinstance(entry, int):
+            total += entry
+        else:
+            stack.extend(entry)
+    return total
+''',
+         'Iterative DFS with a stack (folders can be 100,000 deep): a file adds its size, a folder pushes its children. _entry() does the KeyError and negative-size checks in one place.'),
+        ('''def _entry(fs, name):
+    if name not in fs:
+        raise KeyError(name)
+    entry = fs[name]
+    if isinstance(entry, int) and entry < 0:
+        raise ValueError(f"negative size for {name}")
+    return entry
+
+
+def total_size(fs: dict[str, int | list[str]], root: str) -> int:
+    """Size of root: a file's own size, or everything inside a folder (a tree)."""
+    total, stack = 0, [root]
+    while stack:
+        entry = _entry(fs, stack.pop())
+        if isinstance(entry, int):
+            total += entry
+        else:
+            stack.extend(entry)
+    return total
+
+
+def linked_size(fs: dict[str, int | list[str]], root: str) -> int:
+    """Like total_size, but entries may appear in several folders (hard links), even in
+    cycles: count every reachable file once."""
+    total, seen, stack = 0, {root}, [root]
+    while stack:
+        entry = _entry(fs, stack.pop())
+        if isinstance(entry, int):
+            total += entry
+            continue
+        for child in entry:
+            if child not in seen:
+                seen.add(child)
+                stack.append(child)
+    return total
+''',
+         'Hard links turn the tree into a graph with possible cycles, so add a seen set and push each entry at most once. That counts every reachable file once and terminates.'),
+        (None,
+         "Precompute every entry's size once: record parents and a DFS order, then add sizes from children to parents in reverse order. query() is a dict lookup. A size change walks the parent chain adding the difference, which is O(depth); a new file is added with size 0 and then grown the same way."),
+    ],
 }
