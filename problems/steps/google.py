@@ -713,4 +713,282 @@ def _grow(rows: int, cols: int, positions: list[Cell]):
         (None,
          "Union-find can't split, but a sink only affects one island. Delete that island's entries, flood-fill what's left of it from each remaining cell to find the pieces, and re-add each piece as its own set. Adds stay near O(1); a sink is O(size of its island), which is small on the tests' maps."),
     ],
+    'g-query-segmentation': [
+        ('''def _vocabulary(words: list[str]) -> tuple[set[str], list[int]]:
+    vocab = {word for word in words if word}
+    return vocab, sorted({len(word) for word in vocab})
+
+
+def can_segment(query: str, words: list[str]) -> bool:
+    vocab, lengths = _vocabulary(words)
+    n = len(query)
+    ok = [False] * (n + 1)          # ok[i]: query[i:] splits into dictionary words
+    ok[n] = True
+    for i in range(n - 1, -1, -1):
+        ok[i] = any(ok[i + size] and query[i:i + size] in vocab for size in lengths if i + size <= n)
+    return ok[0]
+''',
+         'DP over suffixes: ok[i] is whether query[i:] splits into words. Only try piece lengths that exist in the vocabulary (at most 20 distinct), so each position costs O(20) set lookups. A set makes duplicates and lookups free; drop the empty word.'),
+        ('''def _vocabulary(words: list[str]) -> tuple[set[str], list[int]]:
+    vocab = {word for word in words if word}
+    return vocab, sorted({len(word) for word in vocab})
+
+
+def can_segment(query: str, words: list[str]) -> bool:
+    vocab, lengths = _vocabulary(words)
+    n = len(query)
+    ok = [False] * (n + 1)          # ok[i]: query[i:] splits into dictionary words
+    ok[n] = True
+    for i in range(n - 1, -1, -1):
+        ok[i] = any(ok[i + size] and query[i:i + size] in vocab for size in lengths if i + size <= n)
+    return ok[0]
+
+
+def fewest_words(query: str, words: list[str]) -> list[str] | None:
+    vocab, lengths = _vocabulary(words)
+    n = len(query)
+    best = [None] * (n + 1)         # best[i]: (words needed for query[i:], first word)
+    best[n] = (0, "")
+    for i in range(n - 1, -1, -1):
+        best[i] = min(((best[i + size][0] + 1, query[i:i + size]) for size in lengths
+                       if i + size <= n and best[i + size] is not None and query[i:i + size] in vocab),
+                      default=None)
+    if best[0] is None:
+        return None
+    split, i = [], 0
+    while i < n:
+        word = best[i][1]
+        split.append(word)
+        i += len(word)
+    return split
+''',
+         "Same DP shape, but each suffix stores (words needed, first word) and min() over the candidates picks fewest words, then the smallest first word. Because it's a suffix DP, choosing the smallest first word at each step yields the lexicographically smallest list. Rebuild the split by following first words from position 0."),
+        (None,
+         "Counting is the same recurrence with + instead of 'or': ways[i] is the sum of ways[i + size] over vocabulary pieces starting at i, taken modulo 10^9 + 7. Distinct cut positions are what's counted, so using a set for the vocabulary is exactly right."),
+    ],
+    'g-ski-routes': [
+        ('''STEPS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+
+
+def _lower_neighbours(grid: list[list[int]], r: int, c: int):
+    height = grid[r][c]
+    for dr, dc in STEPS:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < len(grid) and 0 <= nc < len(grid[nr]) and grid[nr][nc] < height:
+            yield nr, nc
+
+
+def _runs(grid: list[list[int]]) -> dict:
+    """Length of the longest run starting at each cell.
+
+    Cells are processed lowest first, so every lower neighbour is already done: no recursion.
+    """
+    run = {}
+    for _, r, c in sorted((h, r, c) for r, row in enumerate(grid) for c, h in enumerate(row)):
+        run[r, c] = 1 + max((run[cell] for cell in _lower_neighbours(grid, r, c)), default=0)
+    return run
+
+
+def longest_run(grid: list[list[int]]) -> int:
+    run = _runs(grid)
+    return max(run.values(), default=0)
+''',
+         'Longest strictly decreasing path in a grid is DP on a DAG (edges go downhill, so no cycles). Process cells from lowest to highest: every lower neighbour is already solved, so run[cell] = 1 + the best lower neighbour, with no recursion depth to worry about on a 300 x 300 grid.'),
+        ('''STEPS = ((-1, 0), (1, 0), (0, -1), (0, 1))
+
+
+def _lower_neighbours(grid: list[list[int]], r: int, c: int):
+    height = grid[r][c]
+    for dr, dc in STEPS:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < len(grid) and 0 <= nc < len(grid[nr]) and grid[nr][nc] < height:
+            yield nr, nc
+
+
+def _runs(grid: list[list[int]]) -> dict:
+    """Length of the longest run starting at each cell.
+
+    Cells are processed lowest first, so every lower neighbour is already done: no recursion.
+    """
+    run = {}
+    for _, r, c in sorted((h, r, c) for r, row in enumerate(grid) for c, h in enumerate(row)):
+        run[r, c] = 1 + max((run[cell] for cell in _lower_neighbours(grid, r, c)), default=0)
+    return run
+
+
+def longest_run(grid: list[list[int]]) -> int:
+    run = _runs(grid)
+    return max(run.values(), default=0)
+
+
+def best_run(grid: list[list[int]]) -> list[list[int]]:
+    run = _runs(grid)
+    if not run:
+        return []
+    cell = min(run, key=lambda p: (-run[p], p))
+    path = [cell]
+    while run[cell] > 1:
+        cell = min(n for n in _lower_neighbours(grid, *cell) if run[n] == run[cell] - 1)
+        path.append(cell)
+    return [list(p) for p in path]
+''',
+         'With run[] known, a longest run can be rebuilt greedily: start at the smallest cell with the maximum length, then step to the smallest lower neighbour whose run is exactly one shorter. Each greedy choice keeps the path optimal and lexicographically smallest.'),
+        (None,
+         'Count alongside the length: ways[cell] sums ways over the lower neighbours that achieve the best length (1 for a cell with none). The answer sums ways over all cells whose run is the overall longest. _runs() returns both, so parts 1 and 2 just ignore the counts.'),
+    ],
+    'g-split-workload': [
+        ('''from bisect import bisect_right
+from itertools import accumulate, repeat
+
+
+def _validate(jobs: list[int]) -> list[int]:
+    if any(d < 0 for d in jobs):
+        raise ValueError("durations must be non-negative")
+    return [0, *accumulate(jobs)]
+
+
+def _fits(prefix: list[int], capacities) -> bool:
+    """Fill machines in order, each with as many whole jobs as its capacity allows."""
+    done = 0
+    for capacity in capacities:
+        done = bisect_right(prefix, prefix[done] + capacity) - 1
+        if done == len(prefix) - 1:
+            return True
+    return done == len(prefix) - 1
+
+
+def _search(lo: int, hi: int, feasible) -> int:
+    """Smallest value in [lo, hi] for which feasible() holds; hi must be feasible."""
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if feasible(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def min_busiest(jobs: list[int], k: int) -> int:
+    if k < 1:
+        raise ValueError("need at least one machine")
+    prefix = _validate(jobs)
+    return _search(max(jobs, default=0), prefix[-1], lambda cap: _fits(prefix, repeat(cap, k)))
+''',
+         'Binary search on the answer: for a cap, a greedy fill (each machine takes as many jobs as fit) tells you whether k machines suffice, and feasibility is monotone in the cap. Prefix sums plus bisect make each greedy fill O(k log n). Bounds: the largest job to the total.'),
+        ('''from bisect import bisect_right
+from itertools import accumulate, repeat
+
+
+def _validate(jobs: list[int]) -> list[int]:
+    if any(d < 0 for d in jobs):
+        raise ValueError("durations must be non-negative")
+    return [0, *accumulate(jobs)]
+
+
+def _fits(prefix: list[int], capacities) -> bool:
+    """Fill machines in order, each with as many whole jobs as its capacity allows."""
+    done = 0
+    for capacity in capacities:
+        done = bisect_right(prefix, prefix[done] + capacity) - 1
+        if done == len(prefix) - 1:
+            return True
+    return done == len(prefix) - 1
+
+
+def _search(lo: int, hi: int, feasible) -> int:
+    """Smallest value in [lo, hi] for which feasible() holds; hi must be feasible."""
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if feasible(mid):
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
+def min_busiest(jobs: list[int], k: int) -> int:
+    if k < 1:
+        raise ValueError("need at least one machine")
+    prefix = _validate(jobs)
+    return _search(max(jobs, default=0), prefix[-1], lambda cap: _fits(prefix, repeat(cap, k)))
+
+
+def split_plan(jobs: list[int], k: int) -> list[int]:
+    cap = min_busiest(jobs, k)
+    sizes, load = [], cap + 1
+    for d in jobs:
+        if load + d > cap:
+            sizes.append(0)
+            load = 0
+        sizes[-1] += 1
+        load += d
+    return sizes
+''',
+         'Knowing the optimal cap, the required split is exactly the greedy fill: start a new group only when the next job would exceed the cap. That gives the earliest groups as full as possible and never needs more than k groups.'),
+        (None,
+         "Different speeds just change each machine's capacity: with a time budget of h hours, machine i can take h x speeds[i] units. _fits() already takes a list of capacities, so the same binary search works with a different capacity generator."),
+    ],
+    'g-meeting-rooms': [
+        ('''import heapq
+
+
+def _validate(meetings: list[list[int]]) -> None:
+    if any(start >= end for start, end in meetings):
+        raise ValueError("every meeting needs start < end")
+
+
+def min_rooms(meetings: list[list[int]]) -> int:
+    _validate(meetings)
+    ends = []                                   # end times of meetings holding a room
+    for start, end in sorted(meetings):
+        if ends and ends[0] <= start:
+            heapq.heapreplace(ends, end)
+        else:
+            heapq.heappush(ends, end)
+    return len(ends)
+''',
+         'Sort by start and keep a min-heap of end times of rooms in use. If the earliest-ending room is free by this start, reuse it (heapreplace); otherwise open a new room. The heap size at the end is the peak.'),
+        ('''import heapq
+from operator import itemgetter
+
+
+def _validate(meetings: list[list[int]]) -> None:
+    if any(start >= end for start, end in meetings):
+        raise ValueError("every meeting needs start < end")
+
+
+def min_rooms(meetings: list[list[int]]) -> int:
+    _validate(meetings)
+    ends = []                                   # end times of meetings holding a room
+    for start, end in sorted(meetings):
+        if ends and ends[0] <= start:
+            heapq.heapreplace(ends, end)
+        else:
+            heapq.heappush(ends, end)
+    return len(ends)
+
+
+def busiest_room(n: int, meetings: list[list[int]]) -> int:
+    if n < 1:
+        raise ValueError("need at least one room")
+    _validate(meetings)
+    free = list(range(n))                       # free room ids; already a valid heap
+    busy = []                                   # (free_at, room id)
+    hosted = [0] * n
+    for start, end in sorted(meetings, key=itemgetter(0)):   # stable: ties keep input order
+        while busy and busy[0][0] <= start:
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free:
+            room = heapq.heappop(free)
+            heapq.heappush(busy, (end, room))
+        else:
+            free_at, room = heapq.heappop(busy)
+            heapq.heappush(busy, (free_at + end - start, room))
+        hosted[room] += 1
+    return hosted.index(max(hosted))
+''',
+         'Simulate with two heaps: free room ids (smallest id first) and busy rooms by (free_at, id). Before each meeting, release rooms that freed up by its start. With no free room, take the earliest-freeing one and delay the meeting by the wait. Sort by start only (stable), so equal starts keep input order.'),
+        (None,
+         'Free windows are the gaps in the union of the meetings: sweep in start order with a cursor marking how far the floor is covered, report a gap whenever a meeting starts after the cursor, and clip everything to [0, horizon).'),
+    ],
 }
