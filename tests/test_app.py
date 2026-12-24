@@ -394,14 +394,14 @@ def test_system_design_diagrams_reference_known_nodes_and_fit():
         assert steps <= covered, (d["id"], steps - covered)  # each badge is explained below the diagram
 
 
-def test_part_steps_pass_their_parts():
+def test_part_steps_pass_their_parts(live_server):
     """Each per-part solution passes every test up to its part (see problems/steps)."""
     import sys
     sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
     import check_steps
     with_steps = [p for p in ALL_PROBLEMS if "steps" in p]
     assert with_steps
-    failures = [f for p in with_steps for f in check_steps.check(p)]
+    failures = [f for p in with_steps for f in check_steps.check(p, f"{live_server}/mock")]
     assert not failures, failures
     for p in with_steps:
         assert len(p["steps"]) == len(p["parts"]) and p["steps"][-1]["code"] == p["solution"]

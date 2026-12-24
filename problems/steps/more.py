@@ -1804,4 +1804,221 @@ class GPUCredit:
         (None,
          'Replaying from scratch on every query is O(events) per call, too slow for 12,000 calls. Keep the replay state between calls and only apply new events: events stay in a sorted list (insort), and a query at or after the last one advances incrementally. An event or query in the past resets the state, which keeps the out-of-order behaviour correct and costs nothing when calls arrive in time order. A running total avoids re-summing the heap.'),
     ],
+    'ai-llm-client': [
+        ('''import requests
+
+MODEL = "claude-opus-5-5"
+
+
+def _post(base_url: str, api_key: str, body: dict) -> dict:
+    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    resp = requests.post(f"{base_url}/llm/v1/messages", headers=headers, json=body, timeout=30)
+    if resp.status_code != 200:
+        error = resp.json().get("error", {})
+        raise RuntimeError(f"LLM API error {resp.status_code} {error.get('type')}: {error.get('message')}")
+    return resp.json()
+
+
+def _text(message: dict) -> str:
+    return "".join(b["text"] for b in message["content"] if b["type"] == "text")   # skip non-text blocks
+
+
+def complete(base_url: str, api_key: str, prompt: str, system: str | None = None) -> str:
+    body = {"model": MODEL, "max_tokens": 1024, "messages": [{"role": "user", "content": prompt}]}
+    if system:
+        body["system"] = system
+    return _text(_post(base_url, api_key, body))
+''',
+         'One POST with the three headers and a messages body; add system only when given. A reply can hold several content blocks, so join the text blocks and skip the rest. Turn a non-200 into an exception that names the error type and message.'),
+        ('''import time
+
+import requests
+
+MODEL = "claude-opus-5-5"
+RETRYABLE = {429, 500, 502, 503, 504, 529}
+MAX_RETRIES = 4
+
+
+def _post(base_url: str, api_key: str, body: dict) -> dict:
+    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    for attempt in range(MAX_RETRIES + 1):
+        resp = requests.post(f"{base_url}/llm/v1/messages", headers=headers, json=body, timeout=30)
+        if resp.status_code not in RETRYABLE or attempt == MAX_RETRIES:
+            break
+        retry_after = resp.headers.get("retry-after")
+        time.sleep(float(retry_after) if retry_after else 0.05 * 2 ** attempt)
+    if resp.status_code != 200:
+        error = resp.json().get("error", {})
+        raise RuntimeError(f"LLM API error {resp.status_code} {error.get('type')}: {error.get('message')}")
+    return resp.json()
+
+
+def _text(message: dict) -> str:
+    return "".join(b["text"] for b in message["content"] if b["type"] == "text")
+
+
+def complete(base_url: str, api_key: str, prompt: str, system: str | None = None) -> str:
+    body = {"model": MODEL, "max_tokens": 1024, "messages": [{"role": "user", "content": prompt}]}
+    if system:
+        body["system"] = system
+    return _text(_post(base_url, api_key, body))
+''',
+         'Retry inside _post() so every caller gets it: loop up to 5 attempts, retry only the retryable statuses, sleep for retry-after when the server sends it and exponential backoff otherwise. Anything else breaks out of the loop at once and raises.'),
+        ('''import json
+import re
+import time
+from datetime import date
+
+import requests
+
+MODEL = "claude-opus-5-5"
+RETRYABLE = {429, 500, 502, 503, 504, 529}
+MAX_RETRIES = 4
+
+
+def _post(base_url: str, api_key: str, body: dict) -> dict:
+    headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
+    for attempt in range(MAX_RETRIES + 1):
+        resp = requests.post(f"{base_url}/llm/v1/messages", headers=headers, json=body, timeout=30)
+        if resp.status_code not in RETRYABLE or attempt == MAX_RETRIES:
+            break
+        retry_after = resp.headers.get("retry-after")
+        time.sleep(float(retry_after) if retry_after else 0.05 * 2 ** attempt)
+    if resp.status_code != 200:
+        error = resp.json().get("error", {})
+        raise RuntimeError(f"LLM API error {resp.status_code} {error.get('type')}: {error.get('message')}")
+    return resp.json()
+
+
+def _text(message: dict) -> str:
+    return "".join(b["text"] for b in message["content"] if b["type"] == "text")
+
+
+def complete(base_url: str, api_key: str, prompt: str, system: str | None = None) -> str:
+    body = {"model": MODEL, "max_tokens": 1024, "messages": [{"role": "user", "content": prompt}]}
+    if system:
+        body["system"] = system
+    return _text(_post(base_url, api_key, body))
+
+
+def _parse_invoice(reply: str) -> tuple[dict | None, str]:
+    """Return (invoice, "") if the reply holds a valid invoice, else (None, what's wrong)."""
+    match = re.search(r"\\{.*\\}", reply, re.DOTALL)
+    if not match:
+        return None, "no JSON object found"
+    try:
+        data = json.loads(match.group())
+    except ValueError as exc:
+        return None, f"invalid JSON: {exc}"
+    problems = []
+    if not isinstance(data.get("vendor"), str) or not data["vendor"]:
+        problems.append("vendor must be a non-empty string")
+    total = data.get("total")
+    if isinstance(total, bool) or not isinstance(total, (int, float)) or total < 0:
+        problems.append("total must be a non-negative number")
+    try:
+        date.fromisoformat(data.get("due_date"))
+        if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}", data["due_date"]):
+            raise ValueError
+    except (TypeError, ValueError):
+        problems.append("due_date must be a YYYY-MM-DD date")
+    if problems:
+        return None, "; ".join(problems)
+    return {"vendor": data["vendor"], "total": float(total), "due_date": data["due_date"]}, ""
+
+
+def extract_invoice(base_url: str, api_key: str, document: str) -> dict:
+    messages = [{"role": "user", "content": (
+        "Extract the invoice fields from the document below. Reply with only a JSON object with keys "
+        '"vendor" (string), "total" (number) and "due_date" (YYYY-MM-DD).\\n\\n' + document)}]
+    for _attempt in range(3):
+        reply = _text(_post(base_url, api_key, {"model": MODEL, "max_tokens": 1024, "messages": messages}))
+        invoice, problem = _parse_invoice(reply)
+        if invoice:
+            return invoice
+        messages += [{"role": "assistant", "content": reply},
+                     {"role": "user", "content": f"That wasn't valid: {problem}. Reply with only the corrected JSON object."}]
+    raise ValueError(f"model never produced a valid invoice: {problem}")
+''',
+         "Validation and repair: pull the first {...} span out of the reply (handles code fences and surrounding prose), parse it, check each field, and collect what's wrong. If invalid, append the model's reply and a correction message to the same conversation and ask again, at most 3 requests in total."),
+        (None,
+         'Concurrency with a cap is exactly a thread pool with max_workers=max_concurrency, and pool.map() returns results in input order. Threads suit this because the work is waiting on HTTP; retries still happen per request inside complete().'),
+    ],
+    'ai-agent-loop': [
+        ('''import requests
+
+MODEL = "claude-opus-5-5"
+
+
+def _call(base_url, api_key, messages, tool_specs):
+    resp = requests.post(
+        f"{base_url}/llm/v1/messages",
+        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+        json={"model": MODEL, "max_tokens": 4096, "tools": tool_specs, "messages": messages},
+        timeout=30,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"LLM API error {resp.status_code}: {resp.text}")
+    return resp.json()
+
+
+def _text(reply):
+    return "".join(b["text"] for b in reply["content"] if b["type"] == "text")
+
+
+def run_agent(base_url: str, api_key: str, task: str, tool_specs: list[dict],
+              handlers: dict, max_steps: int = 8) -> str:
+    messages = [{"role": "user", "content": task}]
+    reply = _call(base_url, api_key, messages, tool_specs)
+    if reply["stop_reason"] != "tool_use":
+        return _text(reply)                    # no tool needed
+    block = next(b for b in reply["content"] if b["type"] == "tool_use")
+    output = handlers[block["name"]](**block["input"])
+    messages.append({"role": "assistant", "content": reply["content"]})   # echo the request back
+    messages.append({"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": block["id"], "content": str(output)}]})
+    return _text(_call(base_url, api_key, messages, tool_specs))
+''',
+         "The tool-use round trip once: if the reply asks for a tool, run its handler, then send back the assistant message unchanged followed by a user message with a tool_result carrying the same tool_use_id, and return the next reply's text."),
+        ('''import json
+
+import requests
+
+MODEL = "claude-opus-5-5"
+
+
+def _call(base_url, api_key, messages, tool_specs):
+    resp = requests.post(
+        f"{base_url}/llm/v1/messages",
+        headers={"x-api-key": api_key, "anthropic-version": "2023-06-01"},
+        json={"model": MODEL, "max_tokens": 4096, "tools": tool_specs, "messages": messages},
+        timeout=30,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"LLM API error {resp.status_code}: {resp.text}")
+    return resp.json()
+
+
+def _run_tool(handlers, block):
+    output = handlers[block["name"]](**block["input"])
+    content = output if isinstance(output, str) else json.dumps(output)   # dicts go back as JSON
+    return {"type": "tool_result", "tool_use_id": block["id"], "content": content}
+
+
+def run_agent(base_url: str, api_key: str, task: str, tool_specs: list[dict],
+              handlers: dict, max_steps: int = 8) -> str:
+    messages = [{"role": "user", "content": task}]
+    while True:
+        reply = _call(base_url, api_key, messages, tool_specs)
+        tool_uses = [b for b in reply["content"] if b["type"] == "tool_use"]
+        if reply["stop_reason"] != "tool_use" or not tool_uses:
+            return "".join(b["text"] for b in reply["content"] if b["type"] == "text")
+        messages.append({"role": "assistant", "content": reply["content"]})
+        # every tool_use in the reply gets a result, all in the same user message
+        messages.append({"role": "user", "content": [_run_tool(handlers, b) for b in tool_uses]})
+''',
+         'Generalise to the real loop: keep calling while the model asks for tools, run every tool_use block in the reply and send all results together in one user message (the API requires calls and results to line up). Dict outputs are sent as JSON.'),
+        (None,
+         "Hardening: catch any exception from a handler and send it back as the tool's result with is_error true, so the model can recover instead of the agent crashing. Replace 'while True' with a loop of at most max_steps model calls and raise if it never finishes."),
+    ],
 }
