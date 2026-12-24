@@ -616,4 +616,271 @@ def pivot(rows: list[dict]) -> dict:
         (None,
          "Rendering: build every cell as a string first, then each column's width is the longest cell, and ljust or rjust pads it. Movers: exact month-over-month changes as Fractions (skipping a zero previous month), each region's largest by absolute value, sorted, and rounded only for output."),
     ],
+    'ml-inmemory-db': [
+        ('''class InMemoryDB:
+    """A key -> field -> value store."""
+
+    def __init__(self) -> None:
+        self._records: dict[str, dict[str, str]] = {}
+
+    # ------------------------------------------------------------- level 1
+    def set(self, timestamp: int, key: str, field: str, value: str) -> None:
+        self._records.setdefault(key, {})[field] = value
+
+    def get(self, timestamp: int, key: str, field: str) -> str | None:
+        return self._records.get(key, {}).get(field)
+
+    def delete(self, timestamp: int, key: str, field: str) -> bool:
+        record = self._records.get(key)
+        if record is None or field not in record:
+            return False
+        del record[field]
+        if not record:                         # the last field: the record disappears
+            del self._records[key]
+        return True
+''',
+         'A dict of dicts is the whole model. The one rule to get right is that a record exists only while it has fields: delete removes the record when its last field goes, so later levels never see empty records.'),
+        ('''class InMemoryDB:
+    """A key -> field -> value store."""
+
+    def __init__(self) -> None:
+        self._records: dict[str, dict[str, str]] = {}
+
+    # ------------------------------------------------------------- level 1
+    def set(self, timestamp: int, key: str, field: str, value: str) -> None:
+        self._records.setdefault(key, {})[field] = value
+
+    def get(self, timestamp: int, key: str, field: str) -> str | None:
+        return self._records.get(key, {}).get(field)
+
+    def delete(self, timestamp: int, key: str, field: str) -> bool:
+        record = self._records.get(key)
+        if record is None or field not in record:
+            return False
+        del record[field]
+        if not record:                         # the last field: the record disappears
+            del self._records[key]
+        return True
+
+    # ------------------------------------------------------------- level 2
+    def scan(self, timestamp: int, key: str) -> list[str]:
+        return self.scan_by_prefix(timestamp, key, "")
+
+    def scan_by_prefix(self, timestamp: int, key: str, prefix: str) -> list[str]:
+        record = self._records.get(key, {})
+        matches = sorted((field, value) for field, value in record.items() if field.startswith(prefix))
+        return [f"{field}({value})" for field, value in matches]   # sort by field, then format
+''',
+         "Scans touch only the requested record. Sort (field, value) tuples and format afterwards, because sorting the formatted strings would put 'user id(...)' before 'user(...)'. scan() is scan_by_prefix() with an empty prefix."),
+        ('''Entry = tuple[str, int | None]  # (value, expires_at or None for "never")
+
+
+class InMemoryDB:
+    """A key -> field -> value store with TTLs."""
+
+    def __init__(self) -> None:
+        self._records: dict[str, dict[str, Entry]] = {}
+
+    @staticmethod
+    def _alive(expires_at: int | None, timestamp: int) -> bool:
+        return expires_at is None or timestamp < expires_at
+
+    # ------------------------------------------------------------- level 1
+    def set(self, timestamp: int, key: str, field: str, value: str) -> None:
+        self._records.setdefault(key, {})[field] = (value, None)
+
+    def get(self, timestamp: int, key: str, field: str) -> str | None:
+        entry = self._records.get(key, {}).get(field)
+        if entry is None or not self._alive(entry[1], timestamp):
+            return None
+        return entry[0]
+
+    def delete(self, timestamp: int, key: str, field: str) -> bool:
+        if self.get(timestamp, key, field) is None:
+            return False
+        record = self._records[key]
+        del record[field]
+        if not record:
+            del self._records[key]
+        return True
+
+    # ------------------------------------------------------------- level 2
+    def scan(self, timestamp: int, key: str) -> list[str]:
+        return self.scan_by_prefix(timestamp, key, "")
+
+    def scan_by_prefix(self, timestamp: int, key: str, prefix: str) -> list[str]:
+        record = self._records.get(key, {})
+        matches = sorted(
+            (field, value)
+            for field, (value, expires_at) in record.items()
+            if field.startswith(prefix) and self._alive(expires_at, timestamp)
+        )
+        return [f"{field}({value})" for field, value in matches]
+
+    # ------------------------------------------------------------- level 3
+    def set_with_ttl(self, timestamp: int, key: str, field: str, value: str, ttl: int) -> None:
+        self._records.setdefault(key, {})[field] = (value, timestamp + ttl)
+''',
+         "TTL changes the stored value, so every entry becomes (value, expires_at or None), and one _alive() check is applied wherever a field is read. Expired fields are filtered lazily on read instead of swept, so there's no background work. delete() reuses get(), so it inherits the expiry rule; a plain set() stores None, which removes any TTL."),
+        (None,
+         "A backup copies the visible fields with their remaining lifetime (expires_at - now). Backups are appended in time order, so restore() finds the latest one at or before the requested time with bisect, then rebuilds the records with fresh dicts (so later writes can't touch the stored backup) and expiries relative to the restore time."),
+    ],
+    'ml-bank-system': [
+        ('''class Bank:
+    """Accounts, deposits and transfers."""
+
+    def __init__(self) -> None:
+        self._balances: dict[str, int] = {}
+
+    # ------------------------------------------------------------- level 1
+    def create_account(self, timestamp: int, account_id: str) -> bool:
+        if account_id in self._balances:
+            return False
+        self._balances[account_id] = 0
+        return True
+
+    def deposit(self, timestamp: int, account_id: str, amount: int) -> int | None:
+        if account_id not in self._balances:
+            return None
+        self._balances[account_id] += amount
+        return self._balances[account_id]
+
+    def transfer(self, timestamp: int, source: str, target: str, amount: int) -> int | None:
+        if (source == target or source not in self._balances or target not in self._balances
+                or self._balances[source] < amount):
+            return None                          # validate everything before changing anything
+        self._balances[source] -= amount
+        self._balances[target] += amount
+        return self._balances[source]
+''',
+         "A balances dict. Every method validates first and only then changes state, which is what 'invalid requests change nothing' requires: a transfer checks both accounts, a distinct source and target, and the balance before moving money."),
+        ('''from heapq import nsmallest
+
+
+class Bank:
+    """Accounts, deposits, transfers and top spenders."""
+
+    def __init__(self) -> None:
+        self._balances: dict[str, int] = {}
+        self._outgoing: dict[str, int] = {}     # successful outgoing money per account
+
+    # ------------------------------------------------------------- level 1
+    def create_account(self, timestamp: int, account_id: str) -> bool:
+        if account_id in self._balances:
+            return False
+        self._balances[account_id] = 0
+        self._outgoing[account_id] = 0
+        return True
+
+    def deposit(self, timestamp: int, account_id: str, amount: int) -> int | None:
+        if account_id not in self._balances:
+            return None
+        self._balances[account_id] += amount
+        return self._balances[account_id]
+
+    def transfer(self, timestamp: int, source: str, target: str, amount: int) -> int | None:
+        if (source == target or source not in self._balances or target not in self._balances
+                or self._balances[source] < amount):
+            return None
+        self._balances[source] -= amount
+        self._balances[target] += amount
+        self._outgoing[source] += amount
+        return self._balances[source]
+
+    # ------------------------------------------------------------- level 2
+    def top_spenders(self, timestamp: int, n: int) -> list[str]:
+        top = nsmallest(n, self._outgoing.items(), key=lambda item: (-item[1], item[0]))
+        return [f"{account}({total})" for account, total in top]
+''',
+         'Keep a running outgoing total per account, updated where money leaves (transfers now, payments later). top_spenders() is nsmallest with key (-total, id), which gives the required order in O(accounts log n).'),
+        ('''from collections import deque
+from dataclasses import dataclass
+from heapq import nsmallest
+from itertools import count
+
+DAY_MS = 86_400_000
+
+
+@dataclass
+class Payment:
+    account: str
+    amount: int
+    due: int
+    status: str = "pending"
+
+
+class Bank:
+    """Accounts, transfers and delayed payments."""
+
+    def __init__(self) -> None:
+        self._balances: dict[str, int] = {}
+        self._outgoing: dict[str, int] = {}
+        self._payments: dict[str, Payment] = {}
+        self._pending: deque[Payment] = deque()  # creation order == due order
+        self._ids = count(1)
+
+    def _process_payments(self, timestamp: int) -> None:
+        while self._pending and self._pending[0].due <= timestamp:
+            payment = self._pending.popleft()
+            if self._balances[payment.account] >= payment.amount:
+                self._balances[payment.account] -= payment.amount
+                self._outgoing[payment.account] += payment.amount
+                payment.status = "executed"
+            else:
+                payment.status = "skipped"
+
+    # ------------------------------------------------------------- level 1
+    def create_account(self, timestamp: int, account_id: str) -> bool:
+        self._process_payments(timestamp)
+        if account_id in self._balances:
+            return False
+        self._balances[account_id] = 0
+        self._outgoing[account_id] = 0
+        return True
+
+    def deposit(self, timestamp: int, account_id: str, amount: int) -> int | None:
+        self._process_payments(timestamp)
+        if account_id not in self._balances:
+            return None
+        self._balances[account_id] += amount
+        return self._balances[account_id]
+
+    def transfer(self, timestamp: int, source: str, target: str, amount: int) -> int | None:
+        self._process_payments(timestamp)
+        if (source == target or source not in self._balances or target not in self._balances
+                or self._balances[source] < amount):
+            return None
+        self._balances[source] -= amount
+        self._balances[target] += amount
+        self._outgoing[source] += amount
+        return self._balances[source]
+
+    # ------------------------------------------------------------- level 2
+    def top_spenders(self, timestamp: int, n: int) -> list[str]:
+        self._process_payments(timestamp)
+        top = nsmallest(n, self._outgoing.items(), key=lambda item: (-item[1], item[0]))
+        return [f"{account}({total})" for account, total in top]
+
+    # ------------------------------------------------------------- level 3
+    def pay(self, timestamp: int, account_id: str, amount: int) -> str | None:
+        self._process_payments(timestamp)
+        if account_id not in self._balances:
+            return None
+        payment_id = f"payment{next(self._ids)}"
+        payment = Payment(account_id, amount, timestamp + DAY_MS)
+        self._payments[payment_id] = payment
+        self._pending.append(payment)
+        return payment_id
+
+    def get_payment_status(self, timestamp: int, account_id: str, payment_id: str) -> str | None:
+        self._process_payments(timestamp)
+        payment = self._payments.get(payment_id)
+        if account_id not in self._balances or payment is None or payment.account != account_id:
+            return None
+        return payment.status
+''',
+         "Delayed payments need a notion of time. Keep pending payments in a deque: they're created in timestamp order and all due exactly one day later, so creation order is due order. Every public method first calls _process_payments(timestamp), which runs everything due by then. A Payment dataclass holds the status, and ids come from a global counter."),
+        (None,
+         "Merging moves b's balance, outgoing total and payments to a. Payments store their account, so reassigning it makes pending ones charge a when due. Balance history needs every change recorded: _record() appends (time, balance) per account on every change, including a payment at its due time and None when an account is merged away. get_balance() is a bisect into that history."),
+    ],
 }
