@@ -1878,4 +1878,329 @@ def assign_with_cap(orders: list[tuple[str, int, int]], k: int) -> tuple[list[li
         (None,
          'Waiting tasks are a different simulation: CPUs are interchangeable, so a heap of the times each CPU is next free is enough. Each task, in arrival order, takes the earliest free CPU and starts at max(arrival, free time). The last start plus run_time is the answer, since starts never decrease.'),
     ],
+    'g-job-profit': [
+        ('''from bisect import bisect_right
+
+
+def _sorted_jobs(jobs):
+    for start, end, profit in jobs:
+        if start >= end or profit < 0:
+            raise ValueError("each job needs start < end and profit >= 0")
+    return sorted((end, start, profit, i) for i, (start, end, profit) in enumerate(jobs))
+
+
+def max_profit(jobs: list[tuple[int, int, int]]) -> int:
+    """Most profit from jobs that don't overlap; one may start when another ends."""
+    order = _sorted_jobs(jobs)
+    ends = [end for end, _, _, _ in order]
+    best = [0] * (len(order) + 1)          # best[k]: most profit using the first k jobs by end
+    for k, (end, start, profit, _) in enumerate(order, 1):
+        fits = bisect_right(ends, start, 0, k - 1)   # jobs ending at or before this start
+        best[k] = max(best[k - 1], best[fits] + profit)   # skip job k, or take it
+    return best[-1]
+''',
+         'Weighted interval scheduling: sort by end time, then best[k] = max(skip job k, take it plus the best over jobs ending at or before its start). Ends are sorted, so bisect finds that compatible prefix in O(log n). O(n log n) overall.'),
+        ('''from bisect import bisect_right
+
+
+def _sorted_jobs(jobs):
+    for start, end, profit in jobs:
+        if start >= end or profit < 0:
+            raise ValueError("each job needs start < end and profit >= 0")
+    return sorted((end, start, profit, i) for i, (start, end, profit) in enumerate(jobs))
+
+
+def max_profit(jobs: list[tuple[int, int, int]]) -> int:
+    """Most profit from jobs that don't overlap; one may start when another ends."""
+    return best_schedule(jobs)[0]
+
+
+def best_schedule(jobs: list[tuple[int, int, int]]) -> tuple[int, list[int]]:
+    """(best profit, indexes of one best set of jobs, sorted)."""
+    order = _sorted_jobs(jobs)
+    ends = [end for end, _, _, _ in order]
+    best = [0] * (len(order) + 1)          # best[k]: most profit using the first k jobs by end
+    for k, (end, start, profit, _) in enumerate(order, 1):
+        fits = bisect_right(ends, start, 0, k - 1)   # jobs ending at or before this start
+        best[k] = max(best[k - 1], best[fits] + profit)
+    chosen, k = [], len(order)
+    while k:                               # walk back through the choices
+        end, start, profit, index = order[k - 1]
+        fits = bisect_right(ends, start, 0, k - 1)
+        if best[k] == best[k - 1]:
+            k -= 1
+        else:
+            chosen.append(index)
+            k = fits
+    return best[-1], sorted(chosen)
+''',
+         "To return the jobs, keep the DP table and walk back: if best[k] equals best[k - 1], job k wasn't needed; otherwise take it and jump to its compatible prefix. max_profit() becomes a thin wrapper over best_schedule()."),
+        (None,
+         "A cap on the number of jobs adds a dimension: one DP row per number of jobs used, each built from the previous row with the same take-or-skip rule. Precompute every job's compatible prefix once. O(n x k) time with two rows of memory."),
+    ],
+    'g-unique-ranges': [
+        ('''def _check_query(n, left, right):
+    if not 0 <= left <= right < n:
+        raise IndexError(f"bad range [{left}, {right}]")
+
+
+class UniqueRanges:
+    def __init__(self, values: list[int]):
+        self.n = len(values)
+        last = {}
+        self.start = []                     # start[r]: smallest l with values[l..r] all different
+        lowest = 0
+        for r, value in enumerate(values):
+            if value in last:
+                lowest = max(lowest, last[value] + 1)
+            last[value] = r
+            self.start.append(lowest)
+
+    def all_different(self, left: int, right: int) -> bool:
+        """True if values[left..right] (inclusive) has no repeated value. O(1)."""
+        _check_query(self.n, left, right)
+        return self.start[right] <= left
+''',
+         "Sliding-window preprocessing: start[r] is where the longest duplicate-free window ending at r begins (the max over 'last occurrence + 1' so far). A range [l, r] is all different exactly when start[r] <= l, so each query is O(1)."),
+        ('''from bisect import bisect_left
+
+
+def _check_query(n, left, right):
+    if not 0 <= left <= right < n:
+        raise IndexError(f"bad range [{left}, {right}]")
+
+
+class UniqueRanges:
+    def __init__(self, values: list[int]):
+        self.n = len(values)
+        last = {}
+        self.start = []                     # start[r]: smallest l with values[l..r] all different
+        lowest = 0
+        for r, value in enumerate(values):
+            if value in last:
+                lowest = max(lowest, last[value] + 1)
+            last[value] = r
+            self.start.append(lowest)
+        # sparse table over the length of the longest run ending at each r
+        run = [r - s + 1 for r, s in enumerate(self.start)]
+        self.table = [run]
+        width = 1
+        while 2 * width <= self.n:
+            prev = self.table[-1]
+            self.table.append([max(prev[i], prev[i + width]) for i in range(self.n - 2 * width + 1)])
+            width *= 2
+
+    def all_different(self, left: int, right: int) -> bool:
+        """True if values[left..right] (inclusive) has no repeated value. O(1)."""
+        _check_query(self.n, left, right)
+        return self.start[right] <= left
+
+    def _range_max(self, lo, hi):
+        level = (hi - lo + 1).bit_length() - 1
+        row = self.table[level]
+        return max(row[lo], row[hi - (1 << level) + 1])
+
+    def longest_unique(self, left: int, right: int) -> int:
+        """Length of the longest stretch inside values[left..right] with no repeated value."""
+        _check_query(self.n, left, right)
+        # start[] never decreases: find the first r whose run starts at or after left
+        first = bisect_left(self.start, left, left, right + 1)
+        best = first - left                 # runs ending before `first` are cut off at left
+        if first <= right:
+            best = max(best, self._range_max(first, right))
+        return best
+''',
+         'start[] never decreases, so a bisect finds the first r in the range whose window starts at or after left. Windows ending before it are cut off at left (length r - left + 1, the best being first - left). Windows from it on lie inside the range, so take the max of their lengths with a sparse table: O(n log n) setup, O(1) range max.'),
+        (None,
+         'With updates, use a different reformulation: prev[i] is the last index before i with the same value, and a range is all different exactly when max(prev[left..right]) < left. A segment tree gives range max and point updates in O(log n). An update changes prev for at most three positions: the index itself and the next copies of the old and new values, found by bisect in sorted position lists.'),
+    ],
+    'g-template-expand': [
+        ('''import re
+
+REF = re.compile(r"%([A-Za-z0-9_]+)%")
+
+
+def expand(template: str, values: dict[str, str]) -> str:
+    """Replace each %NAME% with values[NAME] (values are used as they are)."""
+    def lookup(match):
+        name = match.group(1)
+        if name not in values:
+            raise KeyError(name)
+        return values[name]
+    return REF.sub(lookup, template)
+''',
+         're.sub with a function: it finds references left to right without overlaps, exactly as the prompt defines them, and the function looks each name up (KeyError if missing). Values are inserted as they are, not expanded again.'),
+        ('''import re
+
+REF = re.compile(r"%([A-Za-z0-9_]+)%")
+
+
+def expand(template: str, values: dict[str, str]) -> str:
+    """Replace each %NAME% with values[NAME] (values are used as they are)."""
+    def lookup(match):
+        name = match.group(1)
+        if name not in values:
+            raise KeyError(name)
+        return values[name]
+    return REF.sub(lookup, template)
+
+
+def _resolve(root, values, done):
+    """Fill done[root] with the fully expanded value of root, without recursion."""
+    visiting = set()
+    stack = [root]
+    while stack:
+        name = stack[-1]
+        if name in done:
+            stack.pop()
+            continue
+        if name not in values:
+            raise KeyError(name)
+        pending = [ref for ref in REF.findall(values[name]) if ref not in done]
+        if not pending:
+            done[name] = expand(values[name], done)
+            visiting.discard(name)
+            stack.pop()
+            continue
+        visiting.add(name)
+        for ref in pending:
+            if ref in visiting:
+                raise ValueError(f"cycle through {ref}")
+            stack.append(ref)
+
+
+def expand_nested(template: str, values: dict[str, str]) -> str:
+    """Like expand, but values may contain %NAME% references too."""
+    done: dict[str, str] = {}
+    for name in REF.findall(template):
+        _resolve(name, values, done)
+    return expand(template, done)
+''',
+         'Nested values are a dependency graph. Resolve each needed name once, bottom up, with an explicit stack instead of recursion (chains are 5,000 deep): a name is done when all its references are done, then expand() its value with the finished results. A reference back to a name still being visited is a cycle.'),
+        (None,
+         "The cache is the 'done' dict from part 2, kept between renders. define() checks for a cycle by searching from the new value's references for the name itself, keeps a reverse index (name -> names that use it), and invalidates the name and everything that depends on it, transitively. render() reuses _resolve() with the cache."),
+    ],
+    'g-url-router': [
+        ('''import re
+
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _segments(path: str) -> list[str]:
+    return [part for part in path.split("/") if part]
+
+
+class _Node:
+    def __init__(self):
+        self.literal: dict[str, "_Node"] = {}
+        self.param: "_Node | None" = None      # one child for any {placeholder}
+        self.handler = None                    # set when a route ends here
+
+
+class Router:
+    def __init__(self):
+        self.root = _Node()
+
+    def add_route(self, pattern: str, handler: str) -> None:
+        node, names = self.root, []
+        for part in _segments(pattern):
+            if part.startswith("{") and part.endswith("}"):
+                name = part[1:-1]
+                if not NAME.fullmatch(name) or name in names:
+                    raise ValueError(f"bad placeholder {part}")
+                names.append(name)
+                node.param = node.param or _Node()   # same shape, any name: same node
+                node = node.param
+            elif "{" in part or "}" in part:
+                raise ValueError(f"bad segment {part}")
+            else:
+                node = node.literal.setdefault(part, _Node())
+        node.handler = handler
+
+    def _find(self, node, parts, i):
+        """Handler of the best route for parts[i:], or None. Literal first, then backtrack."""
+        if i == len(parts):
+            return node.handler
+        part = parts[i]
+        if part in node.literal:
+            found = self._find(node.literal[part], parts, i + 1)
+            if found is not None:
+                return found
+        if node.param is not None:
+            return self._find(node.param, parts, i + 1)
+        return None
+
+    def get_handler(self, path: str) -> str | None:
+        return self._find(self.root, _segments(path), 0)
+''',
+         "A trie of segments. Each node has literal children and one placeholder child (any name, so same-shape routes land on the same node and replace each other). Lookup tries the literal child first and backtracks to the placeholder if that branch can't finish the path."),
+        ('''import re
+
+NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _segments(path: str) -> list[str]:
+    return [part for part in path.split("/") if part]
+
+
+class _Node:
+    def __init__(self):
+        self.literal: dict[str, "_Node"] = {}
+        self.param: "_Node | None" = None
+        self.handler = None                    # set when a route ends here
+        self.names: list[str] = []             # placeholder names of that route, in order
+
+
+class Router:
+    def __init__(self):
+        self.root = _Node()
+
+    def add_route(self, pattern: str, handler: str) -> None:
+        node, names = self.root, []
+        for part in _segments(pattern):
+            if part.startswith("{") and part.endswith("}"):
+                name = part[1:-1]
+                if not NAME.fullmatch(name) or name in names:
+                    raise ValueError(f"bad placeholder {part}")
+                names.append(name)
+                node.param = node.param or _Node()
+                node = node.param
+            elif "{" in part or "}" in part:
+                raise ValueError(f"bad segment {part}")
+            else:
+                node = node.literal.setdefault(part, _Node())
+        node.handler, node.names = handler, names
+
+    def _find(self, node, parts, i, captured):
+        """(handler, names, captured values) of the best route, or None. Backtracks."""
+        if i == len(parts):
+            if node.handler is not None:
+                return node.handler, node.names, captured
+            return None
+        part = parts[i]
+        if part in node.literal:
+            found = self._find(node.literal[part], parts, i + 1, captured)
+            if found:
+                return found
+        if node.param is not None:
+            found = self._find(node.param, parts, i + 1, captured + [part])
+            if found:
+                return found
+        return None
+
+    def get_handler(self, path: str) -> str | None:
+        found = self._find(self.root, _segments(path), 0, [])
+        return found[0] if found else None
+
+    def match(self, path: str) -> tuple[str, dict[str, str]] | None:
+        found = self._find(self.root, _segments(path), 0, [])
+        if not found:
+            return None
+        handler, names, values = found
+        return handler, dict(zip(names, values))
+''',
+         'To return parameters, each route stores its placeholder names where it ends, and the search carries the captured segment values along the placeholder branches. match() zips names with values; get_handler() keeps working on the same search.'),
+        (None,
+         "A catch-all is a third, lowest-priority option at a node: a handler that takes all the remaining segments (at least one). It's stored per node as (handler, names) and tried only after the literal and placeholder branches fail. '*' anywhere but at the end is rejected when adding."),
+    ],
 }
