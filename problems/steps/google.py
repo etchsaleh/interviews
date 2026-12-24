@@ -1261,4 +1261,313 @@ def max_jobs(jobs: list[tuple[int, int]], cpu: int, mem: int) -> int:
         (None,
          "To recover which jobs were chosen, the single in-place table isn't enough: keep one table per prefix of jobs (layers). Walk back from the last job: if adding job i changed the value at the current budgets, job i is in the plan; subtract its sizes and go on."),
     ],
+    'g-brace-expansion': [
+        ('''from itertools import product
+
+
+def _groups(pattern: str) -> list[list[str]]:
+    """Each literal character and each {a,b} group becomes a list of choices."""
+    groups, pos = [], 0
+    while pos < len(pattern):
+        ch = pattern[pos]
+        if ch == "{":
+            end = pattern.find("}", pos)
+            if end == -1:
+                raise ValueError("unclosed '{'")
+            body = pattern[pos + 1:end]
+            if "{" in body:
+                raise ValueError("nested groups are not supported yet")
+            groups.append(body.split(","))       # "" is a valid (empty) alternative
+            pos = end + 1
+        elif ch in ",}":
+            raise ValueError(f"unexpected {ch!r} at position {pos}")
+        else:
+            groups.append([ch])
+            pos += 1
+    return groups
+
+
+def expand(pattern: str) -> list[str]:
+    """Every distinct name the pattern describes, sorted."""
+    return sorted({"".join(choice) for choice in product(*_groups(pattern))})
+''',
+         "Without nesting, a pattern is a sequence of choice lists: a literal is a list of one, a group is its comma-split body (an empty alternative is just ''). itertools.product gives the cartesian product; a set removes repeats and sorted() orders them. Stray '}' or ',' and unclosed groups raise."),
+        ('''def _parse(pattern: str) -> list:
+    """A sequence of parts: a literal character, or a list of alternatives (each a sequence)."""
+    pos = 0
+
+    def sequence() -> list:
+        nonlocal pos
+        parts = []
+        while pos < len(pattern) and pattern[pos] not in ",}":
+            if pattern[pos] == "{":
+                pos += 1
+                options = [sequence()]
+                while pos < len(pattern) and pattern[pos] == ",":
+                    pos += 1
+                    options.append(sequence())
+                if pos >= len(pattern) or pattern[pos] != "}":
+                    raise ValueError("unclosed '{'")
+                pos += 1
+                parts.append(options)
+            else:
+                parts.append(pattern[pos])
+                pos += 1
+        return parts
+
+    tree = sequence()
+    if pos != len(pattern):
+        raise ValueError(f"unexpected {pattern[pos]!r} at position {pos}")
+    return tree
+
+
+def _strings(parts: list) -> list[str]:
+    results = [""]
+    for part in parts:
+        if isinstance(part, str):
+            results = [r + part for r in results]
+        else:
+            options = [s for option in part for s in _strings(option)]
+            results = [r + s for r in results for s in options]
+    return results
+
+
+def expand(pattern: str) -> list[str]:
+    """Every distinct name the pattern describes, sorted."""
+    return sorted(set(_strings(_parse(pattern))))
+''',
+         "Nesting needs a real parser. A recursive-descent sequence() reads literals until ',' or '}', and on '{' reads alternatives, each itself a sequence, until the matching '}'. That builds a tree, and _strings() expands it recursively: a literal appends to every result, a group appends each expansion of each alternative. A comma naturally belongs to the innermost open group."),
+        (None,
+         "Counting walks the same tree without building strings: a sequence's count is the product of its groups' counts, and a group's count is the sum over its alternatives. That's linear in the pattern, and Python ints handle 2^100. The parser is reused as is."),
+    ],
+    'g-friend-groups': [
+        ('''class _Groups:
+    """Union-find with path compression and union by size; `count` is the number of groups."""
+
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+        self.size = [1] * n
+        self.count = n
+
+    def find(self, x: int) -> int:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != root:  # path compression, iteratively (no recursion limit)
+            self.parent[x], x = root, self.parent[x]
+        return root
+
+    def union(self, a: int, b: int) -> bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.size[ra] < self.size[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+        self.count -= 1
+        return True
+
+
+def _check(n: int, people) -> None:
+    if n < 2:
+        raise ValueError("need at least two people")
+    for person in people:
+        if not 0 <= person < n:
+            raise ValueError(f"unknown person {person}")
+
+
+def earliest_all_friends(n: int, logs: list[tuple[int, int, int]]) -> int:
+    """The first timestamp at which everyone is in one friend group, or -1."""
+    _check(n, (p for _, a, b in logs for p in (a, b)))
+    groups = _Groups(n)
+    for timestamp, a, b in sorted(logs, key=lambda log: log[0]):
+        if groups.union(a, b) and groups.count == 1:
+            return timestamp
+    return -1
+''',
+         'Sort the logs by time and union people with union-find, tracking the number of groups. The first union that brings the count to 1 gives the answer. Path compression is iterative to avoid recursion limits.'),
+        ('''class _Groups:
+    """Union-find with path compression and union by size; `count` is the number of groups."""
+
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+        self.size = [1] * n
+        self.count = n
+
+    def find(self, x: int) -> int:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while self.parent[x] != root:  # path compression, iteratively (no recursion limit)
+            self.parent[x], x = root, self.parent[x]
+        return root
+
+    def union(self, a: int, b: int) -> bool:
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False
+        if self.size[ra] < self.size[rb]:
+            ra, rb = rb, ra
+        self.parent[rb] = ra
+        self.size[ra] += self.size[rb]
+        self.count -= 1
+        return True
+
+
+def _check(n: int, people) -> None:
+    if n < 2:
+        raise ValueError("need at least two people")
+    for person in people:
+        if not 0 <= person < n:
+            raise ValueError(f"unknown person {person}")
+
+
+def earliest_all_friends(n: int, logs: list[tuple[int, int, int]]) -> int:
+    """The first timestamp at which everyone is in one friend group, or -1."""
+    _check(n, (p for _, a, b in logs for p in (a, b)))
+    groups = _Groups(n)
+    for timestamp, a, b in sorted(logs, key=lambda log: log[0]):
+        if groups.union(a, b) and groups.count == 1:
+            return timestamp
+    return -1
+
+
+def connected_by(n: int, logs: list[tuple[int, int, int]],
+                 queries: list[tuple[int, int, int]]) -> list[bool]:
+    """For each (a, b, t): were a and b in the same group once every log with time <= t applied?"""
+    _check(n, [p for _, a, b in logs for p in (a, b)] + [p for a, b, _ in queries for p in (a, b)])
+    logs = sorted(logs, key=lambda log: log[0])
+    order = sorted(range(len(queries)), key=lambda i: queries[i][2])
+    groups = _Groups(n)
+    answers = [False] * len(queries)
+    applied = 0
+    for i in order:
+        a, b, t = queries[i]
+        while applied < len(logs) and logs[applied][0] <= t:
+            groups.union(logs[applied][1], logs[applied][2])
+            applied += 1
+        answers[i] = groups.find(a) == groups.find(b)
+    return answers
+''',
+         "Offline queries: sort the queries by time and sweep through the sorted logs once, applying every log up to each query's time before answering it with two finds. Store answers by original index to return them in the order asked. O((logs + queries) log)."),
+        (None,
+         "Union-find can't remove edges, but it can add them. So play time backwards: start from the friendships that survive every unfriend, then re-add the unfriended pairs in reverse order, recording the group count before each re-add. Reversing that list gives the count after each unfriend."),
+    ],
+    'g-course-plan': [
+        ('''from collections import deque
+
+
+def _graph(n: int, prereqs: list[tuple[int, int]]) -> tuple[list[list[int]], list[int]]:
+    """Adjacency lists (course -> courses that need it) and in-degrees."""
+    if n < 0:
+        raise ValueError("n must be non-negative")
+    after = [[] for _ in range(n)]
+    indegree = [0] * n
+    for before, later in prereqs:
+        if not (0 <= before < n and 0 <= later < n):
+            raise ValueError(f"unknown course in {(before, later)}")
+        after[before].append(later)
+        indegree[later] += 1
+    return after, indegree
+
+
+def course_order(n: int, prereqs: list[tuple[int, int]]) -> list[int]:
+    """Kahn's algorithm: repeatedly take a course with no unfinished prerequisites."""
+    after, indegree = _graph(n, prereqs)
+    queue = deque(c for c in range(n) if indegree[c] == 0)
+    order = []
+    while queue:
+        course = queue.popleft()
+        order.append(course)
+        for later in after[course]:
+            indegree[later] -= 1
+            if indegree[later] == 0:
+                queue.append(later)
+    return order if len(order) == n else []      # leftovers sit on a cycle
+''',
+         "Topological sort with Kahn's algorithm: in-degrees, a queue of courses with none left, and decrement the courses that depend on each one taken. If not every course was taken, the rest are stuck on a cycle."),
+        ('''def _graph(n: int, prereqs: list[tuple[int, int]]) -> tuple[list[list[int]], list[int]]:
+    """Adjacency lists (course -> courses that need it) and in-degrees."""
+    if n < 0:
+        raise ValueError("n must be non-negative")
+    after = [[] for _ in range(n)]
+    indegree = [0] * n
+    for before, later in prereqs:
+        if not (0 <= before < n and 0 <= later < n):
+            raise ValueError(f"unknown course in {(before, later)}")
+        after[before].append(later)
+        indegree[later] += 1
+    return after, indegree
+
+
+def _levels(after: list[list[int]], indegree: list[int]):
+    """Kahn's algorithm one term at a time: yields each term's list of courses."""
+    term = [c for c, d in enumerate(indegree) if d == 0]
+    while term:
+        yield term
+        nxt = []
+        for course in term:
+            for later in after[course]:
+                indegree[later] -= 1
+                if indegree[later] == 0:
+                    nxt.append(later)
+        term = nxt
+
+
+def course_order(n: int, prereqs: list[tuple[int, int]]) -> list[int]:
+    """Some order taking every course after its prerequisites, or [] if impossible."""
+    order = [c for term in _levels(*_graph(n, prereqs)) for c in term]
+    return order if len(order) == n else []
+
+
+def min_terms(n: int, prereqs: list[tuple[int, int]]) -> int:
+    """Fewest terms to finish everything (unlimited courses per term), or -1."""
+    terms = taken = 0
+    for term in _levels(*_graph(n, prereqs)):
+        terms += 1
+        taken += len(term)
+    return terms if taken == n else -1
+''',
+         "Fewest terms is the number of BFS levels in Kahn's algorithm: each term takes every course that's ready. Refactor the loop into a _levels() generator that yields one term at a time; course_order() flattens it and min_terms() counts it."),
+        (None,
+         "With durations it's the critical path: process in topological order and push each course's finish time to its dependants as their earliest start (max over prerequisites). The answer is the latest finish. Levels don't matter here, so this uses a plain Kahn queue again."),
+    ],
+    'g-healthy-stretch': [
+        ('''def longest_stretch(checks: list[int]) -> int:
+    """Longest run of 1s after changing at most one 0 to 1."""
+    best, left, last_zero = 0, 0, -1           # window [left, i] holds at most one zero
+    for i, check in enumerate(checks):
+        if check not in (0, 1):
+            raise ValueError("a check is 0 or 1")
+        if check == 0:
+            left = last_zero + 1                   # drop the previous zero from the window
+            last_zero = i
+        best = max(best, i - left + 1)
+    return best
+''',
+         "Sliding window that may contain at most one zero. Remember the last zero's position; when a new zero arrives, the window must start just after the previous one. O(n), O(1) memory."),
+        ('''from collections import deque
+
+
+def longest_stretch(checks: list[int], k: int = 1) -> int:
+    """Longest run of 1s after changing at most k zeros to 1."""
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    best, left = 0, 0
+    zeros: deque[int] = deque()                    # positions of the zeros in the window
+    for i, check in enumerate(checks):
+        if check not in (0, 1):
+            raise ValueError("a check is 0 or 1")
+        if check == 0:
+            zeros.append(i)
+            if len(zeros) > k:                     # one zero too many: start just after the oldest
+                left = zeros.popleft() + 1
+        best = max(best, i - left + 1)
+    return best
+''',
+         "Generalise 'the last zero' to 'the zeros in the window' with a deque of positions: when there are more than k, move the window start just past the oldest. O(n) time, O(k) memory."),
+        (None,
+         'The part 2 loop already keeps only O(k) state, so turn its loop body into a class: the deque, the window start, the position counter and the best so far. add() runs one iteration, and longest_stretch() becomes a loop feeding the tracker.'),
+    ],
 }
