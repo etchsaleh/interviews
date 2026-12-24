@@ -991,4 +991,274 @@ def busiest_room(n: int, meetings: list[list[int]]) -> int:
         (None,
          'Free windows are the gaps in the union of the meetings: sweep in start order with a cursor marking how far the floor is covered, report a gap whenever a meeting starts after the cursor, and clip everything to [0, horizon).'),
     ],
+    'g-random-pool': [
+        ('''import random
+
+
+class BackendPool:
+    """A list for O(1) random picks plus a dict of positions for O(1) removal."""
+
+    def __init__(self) -> None:
+        self._servers: list[str] = []
+        self._pos: dict[str, int] = {}
+
+    def add(self, server: str) -> bool:
+        if server in self._pos:
+            return False
+        self._pos[server] = len(self._servers)
+        self._servers.append(server)
+        return True
+
+    def remove(self, server: str) -> bool:
+        pos = self._pos.pop(server, None)
+        if pos is None:
+            return False
+        last = self._servers.pop()
+        if last != server:                       # move the last server into the hole
+            self._servers[pos] = last
+            self._pos[last] = pos
+        return True
+
+    def pick(self) -> str:
+        if not self._servers:
+            raise IndexError("no server to pick")
+        return random.choice(self._servers)
+''',
+         'The classic O(1) trio: a list for uniform random.choice(), a dict from server to its position, and removal by moving the last element into the hole (then popping), so the list never has gaps.'),
+        ('''import random
+
+
+class BackendPool:
+    """Healthy backends, picked at random in proportion to their weights.
+
+    Servers live in a dense list (removal swaps the last one into the hole), a dict maps each
+    server to its position, and a Fenwick tree over the weights finds the server that owns a
+    random unit of weight in O(log n).
+    """
+
+    def __init__(self) -> None:
+        self._servers: list[str] = []
+        self._weights: list[int] = []
+        self._pos: dict[str, int] = {}
+        self._tree: list[int] = [0]  # 1-based Fenwick tree over _weights
+        self._total = 0
+
+    # ----------------------------------------------------------- Fenwick tree
+    def _prefix(self, n: int) -> int:
+        """Sum of the first n weights."""
+        total = 0
+        while n:
+            total += self._tree[n]
+            n &= n - 1
+        return total
+
+    def _update(self, index: int, delta: int) -> None:
+        i = index + 1
+        while i < len(self._tree):
+            self._tree[i] += delta
+            i += i & -i
+
+    def _find(self, r: int) -> int:
+        """Index of the server owning unit r of weight (0 <= r < total)."""
+        n, i, step = len(self._tree) - 1, 0, 1 << (len(self._tree) - 1).bit_length()
+        while step:
+            nxt = i + step
+            if nxt <= n and self._tree[nxt] <= r:
+                i = nxt
+                r -= self._tree[nxt]
+            step >>= 1
+        return i
+
+    @staticmethod
+    def _check_weight(weight: int) -> None:
+        if not isinstance(weight, int) or isinstance(weight, bool) or weight < 1:
+            raise ValueError(f"weight must be a positive integer, got {weight!r}")
+
+    # ----------------------------------------------------------- public API
+    def add(self, server: str, weight: int = 1) -> bool:
+        self._check_weight(weight)
+        if server in self._pos:
+            return False
+        self._pos[server] = len(self._servers)
+        self._servers.append(server)
+        self._weights.append(weight)
+        i = len(self._tree)  # the new 1-based position: its node covers (i - lowbit(i), i]
+        self._tree.append(weight + self._prefix(i - 1) - self._prefix(i - (i & -i)))
+        self._total += weight
+        return True
+
+    def remove(self, server: str) -> bool:
+        pos = self._pos.pop(server, None)
+        if pos is None:
+            return False
+        self._total -= self._weights[pos]
+        last = len(self._servers) - 1
+        if pos != last:  # move the last server into the hole
+            moved, weight = self._servers[last], self._weights[last]
+            self._update(pos, weight - self._weights[pos])
+            self._servers[pos], self._weights[pos] = moved, weight
+            self._pos[moved] = pos
+        self._servers.pop()
+        self._weights.pop()
+        self._tree.pop()  # only the last node covered the last position
+        return True
+
+    def set_weight(self, server: str, weight: int) -> bool:
+        self._check_weight(weight)
+        pos = self._pos.get(server)
+        if pos is None:
+            return False
+        self._update(pos, weight - self._weights[pos])
+        self._total += weight - self._weights[pos]
+        self._weights[pos] = weight
+        return True
+
+    def pick(self) -> str:
+        if self._total <= 0:
+            raise IndexError("no server to pick")
+        return self._servers[self._find(random.randrange(self._total))]
+''',
+         "Weighted picks need 'which server owns unit r of the total weight' with weights that change. A prefix-sum array is O(n) to update; a Fenwick tree gives O(log n) for both the update and the search (_find walks down by powers of two). The part 1 layout stays: removal still swaps the last server in, which is a weight update at that position plus popping the last tree node."),
+        (None,
+         'Excluding one server is a gap in the weight line: draw r from total minus its weight, and if r lands at or after its block, shift r past it. One prefix query finds where its block starts. Still one random draw and O(log n), with no retry loop.'),
+    ],
+    'g-message-gate': [
+        ('''class MessageGate:
+    def __init__(self, window: int = 10) -> None:
+        if window < 1:
+            raise ValueError("window must be at least 1")
+        self.window = window
+        self._last_print: dict[str, int] = {}     # message -> when it last printed
+        self._last = None
+
+    def should_print(self, timestamp: int, message: str) -> bool:
+        if self._last is not None and timestamp < self._last:
+            raise ValueError("timestamps must not decrease")
+        self._last = timestamp
+        printed = self._last_print.get(message)
+        if printed is not None and timestamp < printed + self.window:
+            return False                          # suppressed: doesn't extend the quiet period
+        self._last_print[message] = timestamp
+        return True
+''',
+         "A dict of last print time per message. Suppressed calls don't update it, so they don't extend the quiet period. Check the timestamps never go backwards."),
+        ('''from collections import deque
+
+
+class MessageGate:
+    """Memory holds only prints from the last `window` seconds."""
+
+    def __init__(self, window: int = 10) -> None:
+        if window < 1:
+            raise ValueError("window must be at least 1")
+        self.window = window
+        self._last_print: dict[str, int] = {}          # message -> when it last printed
+        self._prints: deque[tuple[int, str]] = deque()  # every print in the window, oldest first
+        self._last = None
+
+    def _expire(self, now: int) -> None:
+        while self._prints and self._prints[0][0] <= now - self.window:
+            time, message = self._prints.popleft()
+            if self._last_print.get(message) == time:   # not re-printed since: forget it
+                del self._last_print[message]
+
+    def should_print(self, timestamp: int, message: str) -> bool:
+        if self._last is not None and timestamp < self._last:
+            raise ValueError("timestamps must not decrease")
+        self._last = timestamp
+        self._expire(timestamp)
+        if message in self._last_print:                # still inside its quiet period
+            return False
+        self._last_print[message] = timestamp
+        self._prints.append((timestamp, message))
+        return True
+
+    def tracked(self) -> int:
+        """How many messages are currently remembered."""
+        return len(self._last_print)
+''',
+         "To forget old messages, keep a queue of prints in time order and pop from the front whatever is older than the window. Each print enters and leaves the queue once, so that's O(1) amortized. The dict entry is removed only if the expiring print is still that message's latest one."),
+        (None,
+         "A burst limit needs every recent print time per message, not just the last: the dict value becomes a deque of times. A message may print while it has fewer than burst times in the window. Expiry pops from the global queue and from that message's deque together, and drops the message once its deque is empty."),
+    ],
+    'g-nesting-boxes': [
+        ('''def longest_nesting(boxes: list[list[int]]) -> int:
+    for box in boxes:
+        if len(box) != 2 or any(not isinstance(x, int) or x <= 0 for x in box):
+            raise ValueError(f"bad box {box!r}")
+    order = sorted(boxes)                         # a box can only contain boxes before it
+    chain = [1] * len(order)                      # chain[i]: longest chain ending with box i
+    for i, (w, d) in enumerate(order):
+        for j in range(i):
+            if order[j][0] < w and order[j][1] < d:
+                chain[i] = max(chain[i], chain[j] + 1)
+    return max(chain, default=0)
+''',
+         'Sort the boxes, then longest-chain DP: chain[i] is 1 + the best chain[j] over earlier boxes that fit strictly inside box i. O(n^2), which is fine for small inputs and the reference for part 2.'),
+        ('''from bisect import bisect_left
+
+
+def longest_nesting(boxes: list[list[int]]) -> int:
+    """Length of the longest chain of boxes, each fitting strictly inside the next."""
+    for box in boxes:
+        if len(box) != 2 or any(not isinstance(x, int) or x <= 0 for x in box):
+            raise ValueError(f"bad box {box!r}")
+    # Width ascending, and for equal widths height DESCENDING, so two boxes of the same width
+    # can never both be picked by the increasing-heights search below.
+    order = sorted(boxes, key=lambda box: (box[0], -box[1]))
+    tails: list[int] = []  # tails[k]: smallest last height of a chain of length k + 1
+    for _, height in order:
+        k = bisect_left(tails, height)
+        if k == len(tails):
+            tails.append(height)
+        else:
+            tails[k] = height
+    return len(tails)
+''',
+         'After sorting by width, a chain is a strictly increasing sequence of depths, so this is longest increasing subsequence: patience sorting with bisect_left in O(n log n). The trick: sort equal widths by depth descending, so two boxes of the same width can never both appear in the increasing sequence.'),
+        (None,
+         'If crates can turn, a crate fits inside another exactly when its short side and long side are both strictly smaller. So normalise every crate to (short, long) and run the same algorithm.'),
+    ],
+    'g-two-budget-jobs': [
+        ('''def _check(jobs: list, cpu: int, mem: int) -> None:
+    if cpu < 0 or mem < 0 or any(x < 0 for job in jobs for x in job):
+        raise ValueError("budgets and job sizes must be non-negative")
+
+
+def max_jobs(jobs: list[tuple[int, int]], cpu: int, mem: int) -> int:
+    """The most jobs that fit both budgets (each job at most once)."""
+    _check(jobs, cpu, mem)
+    best = [[0] * (mem + 1) for _ in range(cpu + 1)]   # best[c][m]: most jobs within c and m
+    for need_cpu, need_mem in jobs:
+        for c in range(cpu, need_cpu - 1, -1):          # downwards: each job used at most once
+            for m in range(mem, need_mem - 1, -1):
+                best[c][m] = max(best[c][m], best[c - need_cpu][m - need_mem] + 1)
+    return best[cpu][mem]
+''',
+         '0/1 knapsack with two capacities: best[c][m] is the most jobs within c CPU and m memory. Iterating both budgets downwards means each job is counted at most once. 60 x 101 x 101 is about 600,000 updates.'),
+        ('''def _check(jobs: list, cpu: int, mem: int) -> None:
+    if cpu < 0 or mem < 0 or any(x < 0 for job in jobs for x in job):
+        raise ValueError("budgets and job sizes must be non-negative")
+
+
+def max_value(jobs: list[tuple[int, int, int]], cpu: int, mem: int) -> int:
+    """The largest total value of jobs that fit both budgets."""
+    _check(jobs, cpu, mem)
+    best = [[0] * (mem + 1) for _ in range(cpu + 1)]   # best[c][m]: best value within c and m
+    for need_cpu, need_mem, value in jobs:
+        for c in range(cpu, need_cpu - 1, -1):          # downwards: each job used at most once
+            for m in range(mem, need_mem - 1, -1):
+                best[c][m] = max(best[c][m], best[c - need_cpu][m - need_mem] + value)
+    return best[cpu][mem]
+
+
+def max_jobs(jobs: list[tuple[int, int]], cpu: int, mem: int) -> int:
+    """The most jobs that fit both budgets: every job is worth 1."""
+    _check(jobs, cpu, mem)
+    return max_value([(c, m, 1) for c, m in jobs], cpu, mem)
+''',
+         'Counting jobs is the special case where every job is worth 1, so generalise to values and have max_jobs() call max_value() with value 1. Only the + 1 changes to + value.'),
+        (None,
+         "To recover which jobs were chosen, the single in-place table isn't enough: keep one table per prefix of jobs (layers). Walk back from the last job: if adding job i changed the value at the current budgets, job i is in the plan; subtract its sizes and go on."),
+    ],
 }
