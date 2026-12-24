@@ -600,4 +600,222 @@ def assign_skilled_tasks(workers: list[dict], tasks: list[dict], offline_events:
                "loop becomes `if eligible: ...` followed by the offline events for that index. "
                "Eligibility also checks an `online` set; workload and history are kept."),
     ],
+    "stripe-bitfont": [
+        ('''PIXELS = {"0": ".", "1": "#"}
+
+
+def render_character(grid: list[str]) -> list[str]:
+    rows = []
+    for row in grid:
+        if any(cell not in PIXELS for cell in row):
+            raise ValueError(f"invalid pixel in row {row!r}")
+        rows.append("".join(PIXELS[cell] for cell in row))
+    return rows
+''', "A lookup table from pixel to character, and validation in the same pass: any cell "
+     "not in the table raises. Empty grids and rows fall out naturally."),
+        ('''PIXELS = {"0": ".", "1": "#"}
+
+
+def render_character(grid: list[str]) -> list[str]:
+    rows = []
+    for row in grid:
+        if any(cell not in PIXELS for cell in row):
+            raise ValueError(f"invalid pixel in row {row!r}")
+        rows.append("".join(PIXELS[cell] for cell in row))
+    return rows
+
+
+def render_word(text: str, font: dict) -> list[str]:
+    chars = font["chars"]
+    for c in text:
+        if c not in chars:
+            raise ValueError(f"no glyph for {c!r}")
+    if not text:
+        return []
+    glyphs = [chars[c] for c in text]
+    height = len(glyphs[0])                   # every glyph in a font has the same height
+    rows = ["".join(glyph[r] for glyph in glyphs) for r in range(height)]
+    return render_character(rows)             # glue the 0/1 rows, then render once
+''', "Glue the glyphs' raw 0/1 rows side by side first, then render the result once with "
+     "part 1. Reusing render_character means validation comes for free. Check every character "
+     "has a glyph before building anything."),
+        (None, "RLE fonts need the same two steps (find glyphs, put them side by side) with a decode in "
+               "between, so extract _glyphs() and _side_by_side() and make render_word() a one-line "
+               "composition. decode_rle() alternates off and on starting with off, and flips even "
+               "after a zero-length run, which is the detail the '05' example tests."),
+    ],
+    "stripe-factory-cost": [
+        ('''def find_minimum_cost(stages: list[list[list[int]]]) -> int:
+    return sum(min(cost for cost, _ in stage) for stage in stages)   # transit is free: stages are independent
+''', "With free transit the stages don't interact, so each one independently takes its "
+     "cheapest factory. Spotting that independence is the point: part 2 is exactly where it "
+     "breaks."),
+        ('''from itertools import product
+
+
+def find_minimum_cost(stages: list[list[list[int]]]) -> int:
+    if not stages:
+        return 0
+    if len({pos for stage in stages for _, pos in stage}) == 1:
+        return sum(min(cost for cost, _ in stage) for stage in stages)   # part 1: transit is free
+    best = None
+    for chosen in product(*stages):           # one factory per stage
+        build = sum(cost for cost, _ in chosen)
+        transit = sum(abs(a[1] - b[1]) for a, b in zip(chosen, chosen[1:]))
+        if best is None or build + transit < best:
+            best = build + transit
+    return best
+''', "Transit couples neighbouring stages, so try every combination with "
+     "itertools.product and add build plus transit. With 3 stages of a few factories this is "
+     "tiny, and it gives you a reference answer for the next part. Keep the part 1 shortcut for "
+     "the all-same-position case: its tests still run, with thousands of stages."),
+        ('''def find_minimum_cost(stages: list[list[list[int]]]) -> int:
+    if not stages:
+        return 0
+    best = {}                                         # position -> cheapest total ending there
+    for cost, pos in stages[0]:
+        best[pos] = min(best.get(pos, cost), cost)
+    for stage in stages[1:]:
+        nxt = {}
+        for cost, pos in stage:
+            total = cost + min(prev + abs(p - pos) for p, prev in best.items())
+            nxt[pos] = min(nxt.get(pos, total), total)
+        best = nxt
+    return min(best.values())
+''', "Combinations explode with many stages, but the cost of the future only depends on "
+     "where you are now. DP over stages: best[pos] = cheapest total ending at a factory at pos. "
+     "Each new factory takes the best previous total plus transit. O(stages x factories^2)."),
+        (None, "Skipping stage s joins the best plan for stages before s with the best plan for stages "
+               "after it. Run the part 3 DP forwards (prefix tables) and backwards on the reversed "
+               "list (suffix tables), then for each s combine pre[s - 1] and suf[s + 1] with the "
+               "transit across the gap. Skipping the first or last stage is just suf[1] or pre[n - 2]."),
+    ],
+    "stripe-currency-converter": [
+        ('''class CurrencyConverter:
+    def __init__(self, rates: str):
+        self.rates = {}                               # from -> {to: rate}, as listed
+        for entry in filter(None, (e.strip() for e in rates.split(","))):
+            source, target, rate = entry.split(":")
+            self.rates.setdefault(source, {})[target] = float(rate)   # a later duplicate wins
+
+    def get_rate(self, source: str, target: str) -> float | None:
+        if source == target:
+            return 1.0
+        if target in self.rates.get(source, {}):
+            return self.rates[source][target]
+        if source in self.rates.get(target, {}):
+            return 1.0 / self.rates[target][source]
+        return None
+''', "Store the listed rates as a nested dict; a reverse rate is 1 / rate. Same currency "
+     "is 1.0. Return None, not 0, when there's no rate, so callers can't mistake it for a value."),
+        ('''class CurrencyConverter:
+    def __init__(self, rates: str):
+        self.rates = {}                               # from -> {to: rate}, as listed
+        for entry in filter(None, (e.strip() for e in rates.split(","))):
+            source, target, rate = entry.split(":")
+            self.rates.setdefault(source, {})[target] = float(rate)   # a later duplicate wins
+        self.currencies = set(self.rates)
+        for targets in self.rates.values():
+            self.currencies.update(targets)
+
+    def get_rate(self, source: str, target: str) -> float | None:
+        if source == target:
+            return 1.0
+        if target in self.rates.get(source, {}):
+            return self.rates[source][target]
+        if source in self.rates.get(target, {}):
+            return 1.0 / self.rates[target][source]
+        return None
+
+    def get_rate_one_hop(self, source: str, target: str) -> float | None:
+        direct = self.get_rate(source, target)
+        if direct is not None:
+            return direct
+        best = None
+        for middle in self.currencies - {source, target}:
+            first, second = self.get_rate(source, middle), self.get_rate(middle, target)
+            if first is not None and second is not None and (best is None or first * second > best):
+                best = first * second
+        return best
+''', "Collect every currency once in the constructor, then try each one as the middle: "
+     "both legs use get_rate(), so reversed legs work for free. Keep the highest product; a "
+     "direct rate short-circuits."),
+        (None, "Any number of hops is a path search. The graph is small and each currency may be used "
+               "once per path, so a DFS with a visited set explores every simple path, multiplying "
+               "rates along the way and keeping the best at the target. Note: shortest-path tricks "
+               "(Bellman-Ford on -log rates) only apply when no cycle multiplies above 1."),
+    ],
+    "stripe-rbac": [
+        ('''class RBACRoleResolver:
+    def __init__(self, accounts: list[dict], user_role_assignments: list[dict]):
+        self.parent = {a["accountId"]: a["parent"] for a in accounts}
+        self.roles = {}                               # (user, account) -> set of roles
+        for a in user_role_assignments:
+            self.roles.setdefault((a["userId"], a["accountId"]), set()).add(a["role"])
+
+    def get_direct_roles(self, user_id: str, account_id: str) -> list[str]:
+        return sorted(self.roles.get((user_id, account_id), ()))
+''', "Index assignments by (user, account) into sets (a role can be assigned twice) and "
+     "keep the parent map for later. Return sorted lists so output is deterministic."),
+        ('''class RBACRoleResolver:
+    def __init__(self, accounts: list[dict], user_role_assignments: list[dict]):
+        self.parent = {a["accountId"]: a["parent"] for a in accounts}
+        self.roles = {}                               # (user, account) -> set of roles
+        for a in user_role_assignments:
+            self.roles.setdefault((a["userId"], a["accountId"]), set()).add(a["role"])
+
+    def _chain(self, account_id: str) -> list[str]:
+        chain, current = [], account_id
+        while current is not None:
+            chain.append(current)
+            current = self.parent.get(current)
+        return chain
+
+    def get_direct_roles(self, user_id: str, account_id: str) -> list[str]:
+        return sorted(self.roles.get((user_id, account_id), ()))
+
+    def get_user_roles(self, user_id: str, account_id: str) -> list[str]:
+        found = set()
+        for account in self._chain(account_id):
+            found |= self.roles.get((user_id, account), set())
+        return sorted(found)
+''', "Inheritance flows down, so a user's roles on an account are the union over the "
+     "account and its ancestors. _chain() walks the parent pointers once; get_user_roles() "
+     "unions along it."),
+        ('''class RBACRoleResolver:
+    def __init__(self, accounts: list[dict], user_role_assignments: list[dict]):
+        self.parent = {a["accountId"]: a["parent"] for a in accounts}
+        self.roles = {}                               # (user, account) -> set of roles
+        self.users = {}                               # account -> users assigned there
+        for a in user_role_assignments:
+            self.roles.setdefault((a["userId"], a["accountId"]), set()).add(a["role"])
+            self.users.setdefault(a["accountId"], set()).add(a["userId"])
+
+    def _chain(self, account_id: str) -> list[str]:
+        chain, current = [], account_id
+        while current is not None:
+            chain.append(current)
+            current = self.parent.get(current)
+        return chain
+
+    def get_direct_roles(self, user_id: str, account_id: str) -> list[str]:
+        return sorted(self.roles.get((user_id, account_id), ()))
+
+    def get_user_roles(self, user_id: str, account_id: str) -> list[str]:
+        found = set()
+        for account in self._chain(account_id):
+            found |= self.roles.get((user_id, account), set())
+        return sorted(found)
+
+    def get_users_for_account(self, account_id: str) -> list[str]:
+        found = set()
+        for account in self._chain(account_id):
+            found |= self.users.get(account, set())
+        return sorted(found)
+''', "Asking 'who' rather than 'what' needs the reverse index: account -> users assigned "
+     "there. Then it's the same chain walk with a different union."),
+        (None, "Compose the existing pieces: everyone with access, filtered by whether the set of "
+               "required roles is a subset of their roles there. An empty filter is the empty set, "
+               "a subset of anything, so it returns everyone with no special case."),
+    ],
 }
