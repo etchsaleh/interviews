@@ -30,6 +30,8 @@ import kits
 import fast_track
 import fde
 from system_design import PROMPTS as DESIGN_PROMPTS
+from sd_designs import DESIGNS as SD_DESIGNS
+import sd_diagram
 import core_patterns
 import topics
 
@@ -46,6 +48,15 @@ PLAYGROUND = {"id": "playground", "entry": "", "tests": []}
 @app.template_filter("md")
 def render_markdown(text):
     return Markup(markdown.markdown(text, extensions=["fenced_code", "tables", "toc", "md_in_html"]))
+
+
+@app.template_filter("mdi")
+def render_markdown_inline(text):
+    """Markdown for one line of text: no wrapping <p>."""
+    html = markdown.markdown(text)
+    if html.startswith("<p>") and html.endswith("</p>") and html.count("<p>") == 1:
+        html = html[3:-4]
+    return Markup(html)
 
 
 def target_complexity(problem):
@@ -366,14 +377,35 @@ def google_page():
     )
 
 
+PROMPT_TITLES = {p["id"]: p["title"] for p in DESIGN_PROMPTS}
+
+
 @app.get("/system-design")
 def system_design():
+    guide = company_stages("SYSTEM_DESIGN.md", [
+        {"id": "round", "title": "The round", "meta": "Framework · 45 min",
+         "blurb": "The five-step delivery framework, timings, what you're scored on, common mistakes.",
+         "has": lambda p: False},
+        {"id": "cheat", "title": "Cheat sheet", "meta": "Numbers · concepts · tech",
+         "blurb": "Latency and capacity numbers, core concepts, key technologies, patterns, reliability, security, observability.",
+         "has": lambda p: False},
+    ], [])
+    designs = [{**d, "svg": sd_diagram.render(d["diagram"], d["title"] + " architecture", d["id"]),
+                "legend": sd_diagram.legend(d["diagram"]),
+                "prompt_title": PROMPT_TITLES.get(d["prompt"])} for d in SD_DESIGNS]
+    stages = guide + [
+        {"id": "designs", "title": "Worked designs", "meta": f"{len(designs)} systems",
+         "blurb": "Full answers: requirements, estimates, API, an architecture diagram, request flows, deep dives.",
+         "toc": [("design-" + d["id"], d["title"]) for d in designs], "problems": []},
+        {"id": "practice", "title": "Practice prompts", "meta": f"{len(DESIGN_PROMPTS)} timed mocks",
+         "blurb": "Vague briefs on a 45-minute timer, with notes and reveals to compare against.",
+         "toc": [("sd-" + p["id"], p["title"]) for p in DESIGN_PROMPTS], "problems": []},
+    ]
     return render_template(
-        "system_design.html",
-        guide_md=(HERE / "SYSTEM_DESIGN.md").read_text(encoding="utf-8"),
+        "system_design_hub.html",
+        stages=stages,
+        designs=designs,
         prompts=DESIGN_PROMPTS,
-        page_title="System Design",
-        prompts_heading="8. Practice prompts",
         store_prefix="sd-",
         labels={
             "minutes": 45,

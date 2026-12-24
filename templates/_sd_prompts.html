@@ -1,0 +1,37 @@
+{# Timed practice prompts: needs prompts, labels; scripts in _sd_prompts_js.html. #}
+  {% for p in prompts %}
+  {% set L = p.labels or labels %}
+  <section class="sd-prompt" id="sd-{{ p.id }}" data-id="{{ p.id }}" data-minutes="{{ L.minutes }}">
+    <div class="sd-head">
+      <h3>{{ loop.index }}. {{ p.title }} <span class="badge {{ 'easy' if p.level == 'Warm-up' else ('hard' if p.level in ('Stretch', 'Applied AI') else 'medium') }}">{{ p.level }}</span></h3>
+    </div>
+    <blockquote class="brief">“{{ p.brief }}”</blockquote>
+    {% if p.source %}<p class="muted small sd-source">{{ p.source }}</p>{% endif %}
+
+    <div class="sd-mock">
+      <div class="timer">
+        <span class="clock">00:00</span><span class="muted small">/ {{ L.minutes }}:00</span>
+        <button class="ghost small-btn sd-toggle">▶ Start {{ L.minutes }}-min mock</button>
+        <button class="ghost small-btn sd-reset" title="Reset timer">↺</button>
+      </div>
+      <textarea class="sd-notes" rows="6" placeholder="{{ L.placeholder }}"></textarea>
+    </div>
+
+    <details>
+      <summary>{{ L.clarify }}</summary>
+      <ul>{% for q in p.clarify %}<li>{{ q }}</li>{% endfor %}</ul>
+    </details>
+    <details>
+      <summary>{{ L.requirements }}</summary>
+      {{ p.requirements|md }}
+    </details>
+    <details>
+      <summary>{{ L.design }}</summary>
+      {{ p.design|md }}
+    </details>
+    <details>
+      <summary>{{ L.tradeoffs }}</summary>
+      <ul>{% for t in p.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
+    </details>
+  </section>
+  {% endfor %}

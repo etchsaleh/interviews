@@ -10,65 +10,9 @@
   <p>Each brief is intentionally vague. Do a timed attempt first, then reveal.</p>
   {% endif %}
 
-  {% for p in prompts %}
-  {% set L = p.labels or labels %}
-  <section class="sd-prompt" id="sd-{{ p.id }}" data-id="{{ p.id }}" data-minutes="{{ L.minutes }}">
-    <div class="sd-head">
-      <h3>{{ loop.index }}. {{ p.title }} <span class="badge {{ 'easy' if p.level == 'Warm-up' else ('hard' if p.level in ('Stretch', 'Applied AI') else 'medium') }}">{{ p.level }}</span></h3>
-    </div>
-    <blockquote class="brief">“{{ p.brief }}”</blockquote>
-    {% if p.source %}<p class="muted small sd-source">{{ p.source }}</p>{% endif %}
-
-    <div class="sd-mock">
-      <div class="timer">
-        <span class="clock">00:00</span><span class="muted small">/ {{ L.minutes }}:00</span>
-        <button class="ghost small-btn sd-toggle">▶ Start {{ L.minutes }}-min mock</button>
-        <button class="ghost small-btn sd-reset" title="Reset timer">↺</button>
-      </div>
-      <textarea class="sd-notes" rows="6" placeholder="{{ L.placeholder }}"></textarea>
-    </div>
-
-    <details>
-      <summary>{{ L.clarify }}</summary>
-      <ul>{% for q in p.clarify %}<li>{{ q }}</li>{% endfor %}</ul>
-    </details>
-    <details>
-      <summary>{{ L.requirements }}</summary>
-      {{ p.requirements|md }}
-    </details>
-    <details>
-      <summary>{{ L.design }}</summary>
-      {{ p.design|md }}
-    </details>
-    <details>
-      <summary>{{ L.tradeoffs }}</summary>
-      <ul>{% for t in p.tradeoffs %}<li>{{ t }}</li>{% endfor %}</ul>
-    </details>
-  </section>
-  {% endfor %}
+  {% include "_sd_prompts.html" %}
 </article>
 {% endblock %}
 {% block scripts %}
-<script>
-  document.querySelectorAll(".sd-prompt").forEach(function (section) {
-    var id = section.dataset.id;
-    var notes = section.querySelector(".sd-notes");
-    var toggle = section.querySelector(".sd-toggle");
-    var minutes = +section.dataset.minutes || {{ labels.minutes }};
-    try { notes.value = localStorage.getItem({{ store_prefix|tojson }} + "notes:" + id) || ""; } catch (e) {}
-    notes.addEventListener("input", function () {
-      try { localStorage.setItem({{ store_prefix|tojson }} + "notes:" + id, notes.value); } catch (e) {}
-    });
-    var timer = PracticeTimer.create({
-      key: {{ store_prefix|tojson }} + "timer:" + id,
-      clock: section.querySelector(".clock"),
-      reset: section.querySelector(".sd-reset"),
-      targetSeconds: minutes * 60
-    });
-    function label() { toggle.textContent = timer.running() ? "❚❚ Pause" : (timer.elapsed() > 0 ? "▶ Resume" : "▶ Start " + minutes + "-min mock"); }
-    toggle.addEventListener("click", function () { timer.running() ? timer.stop() : timer.start(); label(); });
-    section.querySelector(".sd-reset").addEventListener("click", label);
-    label();
-  });
-</script>
+{% include "_sd_prompts_js.html" %}
 {% endblock %}

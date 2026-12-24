@@ -349,3 +349,46 @@ def test_every_discussion_question_has_a_sample_answer(client):
     assert page.count('class="model-answer"') == 4
     page = client.get("/problem/g-course-plan").get_data(as_text=True)
     assert page.count('class="model-answer"') == 4
+
+
+def test_system_design_hub_has_tabs_designs_and_prompt_anchors(client):
+    from sd_designs import DESIGNS
+    from system_design import PROMPTS
+    html = client.get("/system-design").get_data(as_text=True)
+    for stage in ("round", "cheat", "designs", "practice"):
+        assert f'id="stage-{stage}"' in html
+    for d in DESIGNS:
+        assert f'id="design-{d["id"]}"' in html
+        assert f'id="sd-arrow-{d["id"]}"' in html          # every design draws its diagram
+        if d["prompt"]:
+            assert any(p["id"] == d["prompt"] for p in PROMPTS)
+    for p in PROMPTS:                                       # Bloomberg and others link to these
+        assert f'id="sd-{p["id"]}"' in html
+    ids = set(re.findall(r'id="([^"]+)"', html))
+    for doc in ("BLOOMBERG.md", "GOOGLE.md"):
+        text = (Path(__file__).parent.parent / doc).read_text(encoding="utf-8")
+        for anchor in re.findall(r"\(/system-design#([\w-]+)\)", text):
+            assert anchor in ids, (doc, anchor)
+
+
+def test_system_design_diagrams_reference_known_nodes_and_fit():
+    import sd_diagram
+    from sd_designs import DESIGNS
+    for d in DESIGNS:
+        spec = d["diagram"]
+        names = {n[0] for n in spec["nodes"]}
+        for e in spec["edges"]:
+            assert e[0] in names and e[1] in names, (d["id"], e)
+        for _, _, _, kind, col, row in spec["nodes"]:
+            assert kind in sd_diagram.KINDS
+            cx, cy = sd_diagram._center(col, row)              # the whole box is inside the canvas
+            w = sd_diagram.PAD * 2 + spec["cols"] * sd_diagram.CELL_W
+            h = sd_diagram.PAD * 2 + spec["rows"] * sd_diagram.CELL_H
+            assert sd_diagram.BOX_W / 2 <= cx <= w - sd_diagram.BOX_W / 2, (d["id"], col)
+            assert sd_diagram.BOX_H / 2 <= cy <= h - sd_diagram.BOX_H / 2 - 7, (d["id"], row)
+        steps = {e[2] for e in spec["edges"] if e[2]}
+        covered = set()
+        for num, _, _ in d["flows"]:                        # "1–4" covers 1, 2, 3 and 4
+            lo, _, hi = num.partition("–")
+            covered |= {str(i) for i in range(int(lo), int(hi or lo) + 1)}
+        assert steps <= covered, (d["id"], steps - covered)  # each badge is explained below the diagram

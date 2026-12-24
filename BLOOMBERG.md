@@ -553,10 +553,10 @@ The guide's tips, condensed into the order you'd use them:
 6. Throughout: **think out loud, draw, take the interviewer's "what if" as a prompt, and lead**
    the conversation from requirements to components.
 
-The app's [System Design page](/system-design#1-the-45-minute-flow) has this flow with timings,
-a [clarifying checklist](/system-design#2-clarifying-questions-a-checklist), [numbers for
-estimates](/system-design#3-back-of-the-envelope-numbers), [building
-blocks](/system-design#4-building-blocks) and [trade-offs](/system-design#5-trade-offs-to-have-ready).
+The app's [System Design page](/system-design#the-delivery-framework) has this flow with timings,
+a [clarifying checklist](/system-design#clarifying-questions-a-checklist), [numbers for
+estimates](/system-design#numbers-to-know), [building
+blocks](/system-design#building-blocks) and [trade-offs](/system-design#trade-offs-to-have-ready).
 
 ## A design you built
 

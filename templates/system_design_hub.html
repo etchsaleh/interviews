@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}System Design · PyPractice{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='timer.js') }}"></script>{% endblock %}
+{% macro level_badge(level) -%}
+<span class="badge {{ 'easy' if level == 'Warm-up' else ('hard' if level in ('Stretch', 'Applied AI') else 'medium') }}">{{ level }}</span>
+{%- endmacro %}
+{% block content %}
+<div class="stripe-page company-page sd-page" data-storage="sd-stage">
+  <header class="stripe-head">
+    <h1>System Design</h1>
+    <p class="muted">A framework for the round, a cheat sheet of the numbers, concepts and technologies that
+      keep coming up, twelve fully worked designs, and timed prompts to practise on.</p>
+    <ol class="stage-flow" role="tablist" aria-label="Sections" style="--stages: {{ stages|length }}">
+      {% for st in stages %}
+      <li>
+        <a class="stage-card" href="#stage-{{ st.id }}" data-stage-tab="{{ st.id }}" role="tab">
+          <span class="stage-num">{{ loop.index }}</span>
+          <span class="stage-text">
+            <strong>{{ st.title }}</strong>
+            <span class="stage-meta">{{ st.meta }}</span>
+            <span class="stage-blurb">{{ st.blurb }}</span>
+          </span>
+        </a>
+      </li>
+      {% endfor %}
+    </ol>
+  </header>
+
+  {% for st in stages %}
+  <section class="stage-panel" id="stage-{{ st.id }}" data-stage="{{ st.id }}" role="tabpanel" aria-label="{{ st.title }}">
+    <div class="stage-layout{% if st.id == 'designs' %} full{% endif %}">
+      {% if st.id != 'designs' %}
+      <aside class="stage-side">
+        <nav class="side-block" aria-label="On this page">
+          <div class="side-title">{{ 'Designs' if st.id == 'designs' else ('Prompts' if st.id == 'practice' else 'On this page') }}</div>
+          <ul class="stage-toc">
+            {% for id, name in st.toc %}<li><a href="#{{ id }}">{{ name }}</a></li>{% endfor %}
+          </ul>
+        </nav>
+      </aside>
+      {% endif %}
+      <article class="prose guide stage-body">
+        <h2 class="stage-title">{{ st.title }}</h2>
+
+        {% if st.id == 'designs' %}
+        <p class="lede">Each design follows the delivery framework from <a href="#stage-round" data-goto-stage="round">The round</a>:
+          requirements, estimates, entities, API, a high-level design, then the deep dives interviewers push on.
+          Numbered badges on each diagram match the request flows below it. Read one, then redraw it from memory.</p>
+        <ul class="design-picker">
+          {% for d in designs %}
+          <li><a href="#design-{{ d.id }}" data-design="{{ d.id }}">
+            <span class="dp-num">{{ '%02d' % loop.index }}</span>
+            <strong>{{ d.title }}</strong>
+            <span class="dp-sub">{{ d.subtitle }}</span>
+            {{ level_badge(d.level) }}
+          </a></li>
+          {% endfor %}
+        </ul>
+
+        {% for d in designs %}
+        <section class="design" id="design-{{ d.id }}" data-design="{{ d.id }}">
+          <div class="design-head">
+            <h2>{{ d.title }}</h2>
+            <span class="dp-sub">{{ d.subtitle }}</span>
+            {{ level_badge(d.level) }}
+            {% if d.prompt %}<a class="practise" href="#sd-{{ d.prompt }}">Practise “{{ d.prompt_title }}” timed →</a>{% endif %}
+          </div>
+          <div class="callout"><p><strong>The core idea.</strong> {{ d.core|mdi }}</p></div>
+
+          <h3><span class="step">1</span> Requirements</h3>
+          <div class="req-grid">
+            <div class="cheat-card k-service"><h4>Functional</h4><ul>{% for r in d.functional %}<li>{{ r|mdi }}</li>{% endfor %}</ul></div>
+            <div class="cheat-card k-db"><h4>Non-functional</h4><ul>{% for r in d.non_functional %}<li>{{ r|mdi }}</li>{% endfor %}</ul></div>
+            <div class="cheat-card k-ext"><h4>Out of scope</h4><ul>{% for r in d.out_of_scope %}<li>{{ r|mdi }}</li>{% endfor %}</ul></div>
+          </div>
+
+          <h3><span class="step">2</span> Back-of-the-envelope</h3>
+          <div class="est">{{ d.estimates|md }}</div>
+
+          <h3><span class="step">3</span> Core entities</h3>
+          <ul class="entity-list">
+            {% for name, fields in d.entities %}<li><strong>{{ name }}</strong><code>{{ fields }}</code></li>{% endfor %}
+          </ul>
+
+          <h3><span class="step">4</span> API</h3>
+          <pre><code class="language-text">{{ d.api }}</code></pre>
+
+          <h3><span class="step">5</span> High-level design</h3>
+          <figure class="diagram-wrap">
+            {{ d.svg|safe }}
+            <figcaption class="diagram-legend">
+              {% for kind, name in d.legend %}<span class="sd-diagram-key k-{{ kind }}" style="--k: var(--k-{{ kind }})"><i></i>{{ name }}</span>{% endfor %}
+              <span class="dash-key"><i></i>async / background</span>
+            </figcaption>
+          </figure>
+          <ol class="flow-steps">
+            {% for num, name, text in d.flows %}
+            <li><span class="num">{{ num }}</span><div><strong>{{ name }}.</strong> {{ text|mdi }}</div></li>
+            {% endfor %}
+          </ol>
+
+          <h3><span class="step">6</span> Deep dives</h3>
+          <div class="deep-dives">
+            {% for q, body in d.deep_dives %}
+            <details{% if loop.first %} open{% endif %}><summary>{{ q }}</summary><div class="dd-body">{{ body|md }}</div></details>
+            {% endfor %}
+          </div>
+
+          <div class="cheat-grid two" style="margin-top: 22px">
+            <div class="cheat-card k-queue"><h4>Trade-offs to state</h4><ul>{% for t in d.tradeoffs %}<li>{{ t|mdi }}</li>{% endfor %}</ul></div>
+            <div class="cheat-card k-edge"><h4>What interviewers listen for</h4><ul>{% for t in d.listen_for %}<li>{{ t|mdi }}</li>{% endfor %}</ul></div>
+          </div>
+
+          <nav class="design-foot" aria-label="More designs">
+            {% if not loop.first %}{% set prev = designs[loop.index0 - 1] %}<a href="#design-{{ prev.id }}" data-design="{{ prev.id }}">← {{ prev.title }}</a>{% else %}<span></span>{% endif %}
+            {% if not loop.last %}{% set nxt = designs[loop.index0 + 1] %}<a href="#design-{{ nxt.id }}" data-design="{{ nxt.id }}">{{ nxt.title }} →</a>{% endif %}
+          </nav>
+        </section>
+        {% endfor %}
+
+        {% elif st.id == 'practice' %}
+        <p class="lede">Each brief is intentionally vague, like the real thing. Press Start, write your
+          clarifying questions and assumptions in the notes box before designing, and only open the reveals
+          when the timer ends.</p>
+        {% include "_sd_prompts.html" %}
+
+        {% else %}
+        {{ st.html }}
+        {% endif %}
+      </article>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Worked designs: show one at a time; the picker, prev/next links and #design-<id> links pick it.
+  (function () {
+    var root = document.querySelector(".sd-page");
+    if (!root) return;
+    var designs = Array.prototype.slice.call(root.querySelectorAll("section.design"));
+    var picks = Array.prototype.slice.call(root.querySelectorAll(".design-picker a"));
+    function pick(id, scroll) {
+      if (!designs.some(function (d) { return d.dataset.design === id; })) return false;
+      designs.forEach(function (d) { d.hidden = d.dataset.design !== id; });
+      picks.forEach(function (a) { a.classList.toggle("active", a.dataset.design === id); });
+      try { localStorage.setItem("sd-design", id); } catch (e) { /* no storage */ }
+      if (scroll) document.getElementById("design-" + id).scrollIntoView();
+      return true;
+    }
+    function fromHash() {
+      var h = decodeURIComponent(location.hash.slice(1));
+      return h.indexOf("design-") === 0 ? h.slice(7) : null;
+    }
+    var saved = null;
+    try { saved = localStorage.getItem("sd-design"); } catch (e) { /* no storage */ }
+    pick(fromHash()) || pick(saved) || pick(designs[0] && designs[0].dataset.design);
+    // Runs before the stage-tab handlers below, so the design is visible before they scroll to it.
+    window.addEventListener("hashchange", function onHash() {
+      if (!document.body.contains(root)) { window.removeEventListener("hashchange", onHash); return; }
+      var id = fromHash();
+      if (id) pick(id);
+    });
+    root.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a[data-design]");
+      if (a) pick(a.dataset.design);
+      var go = e.target.closest && e.target.closest("a[data-goto-stage]");
+      if (go) { e.preventDefault(); var t = root.querySelector('[data-stage-tab="' + go.dataset.gotoStage + '"]'); if (t) t.click(); }
+    }, true);
+  })();
+</script>
+{% include "_stage_tabs.html" %}
+{% include "_sd_prompts_js.html" %}
+{% endblock %}

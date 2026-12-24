@@ -1,0 +1,22 @@
+<script>
+  document.querySelectorAll(".sd-prompt").forEach(function (section) {
+    var id = section.dataset.id;
+    var notes = section.querySelector(".sd-notes");
+    var toggle = section.querySelector(".sd-toggle");
+    var minutes = +section.dataset.minutes || {{ labels.minutes }};
+    try { notes.value = localStorage.getItem({{ store_prefix|tojson }} + "notes:" + id) || ""; } catch (e) {}
+    notes.addEventListener("input", function () {
+      try { localStorage.setItem({{ store_prefix|tojson }} + "notes:" + id, notes.value); } catch (e) {}
+    });
+    var timer = PracticeTimer.create({
+      key: {{ store_prefix|tojson }} + "timer:" + id,
+      clock: section.querySelector(".clock"),
+      reset: section.querySelector(".sd-reset"),
+      targetSeconds: minutes * 60
+    });
+    function label() { toggle.textContent = timer.running() ? "❚❚ Pause" : (timer.elapsed() > 0 ? "▶ Resume" : "▶ Start " + minutes + "-min mock"); }
+    toggle.addEventListener("click", function () { timer.running() ? timer.stop() : timer.start(); label(); });
+    section.querySelector(".sd-reset").addEventListener("click", label);
+    label();
+  });
+</script>
