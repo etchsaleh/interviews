@@ -408,6 +408,14 @@ def test_part_steps_pass_their_parts(live_server):
         assert all(s["note"].strip() for s in p["steps"])
 
 
+def test_every_multi_part_problem_has_steps():
+    """Revealing a multi-part solution walks through it part by part (the debugger tutorial is a
+    guided exercise, not a solution build-up)."""
+    missing = [p["id"] for p in ALL_PROBLEMS
+               if len(p.get("parts") or []) > 1 and "steps" not in p and p["id"] != "debugger-tutorial"]
+    assert not missing, missing
+
+
 def test_solution_api_returns_steps(client):
     data = client.get("/api/solution/bb-cache-eviction").get_json()
     assert len(data["steps"]) == 3 and data["steps"][-1]["code"] == data["solution"]

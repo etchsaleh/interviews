@@ -2021,4 +2021,506 @@ def run_agent(base_url: str, api_key: str, task: str, tool_specs: list[dict],
         (None,
          "Hardening: catch any exception from a handler and send it back as the tool's result with is_error true, so the model can recover instead of the agent crashing. Replace 'while True' with a loop of at most max_steps model calls and raise if it never finishes."),
     ],
+    'ai-rag-retrieval': [
+        ('''def chunk_text(text: str, max_words: int, overlap: int) -> list[str]:
+    if max_words <= 0 or overlap < 0 or overlap >= max_words:
+        raise ValueError("need max_words > 0 and 0 <= overlap < max_words")
+    words = text.split()
+    chunks, start = [], 0
+    while start < len(words):
+        chunks.append(" ".join(words[start:start + max_words]))
+        if start + max_words >= len(words):
+            break
+        start += max_words - overlap
+    return chunks
+''',
+         'A window of max_words that advances by max_words - overlap. Stop as soon as a chunk reaches the end, otherwise the last chunk would just repeat the tail of the previous one. Validate the parameters first: overlap >= max_words would never advance.'),
+        ('''import math
+import re
+from collections import Counter
+
+
+def chunk_text(text: str, max_words: int, overlap: int) -> list[str]:
+    if max_words <= 0 or overlap < 0 or overlap >= max_words:
+        raise ValueError("need max_words > 0 and 0 <= overlap < max_words")
+    words = text.split()
+    chunks, start = [], 0
+    while start < len(words):
+        chunks.append(" ".join(words[start:start + max_words]))
+        if start + max_words >= len(words):
+            break
+        start += max_words - overlap
+    return chunks
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+class Retriever:
+    """TF-IDF ranking: tf * log(N / df), so a term found in every document weighs nothing."""
+
+    def __init__(self, docs: dict[str, str]):
+        self.ids = list(docs)
+        self.tf = {doc_id: Counter(_tokens(text)) for doc_id, text in docs.items()}
+        df = Counter(term for counts in self.tf.values() for term in counts)
+        self.idf = {term: math.log(len(docs) / n) for term, n in df.items()}
+
+    def search(self, query: str, k: int = 3) -> list[str]:
+        terms = set(_tokens(query))
+        scored = []
+        for order, doc_id in enumerate(self.ids):
+            score = sum(self.tf[doc_id][t] * self.idf.get(t, 0.0) for t in terms)
+            if score > 0:
+                scored.append((-score, order, doc_id))
+        return [doc_id for _, _, doc_id in sorted(scored)[:k]]
+''',
+         "TF-IDF from scratch: tokenize to lower-case alphanumeric runs, count term frequency per document, and weight each term by log(N / df), which is exactly 0 for a term in every document. Score = sum of tf x idf over the query's distinct terms; sort by (-score, original order) for the tie-break and drop zero scores."),
+        (None,
+         'Evaluation is independent of the ranker: it takes any search function. Per query, recall@k is the share of relevant ids in the top k, and reciprocal rank is 1 / the rank of the first relevant hit (0 if none). Average both and round only at the end.'),
+    ],
+    'ai-sensor-pipeline': [
+        ('''import calendar
+import math
+import time
+
+METRICS = {"temp_c", "humidity", "pressure_kpa"}
+HEADER = "timestamp,sensor_id,metric,value"
+
+
+def _parse_line(line: str):
+    """Return (reading, None) or (None, reason), checking reasons in the required order."""
+    fields = [f.strip() for f in line.split(",")]
+    if len(fields) != 4 or not fields[1]:
+        return None, "fields"
+    stamp, sensor, metric, raw = fields
+    try:
+        ts = calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))   # UTC, not local time
+    except ValueError:
+        return None, "timestamp"
+    if metric not in METRICS:
+        return None, "metric"
+    try:
+        value = float(raw)
+    except ValueError:
+        return None, "value"
+    if not math.isfinite(value):                # float() accepts "nan" and "inf"
+        return None, "value"
+    return {"ts": ts, "sensor": sensor, "metric": metric, "value": value}, None
+
+
+def parse_readings(lines: list[str]) -> dict:
+    readings, errors = [], []
+    for number, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line or line.startswith("#") or line == HEADER:
+            continue
+        reading, reason = _parse_line(line)
+        if reason:
+            errors.append([number, reason])
+        else:
+            readings.append(reading)
+    readings.sort(key=lambda r: (r["ts"], r["sensor"], r["metric"]))
+    return {"readings": readings, "errors": errors}
+''',
+         "One function per line returning (reading, None) or (None, reason), with the checks in the required order, so the first applicable reason wins. calendar.timegm treats the parsed time as UTC; math.isfinite rejects the 'nan' and 'inf' that float() accepts."),
+        ('''import calendar
+import math
+import time
+
+RANGES = {"temp_c": (-50, 60), "humidity": (0, 100), "pressure_kpa": (80, 110)}
+HEADER = "timestamp,sensor_id,metric,value"
+
+
+def _parse_line(line: str):
+    """Return (reading, None) or (None, reason)."""
+    fields = [f.strip() for f in line.split(",")]
+    if len(fields) != 4 or not fields[1]:
+        return None, "fields"
+    stamp, sensor, metric, raw = fields
+    try:
+        ts = calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return None, "timestamp"
+    if metric not in RANGES and metric != "temp_f":
+        return None, "metric"
+    try:
+        value = float(raw)
+    except ValueError:
+        return None, "value"
+    if not math.isfinite(value):
+        return None, "value"
+    if metric == "temp_f":
+        metric, value = "temp_c", round((value - 32) * 5 / 9, 2)
+    low, high = RANGES[metric]
+    if not low <= value <= high:
+        return None, "range"
+    return {"ts": ts, "sensor": sensor, "metric": metric, "value": value}, None
+
+
+def parse_readings(lines: list[str]) -> dict:
+    latest, errors = {}, []
+    for number, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line or line.startswith("#") or line == HEADER:
+            continue
+        reading, reason = _parse_line(line)
+        if reason:
+            errors.append([number, reason])
+        else:
+            latest[(reading["ts"], reading["sensor"], reading["metric"])] = reading  # last one wins
+    readings = [latest[k] for k in sorted(latest)]
+    return {"readings": readings, "errors": errors}
+''',
+         "Deduplicate by keeping a dict keyed by (ts, sensor, metric): later lines overwrite earlier ones, which is 'last one wins', and sorting the keys gives the output order. Fahrenheit converts to temp_c before the range check, and the valid ranges live in one table."),
+        (None,
+         "Both are group-by jobs on clean data: summarize() groups values by (sensor, metric, window start) and computes the stats per group; find_gaps() collects each sensor's distinct timestamps across metrics, sorts them, and reports neighbours more than max_gap_s apart."),
+    ],
+    'product-permit-tracker': [
+        ('''from itertools import count
+
+from flask import Flask, jsonify, request
+
+TYPES = {"residential", "commercial", "solar"}
+
+
+def create_app(db_path: str) -> Flask:
+    app = Flask(__name__)
+    applications: dict[int, dict] = {}       # state lives inside this app, not in the module
+    ids = count(1)
+
+    def error(status: int, message: str, **extra):
+        return jsonify({"error": message, **extra}), status
+
+    @app.post("/applications")
+    def create_application():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return error(400, "body must be a JSON object", fields=[])
+        bad = [f for f in ("applicant", "address") if not isinstance(body.get(f), str) or not body[f].strip()]
+        if not isinstance(body.get("type"), str) or body["type"] not in TYPES:
+            bad.append("type")
+        if not isinstance(body.get("description", ""), str):
+            bad.append("description")
+        if bad:
+            return error(400, "invalid fields", fields=sorted(bad))
+        app_id = next(ids)
+        applications[app_id] = {"id": app_id, "applicant": body["applicant"], "address": body["address"],
+                                "type": body["type"], "description": body.get("description", ""),
+                                "status": "submitted"}
+        return jsonify(applications[app_id]), 201
+
+    @app.get("/applications/<int:app_id>")
+    def get_application(app_id):
+        application = applications.get(app_id)
+        return jsonify(application) if application else error(404, "application not found")
+
+    return app
+''',
+         'Start with an in-memory dict, created inside create_app() so each app (and each test) gets its own state. Validate every field and collect all the bad ones before creating anything; an error helper keeps the JSON error shape consistent.'),
+        ('''from itertools import count
+
+from flask import Flask, jsonify, request
+
+TYPES = {"residential", "commercial", "solar"}
+TRANSITIONS = {
+    "submitted": {"under_review"},
+    "under_review": {"approved", "rejected", "needs_info"},
+    "needs_info": {"under_review"},
+    "approved": set(),
+    "rejected": set(),
+}
+
+
+def create_app(db_path: str) -> Flask:
+    app = Flask(__name__)
+    applications: dict[int, dict] = {}       # state lives inside this app, not in the module
+    history: dict[int, list[dict]] = {}      # id -> status changes, oldest first
+    ids = count(1)
+
+    def error(status: int, message: str, **extra):
+        return jsonify({"error": message, **extra}), status
+
+    @app.post("/applications")
+    def create_application():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return error(400, "body must be a JSON object", fields=[])
+        bad = [f for f in ("applicant", "address") if not isinstance(body.get(f), str) or not body[f].strip()]
+        if not isinstance(body.get("type"), str) or body["type"] not in TYPES:
+            bad.append("type")
+        if not isinstance(body.get("description", ""), str):
+            bad.append("description")
+        if bad:
+            return error(400, "invalid fields", fields=sorted(bad))
+        app_id = next(ids)
+        applications[app_id] = {"id": app_id, "applicant": body["applicant"], "address": body["address"],
+                                "type": body["type"], "description": body.get("description", ""),
+                                "status": "submitted"}
+        history[app_id] = [{"from": None, "to": "submitted", "actor": body["applicant"], "note": ""}]
+        return jsonify(applications[app_id]), 201
+
+    @app.get("/applications/<int:app_id>")
+    def get_application(app_id):
+        application = applications.get(app_id)
+        return jsonify(application) if application else error(404, "application not found")
+
+    @app.post("/applications/<int:app_id>/transitions")
+    def transition(app_id):
+        application = applications.get(app_id)
+        if not application:
+            return error(404, "application not found")
+        body = request.get_json(silent=True) or {}
+        target, actor, note = body.get("to"), body.get("actor"), body.get("note", "")
+        if target not in TRANSITIONS or not isinstance(actor, str) or not actor or not isinstance(note, str):
+            return error(400, "need a known status in 'to' and a non-empty 'actor'")
+        if target not in TRANSITIONS[application["status"]]:
+            return error(409, f"can't move from {application['status']} to {target}")
+        history[app_id].append({"from": application["status"], "to": target, "actor": actor, "note": note})
+        application["status"] = target
+        return jsonify(application)
+
+    @app.get("/applications/<int:app_id>/history")
+    def get_history(app_id):
+        if app_id not in applications:
+            return error(404, "application not found")
+        return jsonify(history[app_id])
+
+    return app
+''',
+         'The workflow is data: a TRANSITIONS dict from each status to the statuses it may move to. Validate the request shape (400) before the workflow rule (409), and record every change, including creation, in a per-application history list.'),
+        ('''from itertools import count
+
+from flask import Flask, jsonify, request
+
+TYPES = {"residential", "commercial", "solar"}
+TRANSITIONS = {
+    "submitted": {"under_review"},
+    "under_review": {"approved", "rejected", "needs_info"},
+    "needs_info": {"under_review"},
+    "approved": set(),
+    "rejected": set(),
+}
+
+
+def create_app(db_path: str) -> Flask:
+    app = Flask(__name__)
+    applications: dict[int, dict] = {}       # state lives inside this app, not in the module
+    history: dict[int, list[dict]] = {}      # id -> status changes, oldest first
+    ids = count(1)
+
+    def error(status: int, message: str, **extra):
+        return jsonify({"error": message, **extra}), status
+
+    @app.post("/applications")
+    def create_application():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return error(400, "body must be a JSON object", fields=[])
+        bad = [f for f in ("applicant", "address") if not isinstance(body.get(f), str) or not body[f].strip()]
+        if not isinstance(body.get("type"), str) or body["type"] not in TYPES:
+            bad.append("type")
+        if not isinstance(body.get("description", ""), str):
+            bad.append("description")
+        if bad:
+            return error(400, "invalid fields", fields=sorted(bad))
+        app_id = next(ids)
+        applications[app_id] = {"id": app_id, "applicant": body["applicant"], "address": body["address"],
+                                "type": body["type"], "description": body.get("description", ""),
+                                "status": "submitted"}
+        history[app_id] = [{"from": None, "to": "submitted", "actor": body["applicant"], "note": ""}]
+        return jsonify(applications[app_id]), 201
+
+    @app.get("/applications/<int:app_id>")
+    def get_application(app_id):
+        application = applications.get(app_id)
+        return jsonify(application) if application else error(404, "application not found")
+
+    @app.post("/applications/<int:app_id>/transitions")
+    def transition(app_id):
+        application = applications.get(app_id)
+        if not application:
+            return error(404, "application not found")
+        body = request.get_json(silent=True) or {}
+        target, actor, note = body.get("to"), body.get("actor"), body.get("note", "")
+        if target not in TRANSITIONS or not isinstance(actor, str) or not actor or not isinstance(note, str):
+            return error(400, "need a known status in 'to' and a non-empty 'actor'")
+        if target not in TRANSITIONS[application["status"]]:
+            return error(409, f"can't move from {application['status']} to {target}")
+        history[app_id].append({"from": application["status"], "to": target, "actor": actor, "note": note})
+        application["status"] = target
+        return jsonify(application)
+
+    @app.get("/applications/<int:app_id>/history")
+    def get_history(app_id):
+        if app_id not in applications:
+            return error(404, "application not found")
+        return jsonify(history[app_id])
+
+    @app.get("/applications")
+    def list_applications():
+        try:
+            limit = int(request.args.get("limit", 20))
+            offset = int(request.args.get("offset", 0))
+        except ValueError:
+            return error(400, "limit and offset must be integers")
+        if not 1 <= limit <= 100 or offset < 0:
+            return error(400, "limit must be 1-100 and offset >= 0")
+        status, kind, q = request.args.get("status"), request.args.get("type"), request.args.get("q", "").lower()
+        matches = [a for _, a in sorted(applications.items())          # ordered by id
+                   if (not status or a["status"] == status)
+                   and (not kind or a["type"] == kind)
+                   and (not q or q in a["applicant"].lower() or q in a["address"].lower())]
+        return jsonify({"items": matches[offset:offset + limit], "total": len(matches)})
+
+    return app
+''',
+         'Filtering and pagination over the in-memory data: build the full match list in id order, count it for total, then slice for the page. Validate limit and offset first (non-numbers and out-of-range values are 400s).'),
+        ('''import sqlite3
+
+from flask import Flask, g, jsonify, request
+
+TYPES = {"residential", "commercial", "solar"}
+TRANSITIONS = {
+    "submitted": {"under_review"},
+    "under_review": {"approved", "rejected", "needs_info"},
+    "needs_info": {"under_review"},
+    "approved": set(),
+    "rejected": set(),
+}
+FIELDS = "id, applicant, address, type, description, status"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS applications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    applicant TEXT NOT NULL,
+    address TEXT NOT NULL,
+    type TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL REFERENCES applications(id),
+    from_status TEXT,
+    to_status TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT ''
+);
+"""
+
+
+def create_app(db_path: str) -> Flask:
+    app = Flask(__name__)
+    with sqlite3.connect(db_path) as conn:
+        conn.executescript(SCHEMA)
+
+    def db() -> sqlite3.Connection:
+        if "db" not in g:
+            g.db = sqlite3.connect(db_path)
+            g.db.row_factory = sqlite3.Row
+        return g.db
+
+    @app.teardown_appcontext
+    def close_db(_exc):
+        conn = g.pop("db", None)
+        if conn is not None:
+            conn.close()
+
+    def error(status: int, message: str, **extra):
+        return jsonify({"error": message, **extra}), status
+
+    def load(app_id: int) -> dict | None:
+        row = db().execute(f"SELECT {FIELDS} FROM applications WHERE id = ?", (app_id,)).fetchone()
+        return dict(row) if row else None
+
+    @app.post("/applications")
+    def create_application():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return error(400, "body must be a JSON object", fields=[])
+        bad = [f for f in ("applicant", "address") if not isinstance(body.get(f), str) or not body[f].strip()]
+        if not isinstance(body.get("type"), str) or body["type"] not in TYPES:
+            bad.append("type")
+        if not isinstance(body.get("description", ""), str):
+            bad.append("description")
+        if bad:
+            return error(400, "invalid fields", fields=sorted(bad))
+        conn = db()
+        cur = conn.execute(
+            "INSERT INTO applications (applicant, address, type, description, status) VALUES (?, ?, ?, ?, 'submitted')",
+            (body["applicant"], body["address"], body["type"], body.get("description", "")),
+        )
+        conn.execute(
+            "INSERT INTO history (application_id, from_status, to_status, actor) VALUES (?, NULL, 'submitted', ?)",
+            (cur.lastrowid, body["applicant"]),
+        )
+        conn.commit()
+        return jsonify(load(cur.lastrowid)), 201
+
+    @app.get("/applications/<int:app_id>")
+    def get_application(app_id):
+        application = load(app_id)
+        return jsonify(application) if application else error(404, "application not found")
+
+    @app.post("/applications/<int:app_id>/transitions")
+    def transition(app_id):
+        application = load(app_id)
+        if not application:
+            return error(404, "application not found")
+        body = request.get_json(silent=True) or {}
+        target, actor, note = body.get("to"), body.get("actor"), body.get("note", "")
+        if target not in TRANSITIONS or not isinstance(actor, str) or not actor or not isinstance(note, str):
+            return error(400, "need a known status in 'to' and a non-empty 'actor'")
+        if target not in TRANSITIONS[application["status"]]:
+            return error(409, f"can't move from {application['status']} to {target}")
+        conn = db()
+        conn.execute("UPDATE applications SET status = ? WHERE id = ?", (target, app_id))
+        conn.execute(
+            "INSERT INTO history (application_id, from_status, to_status, actor, note) VALUES (?, ?, ?, ?, ?)",
+            (app_id, application["status"], target, actor, note),
+        )
+        conn.commit()
+        return jsonify(load(app_id))
+
+    @app.get("/applications/<int:app_id>/history")
+    def history(app_id):
+        if not load(app_id):
+            return error(404, "application not found")
+        rows = db().execute(
+            'SELECT from_status AS "from", to_status AS "to", actor, note FROM history '
+            "WHERE application_id = ? ORDER BY id",
+            (app_id,),
+        ).fetchall()
+        return jsonify([dict(r) for r in rows])
+
+    @app.get("/applications")
+    def list_applications():
+        try:
+            limit = int(request.args.get("limit", 20))
+            offset = int(request.args.get("offset", 0))
+        except ValueError:
+            return error(400, "limit and offset must be integers")
+        if not 1 <= limit <= 100 or offset < 0:
+            return error(400, "limit must be 1-100 and offset >= 0")
+        where, params = [], []
+        for field in ("status", "type"):
+            if request.args.get(field):
+                where.append(f"{field} = ?")
+                params.append(request.args[field])
+        if request.args.get("q"):
+            where.append("(LOWER(applicant) LIKE ? OR LOWER(address) LIKE ?)")
+            params += [f"%{request.args['q'].lower()}%"] * 2
+        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        total = db().execute(f"SELECT COUNT(*) FROM applications {clause}", params).fetchone()[0]
+        rows = db().execute(
+            f"SELECT {FIELDS} FROM applications {clause} ORDER BY id LIMIT ? OFFSET ?", params + [limit, offset]
+        ).fetchall()
+        return jsonify({"items": [dict(r) for r in rows], "total": total})
+
+    return app
+''',
+         'Persistence and multi-process access mean a real database: SQLite with an applications table and a history table, AUTOINCREMENT ids so they continue after a restart, and one connection per request in flask.g, closed on teardown. Every endpoint keeps its behaviour; the search becomes SQL with ? parameters (never string-formatted values), and total is a COUNT over the same WHERE clause.'),
+        (None,
+         'The summary is cached in a table keyed by (application, status), so a status change misses the cache and repeats survive restarts. Look up the application first (404 without calling the LLM), then the cache, then call the Messages API; on any request error or non-200, return 503 and store nothing.'),
+    ],
 }
