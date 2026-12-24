@@ -2431,4 +2431,272 @@ def linked_size(fs: dict[str, int | list[str]], root: str) -> int:
         (None,
          "Precompute every entry's size once: record parents and a DFS order, then add sizes from children to parents in reverse order. query() is a dict lookup. A size change walks the parent chain adding the difference, which is O(depth); a new file is added with size 0 and then grown the same way."),
     ],
+    'g-bottleneck-path': [
+        ('''import heapq
+
+STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def _check(grid, *cells):
+    for r, c in cells:
+        if not (0 <= r < len(grid) and 0 <= c < len(grid[0])):
+            raise IndexError(f"cell {(r, c)} is outside the grid")
+
+
+def min_max_path(grid: list[list[int]], start: tuple[int, int], end: tuple[int, int]) -> int:
+    """Smallest possible highest cell on a path from start to end (4 directions)."""
+    _check(grid, start, end)
+    rows, cols = len(grid), len(grid[0])
+    best = {start: grid[start[0]][start[1]]}
+    heap = [(best[start], start)]
+    while heap:
+        high, (r, c) = heapq.heappop(heap)
+        if (r, c) == end:
+            return high
+        if high > best[(r, c)]:
+            continue                            # a stale entry
+        for dr, dc in STEPS:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols:
+                step = max(high, grid[nr][nc])
+                if step < best.get((nr, nc), float("inf")):
+                    best[(nr, nc)] = step
+                    heapq.heappush(heap, (step, (nr, nc)))
+    raise AssertionError("unreachable: every cell is open")
+''',
+         "Minimise the maximum along a path: Dijkstra where a path's cost is max(cost so far, next cell) instead of a sum. That cost never decreases along a path, which is what makes Dijkstra's greedy order valid. Stop when the end is popped."),
+        ('''import heapq
+
+STEPS = ((1, 0), (-1, 0), (0, 1), (0, -1))
+
+
+def _check(grid, *cells):
+    for r, c in cells:
+        if not (0 <= r < len(grid) and 0 <= c < len(grid[0])):
+            raise IndexError(f"cell {(r, c)} is outside the grid")
+
+
+def min_max_path(grid: list[list[int]], start: tuple[int, int], end: tuple[int, int]) -> int:
+    """Smallest possible highest cell on a path from start to end (4 directions)."""
+    _check(grid, start, end)
+    rows, cols = len(grid), len(grid[0])
+    best = {start: grid[start[0]][start[1]]}
+    heap = [(best[start], start)]
+    while heap:
+        high, (r, c) = heapq.heappop(heap)
+        if (r, c) == end:
+            return high
+        if high > best[(r, c)]:
+            continue                            # a stale entry
+        for dr, dc in STEPS:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols:
+                step = max(high, grid[nr][nc])
+                if step < best.get((nr, nc), float("inf")):
+                    best[(nr, nc)] = step
+                    heapq.heappush(heap, (step, (nr, nc)))
+    raise AssertionError("unreachable: every cell is open")
+
+
+def max_min_path(grid: list[list[int]], start: tuple[int, int], end: tuple[int, int]) -> int:
+    """Largest possible lowest cell on a path; negative cells are walls; -1 if no path."""
+    _check(grid, start, end)
+    rows, cols = len(grid), len(grid[0])
+    if grid[start[0]][start[1]] < 0 or grid[end[0]][end[1]] < 0:
+        return -1
+    best = {start: grid[start[0]][start[1]]}
+    heap = [(-best[start], start)]
+    while heap:
+        negative_low, (r, c) = heapq.heappop(heap)
+        low = -negative_low
+        if (r, c) == end:
+            return low
+        if low < best[(r, c)]:
+            continue
+        for dr, dc in STEPS:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] >= 0:
+                step = min(low, grid[nr][nc])
+                if step > best.get((nr, nc), -1):
+                    best[(nr, nc)] = step
+                    heapq.heappush(heap, (-step, (nr, nc)))
+    return -1
+''',
+         "Maximise the minimum is the mirror image: a max-heap (negated values), min() instead of max(), and walls are simply never entered. If the end is never popped, there's no path."),
+        (None,
+         "Two steps: multi-source BFS from every cat computes each cell's Manhattan distance (walls are ignored for distance, so BFS over all cells gives exactly |dr| + |dc|). Then mark walls as -1 and reuse max_min_path() on the distance grid, unchanged."),
+    ],
+    'g-mahjong': [
+        ('''from collections import Counter
+
+def _melds_only(counts: list[int]) -> bool:
+    """Can counts[1..9] (one suit) be split into triplets and runs of three?"""
+    counts = counts[:]
+    for value in range(1, 10):
+        runs = counts[value] % 3                # 3 equal runs = 3 triplets, so use runs only for the rest
+        if runs:
+            if value > 7 or counts[value + 1] < runs or counts[value + 2] < runs:
+                return False
+            counts[value + 1] -= runs
+            counts[value + 2] -= runs
+    return True
+
+
+def _suit_counts(tiles):
+    counts = [0] * 10
+    for tile in tiles:
+        counts[tile] += 1
+    return counts
+
+
+def _validate_numbers(tiles, size):
+    if len(tiles) != size or any(not isinstance(t, int) or not 1 <= t <= 9 for t in tiles):
+        raise ValueError(f"need {size} tiles from 1 to 9")
+    if max(Counter(tiles).values(), default=0) > 4:
+        raise ValueError("at most 4 copies of a tile")
+
+
+def is_winning(tiles: list[int]) -> bool:
+    """14 tiles = 4 melds (three equal, or three in a row) + 1 pair."""
+    _validate_numbers(tiles, 14)
+    counts = _suit_counts(tiles)
+    for pair in range(1, 10):
+        if counts[pair] >= 2:
+            counts[pair] -= 2
+            if _melds_only(counts):
+                return True
+            counts[pair] += 2
+    return False
+''',
+         'Try each possible pair, then check whether the remaining counts split into melds. That check is greedy from the lowest tile: counts[v] % 3 copies must start runs (three equal runs are the same tiles as three triplets), so subtract them from v + 1 and v + 2 or fail.'),
+        ('''from collections import Counter
+
+def _melds_only(counts: list[int]) -> bool:
+    """Can counts[1..9] (one suit) be split into triplets and runs of three?"""
+    counts = counts[:]
+    for value in range(1, 10):
+        runs = counts[value] % 3                # 3 equal runs = 3 triplets, so use runs only for the rest
+        if runs:
+            if value > 7 or counts[value + 1] < runs or counts[value + 2] < runs:
+                return False
+            counts[value + 1] -= runs
+            counts[value + 2] -= runs
+    return True
+
+
+def _suit_counts(tiles):
+    counts = [0] * 10
+    for tile in tiles:
+        counts[tile] += 1
+    return counts
+
+
+def _validate_numbers(tiles, size):
+    if len(tiles) != size or any(not isinstance(t, int) or not 1 <= t <= 9 for t in tiles):
+        raise ValueError(f"need {size} tiles from 1 to 9")
+    if max(Counter(tiles).values(), default=0) > 4:
+        raise ValueError("at most 4 copies of a tile")
+
+
+def is_winning(tiles: list[int]) -> bool:
+    """14 tiles = 4 melds (three equal, or three in a row) + 1 pair."""
+    _validate_numbers(tiles, 14)
+    counts = _suit_counts(tiles)
+    for pair in range(1, 10):
+        if counts[pair] >= 2:
+            counts[pair] -= 2
+            if _melds_only(counts):
+                return True
+            counts[pair] += 2
+    return False
+
+
+def winning_tiles(hand: list[int]) -> list[int]:
+    """Tiles that would complete a 13-tile hand (without a fifth copy)."""
+    _validate_numbers(hand, 13)
+    return [tile for tile in range(1, 10) if hand.count(tile) < 4 and is_winning(hand + [tile])]
+''',
+         'With is_winning() available, waiting tiles are a brute force over the 9 candidates: add each one (unless you already hold 4) and test. Nine checks of a tiny hand is instant.'),
+        (None,
+         "Suits are independent, so run the part 1 meld check per suit on that suit's counts; honors can only form triplets, so each honor count must be a multiple of 3. Seven pairs is a separate check up front. The pair loop is the same as before, over string tiles."),
+    ],
+    'g-merge-orders': [
+        ('''from collections import defaultdict, deque
+
+
+def _graph(sequences):
+    """Edges between neighbours in each sequence, and how many edges point at each item."""
+    after = defaultdict(set)
+    incoming = {}
+    for seq in sequences:
+        if len(set(seq)) != len(seq):
+            raise ValueError("an item repeats inside one sequence")
+        for item in seq:
+            incoming.setdefault(item, 0)
+        for a, b in zip(seq, seq[1:]):
+            if b not in after[a]:
+                after[a].add(b)
+                incoming[b] += 1
+    return after, incoming
+
+
+def can_merge(a: list[int], b: list[int]) -> bool:
+    """A merge exists exactly when the 'comes before' graph has no cycle (Kahn's algorithm)."""
+    after, incoming = _graph([a, b])
+    queue = deque(item for item, count in incoming.items() if count == 0)
+    placed = 0
+    while queue:
+        item = queue.popleft()
+        placed += 1
+        for nxt in after[item]:
+            incoming[nxt] -= 1
+            if incoming[nxt] == 0:
+                queue.append(nxt)
+    return placed == len(incoming)              # leftovers sit on a cycle
+''',
+         "Each list says 'neighbour a comes before b', so build a graph from adjacent pairs (an edge is added once even if several lists repeat it). A merge exists exactly when that graph has no cycle: Kahn's algorithm places every item or gets stuck."),
+        ('''import heapq
+from collections import defaultdict
+
+
+def _graph(sequences):
+    """Edges between neighbours in each sequence, and how many edges point at each item."""
+    after = defaultdict(set)
+    incoming = {}
+    for seq in sequences:
+        if len(set(seq)) != len(seq):
+            raise ValueError("an item repeats inside one sequence")
+        for item in seq:
+            incoming.setdefault(item, 0)
+        for a, b in zip(seq, seq[1:]):
+            if b not in after[a]:
+                after[a].add(b)
+                incoming[b] += 1
+    return after, incoming
+
+
+def merge_all(sequences: list[list[int]]) -> list[int] | None:
+    """The smallest-first order of every item that keeps each sequence's order, or None."""
+    after, incoming = _graph(sequences)
+    ready = [item for item, count in incoming.items() if count == 0]
+    heapq.heapify(ready)
+    order = []
+    while ready:
+        item = heapq.heappop(ready)
+        order.append(item)
+        for nxt in after[item]:
+            incoming[nxt] -= 1
+            if incoming[nxt] == 0:
+                heapq.heappush(ready, nxt)
+    return order if len(order) == len(incoming) else None   # leftovers: a cycle
+
+
+def can_merge(a: list[int], b: list[int]) -> bool:
+    """Is there one order of all items that keeps both lists' orders?"""
+    return merge_all([a, b]) is not None
+''',
+         "Producing the smallest merge is Kahn's algorithm with a min-heap of ready items. can_merge() now just checks that merge_all() didn't return None."),
+        (None,
+         "The order is unique when Kahn's algorithm never has a choice: exactly one ready item at every step (the LeetCode 444 idea). Stop as soon as two are ready, and also return None if a cycle leaves items unplaced."),
+    ],
 }
