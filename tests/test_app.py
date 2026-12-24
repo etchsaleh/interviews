@@ -392,3 +392,25 @@ def test_system_design_diagrams_reference_known_nodes_and_fit():
             lo, _, hi = num.partition("–")
             covered |= {str(i) for i in range(int(lo), int(hi or lo) + 1)}
         assert steps <= covered, (d["id"], steps - covered)  # each badge is explained below the diagram
+
+
+def test_part_steps_pass_their_parts():
+    """Each per-part solution passes every test up to its part (see problems/steps)."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).parent.parent / "tools"))
+    import check_steps
+    with_steps = [p for p in ALL_PROBLEMS if "steps" in p]
+    assert with_steps
+    failures = [f for p in with_steps for f in check_steps.check(p)]
+    assert not failures, failures
+    for p in with_steps:
+        assert len(p["steps"]) == len(p["parts"]) and p["steps"][-1]["code"] == p["solution"]
+        assert all(s["note"].strip() for s in p["steps"])
+
+
+def test_solution_api_returns_steps(client):
+    data = client.get("/api/solution/bb-cache-eviction").get_json()
+    assert len(data["steps"]) == 3 and data["steps"][-1]["code"] == data["solution"]
+    assert "steps" not in client.get("/api/solution/two-sum").get_json()
+    html = client.get("/problem/bb-cache-eviction").get_data(as_text=True)
+    assert 'data-tab="solution"' in html and "def _touch" not in html   # code only via the API

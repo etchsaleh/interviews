@@ -195,7 +195,10 @@ var PracticeLocal = (function () {
   }
 
   function solution(id) {
-    return content().then(function (all) { return { solution: (all.items[id] || {}).solution || "" }; });
+    return content().then(function (all) {
+      var item = all.items[id] || {};
+      return item.steps ? { solution: item.solution || "", steps: item.steps } : { solution: item.solution || "" };
+    });
   }
 
   return { post: post, solution: solution, warm: warm };

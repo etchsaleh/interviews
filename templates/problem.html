@@ -24,6 +24,7 @@
     <button class="tab practice-only" data-tab="tip">Coming from Java</button>
     <button class="tab" data-tab="tests">Tests{% if not problem.parts %} ({{ problem.tests|length }}){% endif %}</button>
     {% if problem.editorial %}<button class="tab practice-only" data-tab="editorial">Editorial</button>{% endif %}
+    {% if problem.has_steps %}<button class="tab practice-only" data-tab="solution">Solution</button>{% endif %}
   </div>
 
   <div class="tab-panel prose" id="tab-desc">
@@ -79,6 +80,18 @@
       {% endfor %}
       <p class="muted small">Editorials for later parts appear as you unlock them.</p>{% endif %}
     </div>
+  </div>
+  {% endif %}
+  {% if problem.has_steps %}
+  <div class="tab-panel walkthrough" id="tab-solution" hidden>
+    <div class="spoiler" id="walk-gate">
+      <p><strong>Watch the solution grow, part by part.</strong> Each part shows the whole program after that
+        part, the lines that changed since the previous part, and why. Interviewers expect exactly this: a
+        simple version first, then extend and refactor as each follow-up arrives.</p>
+      <p class="muted small">Try each part yourself first. Revealing a part also shows its requirements.</p>
+      <button class="primary" type="button" id="walk-start">Reveal part 1</button>
+    </div>
+    <div id="walk" hidden></div>
   </div>
   {% endif %}
   <div class="tab-panel" id="tab-tests" hidden>

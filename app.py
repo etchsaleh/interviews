@@ -83,6 +83,7 @@ def public_view(problem):
         "description": problem["description"],
         "needs_base_url": problem.get("needs_base_url", False),
         "java_tip": problem["java_tip"],
+        "has_steps": "steps" in problem,
         "starter": problem["starter"],
         "followups": problem.get("followups", []),
         "editorial": problem.get("editorial"),
@@ -462,7 +463,7 @@ def api_debug():
 @app.get("/api/solution/<problem_id>")
 def api_solution(problem_id):
     problem = BY_ID.get(problem_id) or DRILL_BY_ID.get(problem_id) or abort(404)
-    return jsonify({"solution": problem["solution"]})
+    return jsonify({"solution": problem["solution"], **({"steps": problem["steps"]} if "steps" in problem else {})})
 
 
 @app.get("/kits")

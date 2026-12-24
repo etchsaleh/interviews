@@ -1310,3 +1310,34 @@ a.link-button.primary:hover { background: var(--accent-hover); }
 .prose .flow-steps > li { padding-left: 0; }
 .prose .framework > li::marker, .prose .entity-list > li::marker, .prose .design-picker > li::marker, .prose .flow-steps > li::marker { content: none; }
 figure.diagram-wrap { margin: 0; }
+
+/* --------------------------------------------------------------- Solution walkthrough (multi-part) */
+.walkthrough .spoiler p { margin: 0 0 8px; }
+.walk-step { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); margin: 0 0 14px; overflow: hidden; }
+.walk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+.walk-head h3 { margin: 0; font-size: 14px; display: flex; align-items: baseline; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.walk-num { flex: none; font: 600 11px var(--sans); text-transform: uppercase; letter-spacing: .05em; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 10px; }
+.walk-title { color: var(--text); }
+.walk-stat { font: 600 12px var(--mono); }
+.walk-stat .add { color: var(--pass); font-weight: 600; }
+.walk-stat .del { color: var(--fail); font-weight: 600; }
+.walk-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.walk-seg button { height: 26px; padding: 0 9px; border: 0; border-radius: 0; background: var(--surface); color: var(--muted); font-size: 12px; box-shadow: none; }
+.walk-seg button + button { border-left: 1px solid var(--border); }
+.walk-seg button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.walk-load { height: 26px; font-size: 12px; }
+.walk-note { padding: 10px 14px; font-size: 13.5px; line-height: 1.55; color: var(--text-2); border-bottom: 1px solid var(--border); white-space: pre-line; }
+.walk-code { font: 12.5px/1.6 var(--mono); background: var(--code-bg); overflow-x: auto; padding: 6px 0; }
+.walk-line { display: grid; grid-template-columns: 38px 16px max-content; min-width: 100%; white-space: pre; }
+.walk-no { text-align: right; padding-right: 8px; color: var(--faint); user-select: none; font-size: 11px; }
+.walk-mark { color: var(--faint); user-select: none; text-align: center; font-weight: 700; }
+.walk-line.add { background: var(--pass-soft); }
+.walk-line.add .walk-mark { color: var(--pass); }
+.walk-line.del { background: var(--fail-soft); }
+.walk-line.del .walk-mark { color: var(--fail); }
+.walk-line.del .walk-src { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--fail) 55%, transparent); opacity: .75; }
+.walk-src { padding-right: 16px; }
+.walk-fold { display: block; width: 100%; height: auto; margin: 2px 0; padding: 3px 0 3px 62px; border: 0; border-radius: 0; text-align: left; background: var(--surface-2); color: var(--muted); font: 11.5px var(--mono); box-shadow: none; cursor: pointer; }
+.walk-fold:hover { color: var(--accent); background: var(--accent-soft); }
+.walk-more { margin: 4px 0 18px; }
+.walk-done { margin: 4px 2px 18px; }

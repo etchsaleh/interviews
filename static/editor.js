@@ -1028,7 +1028,170 @@ var PracticeEditor = (function () {
       resetParts();
       resetBoard("Reset to the starter code.");
     });
-    confirmClick(document.getElementById("btn-solution"), "Replace your code? Click again", function () {
+    // Multi-part problems with per-part solutions: "Show solution" opens the walkthrough instead.
+    var walkTab = document.querySelector('.tab[data-tab="solution"]');
+    if (problem.has_steps && walkTab) {
+      document.getElementById("btn-solution").addEventListener("click", function () {
+        walkTab.click();
+        startWalk();
+      });
+    }
+    function lineDiff(a, b) {
+      // Longest common subsequence over lines; returns [{op: " " | "+" | "-", text}] in order.
+      var n = a.length, m = b.length, i, j, dp = [];
+      for (i = 0; i <= n; i++) { dp.push(new Uint16Array(m + 1)); }
+      for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--)
+        dp[i][j] = a[i].trimEnd() === b[j].trimEnd() ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      var out = []; i = 0; j = 0;
+      while (i < n && j < m) {
+        if (a[i].trimEnd() === b[j].trimEnd()) { out.push({ op: " ", text: b[j] }); i++; j++; }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ op: "-", text: a[i] }); i++; }
+        else { out.push({ op: "+", text: b[j] }); j++; }
+      }
+      while (i < n) out.push({ op: "-", text: a[i++] });
+      while (j < m) out.push({ op: "+", text: b[j++] });
+      return out;
+    }
+    function codeLine(text) {
+      var span = document.createElement("span");
+      span.className = "walk-src";
+      if (window.hljs && text.trim()) span.innerHTML = window.hljs.highlight(text, { language: "python", ignoreIllegals: true }).value;
+      else span.textContent = text || " ";
+      return span;
+    }
+    function lineRow(r) {
+      var line = document.createElement("div");
+      line.className = "walk-line" + (r.op === "+" ? " add" : r.op === "-" ? " del" : "");
+      var no = document.createElement("span"); no.className = "walk-no"; no.textContent = r.no || "";
+      var mark = document.createElement("span"); mark.className = "walk-mark";
+      mark.textContent = r.op === "+" ? "+" : r.op === "-" ? "\u2212" : "";
+      line.appendChild(no); line.appendChild(mark); line.appendChild(codeLine(r.text));
+      return line;
+    }
+    function renderLines(box, rows, collapse) {
+      // rows: [{op, text, no}]. With `collapse`, long unchanged runs fold into a clickable row.
+      box.textContent = "";
+      var CONTEXT = 3, k = 0;
+      while (k < rows.length) {
+        if (!collapse || rows[k].op !== " ") { box.appendChild(lineRow(rows[k])); k++; continue; }
+        var end = k;
+        while (end < rows.length && rows[end].op === " ") end++;
+        var head = k === 0 ? 0 : CONTEXT, tail = end === rows.length ? 0 : CONTEXT;
+        if (end - k <= head + tail + 2) { for (; k < end; k++) box.appendChild(lineRow(rows[k])); continue; }
+        for (var h = 0; h < head; h++) box.appendChild(lineRow(rows[k + h]));
+        var hidden = rows.slice(k + head, end - tail);
+        var fold = document.createElement("button");
+        fold.type = "button"; fold.className = "walk-fold";
+        fold.textContent = "\u22ef " + hidden.length + " unchanged line" + (hidden.length === 1 ? "" : "s");
+        fold.addEventListener("click", (function (fold, hidden) {
+          return function () {
+            var frag = document.createDocumentFragment();
+            hidden.forEach(function (r) { frag.appendChild(lineRow(r)); });
+            fold.replaceWith(frag);
+          };
+        })(fold, hidden));
+        box.appendChild(fold);
+        for (var t = end - tail; t < end; t++) box.appendChild(lineRow(rows[t]));
+        k = end;
+      }
+    }
+    var walkData = null, walkKey = "walk:" + problem.id;
+    function revealed() { return Math.max(1, Math.min(+(store(walkKey) || 1), problem.parts.length)); }
+    function renderWalk() {
+      var box = document.getElementById("walk"), steps = walkData.steps, shown = revealed();
+      box.textContent = "";
+      steps.slice(0, shown).forEach(function (step, idx) {
+        var prev = idx ? steps[idx - 1].code.split("\n") : null, cur = step.code.split("\n");
+        var sec = document.createElement("section");
+        sec.className = "walk-step";
+        var head = document.createElement("div"); head.className = "walk-head";
+        var h = document.createElement("h3");
+        h.innerHTML = '<span class="walk-num"></span><span class="walk-title"></span>';
+        h.querySelector(".walk-num").textContent = "Part " + (idx + 1);
+        h.querySelector(".walk-title").textContent = problem.parts[idx].title;
+        head.appendChild(h);
+        var rows, added = 0, removed = 0;
+        if (prev) {
+          var no = 0;
+          rows = lineDiff(prev, cur).map(function (r) {
+            if (r.op !== "-") no++;
+            if (r.op === "+") added++; else if (r.op === "-") removed++;
+            return { op: r.op, text: r.text, no: r.op === "-" ? "" : no };
+          });
+          var stat = document.createElement("span"); stat.className = "walk-stat";
+          stat.innerHTML = '<b class="add"></b> <b class="del"></b>';
+          stat.querySelector(".add").textContent = "+" + added;
+          stat.querySelector(".del").textContent = "\u2212" + removed;
+          head.appendChild(stat);
+        }
+        var full = cur.map(function (t, n) { return { op: " ", text: t, no: n + 1 }; });
+        var seg = document.createElement("div"); seg.className = "walk-seg";
+        var code = document.createElement("div"); code.className = "walk-code";
+        function view(which) {
+          seg.querySelectorAll("button").forEach(function (b) { b.classList.toggle("active", b.dataset.view === which); });
+          if (which === "diff") renderLines(code, rows, true); else renderLines(code, full, false);
+        }
+        if (prev) {
+          [["diff", "Changes"], ["full", "Full code"]].forEach(function (v) {
+            var b = document.createElement("button"); b.type = "button"; b.dataset.view = v[0]; b.textContent = v[1];
+            b.addEventListener("click", function () { view(v[0]); });
+            seg.appendChild(b);
+          });
+          head.appendChild(seg);
+        }
+        var loadBtn = document.createElement("button");
+        loadBtn.type = "button"; loadBtn.className = "ghost small-btn walk-load";
+        loadBtn.textContent = "Load into editor";
+        confirmClick(loadBtn, "Replace your code? Click again", function () {
+          store(peekKey, "1");
+          editor.set(step.code);
+          if (nParts && unlocked() < idx + 1) { store(unlockKey, String(idx + 1)); renderParts(); renderTestList(); }
+        });
+        head.appendChild(loadBtn);
+        sec.appendChild(head);
+        var note = document.createElement("div"); note.className = "walk-note prose";
+        note.textContent = step.note;
+        sec.appendChild(note);
+        sec.appendChild(code);
+        box.appendChild(sec);
+        view(prev ? "diff" : "full");
+      });
+      if (shown < steps.length) {
+        var more = document.createElement("button");
+        more.type = "button"; more.className = "primary walk-more";
+        more.textContent = "Reveal part " + (shown + 1) + ": " + problem.parts[shown].title + " \u2192";
+        more.addEventListener("click", function () {
+          store(walkKey, String(shown + 1));
+          renderWalk();
+          var last = box.querySelectorAll(".walk-step")[shown];
+          if (last) last.scrollIntoView({ block: "start", behavior: "smooth" });
+        });
+        box.appendChild(more);
+      } else {
+        var done = document.createElement("p"); done.className = "muted small walk-done";
+        done.textContent = "That's the final solution. Reset the code and rebuild it from part 1 without looking.";
+        box.appendChild(done);
+      }
+    }
+    function startWalk() {
+      if (!problem.has_steps) return;
+      getSolution(problem.id).then(function (data) {
+        if (!data.steps) return;
+        walkData = data;
+        store(peekKey, "1");
+        if (!store(walkKey)) store(walkKey, "1");
+        document.getElementById("walk-gate").hidden = true;
+        document.getElementById("walk").hidden = false;
+        renderWalk();
+      });
+    }
+    var walkStart = document.getElementById("walk-start");
+    if (walkStart) {
+      walkStart.addEventListener("click", startWalk);
+      if (store(walkKey)) startWalk();   // already revealed on an earlier visit
+    }
+
+    if (!problem.has_steps) confirmClick(document.getElementById("btn-solution"), "Replace your code? Click again", function () {
       getSolution(problem.id).then(function (data) {
         store(peekKey, "1");
         editor.set(data.solution);

@@ -9,6 +9,7 @@ from problems.editorial_extras_b import EXTRAS as EXTRAS_B
 from problems.editorial_extras_c import EXTRAS as EXTRAS_C
 from problems.discussion_answers import DISCUSSION_ANSWERS
 from problems.extra_tests import EXTRA_TESTS
+from problems.steps import STEPS as PART_STEPS
 from problems.api import PROBLEMS as API_PROBLEMS
 from problems.focus import PROBLEMS as FOCUS
 from problems.google_a import PROBLEMS as GOOGLE_A
@@ -88,6 +89,14 @@ for problem_id, tests in EXTRA_TESTS.items():
 for problem_id, answers in DISCUSSION_ANSWERS.items():
     assert len(answers) == len(BY_ID[problem_id]["discussion"]), problem_id
     BY_ID[problem_id]["discussion_answers"] = answers
+
+
+for problem_id, steps in PART_STEPS.items():
+    problem = BY_ID[problem_id]
+    assert len(steps) == len(problem["parts"]), problem_id
+    assert steps[-1][0] is None, f"{problem_id}: the last part's code is the final solution"
+    problem["steps"] = [{"code": code if code is not None else problem["solution"], "note": note}
+                        for code, note in steps]
 
 
 assert len(BY_ID) == len(ALL_PROBLEMS), "duplicate problem ids"
