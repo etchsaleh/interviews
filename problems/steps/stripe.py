@@ -2133,4 +2133,364 @@ def process_events(events: list[str]) -> list[str]:
         (None,
          'A blocked-merchant set, filled by merchant_update events with a score of 80 or more and never emptied. The only rule it adds is an extra guard after the state check: an authorize for a blocked merchant is ignored. Captures and refunds still go through.'),
     ],
+    'stripe-usage-billing': [
+        ('''from collections import defaultdict
+
+
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    totals = defaultdict(int)
+    for row in subscriptions:
+        user, _sub, cost = row.split(",")
+        totals[user] += int(cost)
+    return [[user, str(totals[user])] for user in sorted(totals)]
+''',
+         'Group by user and sum. Sorting the user ids at the end gives deterministic output.'),
+        ('''from collections import defaultdict
+
+DAYS = 30   # every billing cycle; totals are kept multiplied by 30 so they stay whole
+
+
+def subscription_totals(subscriptions: list[str], changes: list[str]) -> dict[str, int]:
+    """Each user's subscription charge times 30 (exact: no rounding yet)."""
+    totals = defaultdict(int)
+    active = {}                                     # subscription id -> (user, cost, start day)
+    for row in subscriptions:
+        user, sub, cost = row.split(",")
+        totals[user] += 0
+        active[sub] = (user, int(cost), 1)
+    parsed = []
+    for row in changes:
+        user, old, new, cost, day = row.split(",")
+        parsed.append((int(day), user, old, new, int(cost)))
+    parsed.sort(key=lambda change: change[0])       # a chain's days strictly increase
+    for day, user, old, new, cost in parsed:
+        totals[user] += 0
+        if old != "-":                              # "-" adds a subscription without replacing one
+            _, old_cost, start = active.pop(old)
+            totals[user] += old_cost * (day - start)
+        active[new] = (user, cost, day)
+    for user, cost, start in active.values():       # still active at the end of day 30
+        totals[user] += cost * (DAYS + 1 - start)
+    return totals
+
+
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    totals = subscription_totals(subscriptions, changes)
+    return [[user, str(totals[user] // DAYS)] for user in sorted(totals)]   # floor once, at the end
+''',
+         'Proration needs exact fractions, so keep every total multiplied by 30 (cost x days is an integer) and floor once at the end with // 30. Track active subscriptions as id -> (user, cost, start day); sort changes by day so a chain is followed in order, close the old one at the change day and open the new one. Whatever is still active runs to day 31.'),
+        ('''from collections import defaultdict
+
+DAYS = 30   # every billing cycle; totals are kept multiplied by 30 so they stay whole
+
+
+def subscription_totals(subscriptions: list[str], changes: list[str]) -> dict[str, int]:
+    """Each user's subscription charge times 30 (exact: no rounding yet)."""
+    totals = defaultdict(int)
+    active = {}                                     # subscription id -> (user, cost, start day)
+    for row in subscriptions:
+        user, sub, cost = row.split(",")
+        totals[user] += 0
+        active[sub] = (user, int(cost), 1)
+    parsed = []
+    for row in changes:
+        user, old, new, cost, day = row.split(",")
+        parsed.append((int(day), user, old, new, int(cost)))
+    parsed.sort(key=lambda change: change[0])       # a chain's days strictly increase
+    for day, user, old, new, cost in parsed:
+        totals[user] += 0
+        if old != "-":                              # "-" adds a subscription without replacing one
+            _, old_cost, start = active.pop(old)
+            totals[user] += old_cost * (day - start)
+        active[new] = (user, cost, day)
+    for user, cost, start in active.values():       # still active at the end of day 30
+        totals[user] += cost * (DAYS + 1 - start)
+    return totals
+
+
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    totals = subscription_totals(subscriptions, changes)
+    quantities = defaultdict(int)                   # (user, product) -> total quantity
+    for row in usage:
+        user, product, quantity = row.split(",")
+        totals[user] += 0                           # a user with only zero usage still gets a row
+        quantities[user, product] += int(quantity)
+    prices = {}
+    for row in pricing:
+        product, price = row.split(",")
+        prices[product] = int(price)
+    for (user, product), quantity in quantities.items():
+        totals[user] += DAYS * quantity * prices[product]   # totals are kept times 30
+    return [[user, str(totals[user] // DAYS)] for user in sorted(totals)]
+''',
+         "Additions are a change with old id '-': skip the close step. Usage is summed per (user, product) first, then priced; it's added to the same times-30 totals so the single floor still applies. totals[user] += 0 makes sure every mentioned user gets a row."),
+        ('''from collections import defaultdict
+
+DAYS = 30   # every billing cycle; totals are kept multiplied by 30 so they stay whole
+
+
+def subscription_totals(subscriptions: list[str], changes: list[str]) -> dict[str, int]:
+    """Each user's subscription charge times 30 (exact: no rounding yet)."""
+    totals = defaultdict(int)
+    active = {}                                     # subscription id -> (user, cost, start day)
+    for row in subscriptions:
+        user, sub, cost = row.split(",")
+        totals[user] += 0
+        active[sub] = (user, int(cost), 1)
+    parsed = []
+    for row in changes:
+        user, old, new, cost, day = row.split(",")
+        parsed.append((int(day), user, old, new, int(cost)))
+    parsed.sort(key=lambda change: change[0])       # a chain's days strictly increase
+    for day, user, old, new, cost in parsed:
+        totals[user] += 0
+        if old != "-":                              # "-" adds a subscription without replacing one
+            _, old_cost, start = active.pop(old)
+            totals[user] += old_cost * (day - start)
+        active[new] = (user, cost, day)
+    for user, cost, start in active.values():       # still active at the end of day 30
+        totals[user] += cost * (DAYS + 1 - start)
+    return totals
+
+
+def tier_ladders(pricing: list[str]) -> dict[str, list[tuple[float, int]]]:
+    """Product -> [(upper bound, unit price)] sorted by bound; the unlimited tier is last."""
+    ladders = defaultdict(list)
+    for row in pricing:
+        fields = row.split(",")
+        product, price = fields[0], int(fields[-1])
+        bound = float("inf") if len(fields) == 2 or fields[1] == "INF" else int(fields[1])
+        ladders[product].append((bound, price))
+    for ladder in ladders.values():
+        ladder.sort()
+    return ladders
+
+
+def usage_charge(quantity: int, ladder: list[tuple[float, int]]) -> int:
+    """Each unit at the price of its own tier (marginal pricing)."""
+    charge, below = 0, 0                            # `below`: units already priced
+    for bound, price in ladder:
+        if quantity <= below:
+            break
+        units = min(quantity, bound) - below
+        charge += int(units) * price
+        below = bound
+    return charge
+
+
+def calculate_monthly_charges(subscriptions: list[str], changes: list[str],
+                              pricing: list[str], usage: list[str]) -> list[list[str]]:
+    totals = subscription_totals(subscriptions, changes)
+    quantities = defaultdict(int)                   # (user, product) -> total quantity
+    for row in usage:
+        user, product, quantity = row.split(",")
+        totals[user] += 0
+        quantities[user, product] += int(quantity)
+    ladders = tier_ladders(pricing)
+    for (user, product), quantity in quantities.items():
+        totals[user] += DAYS * usage_charge(quantity, ladders[product])
+    return [[user, str(totals[user] // DAYS)] for user in sorted(totals)]
+''',
+         "Tiered pricing replaces the flat price lookup. tier_ladders() sorts each product's (bound, price) rows with INF last; usage_charge() walks the ladder, pricing min(quantity, bound) - below units at each tier. Summing usage per (user, product) before charging, already done in part 3, is what keeps the ladder from restarting."),
+        (None,
+         "Part 5 asks for nothing new: it's the combined invoice, which the pieces already produce. Use it as a review: changes sorted by day, exact times-30 totals, usage summed then laddered, one floor per user, every user listed and sorted."),
+    ],
+    'stripe-bikemap': [
+        ('''import math
+import time
+
+
+class BikemapError(Exception):
+    pass
+
+
+class ApiError(BikemapError):
+    def __init__(self, status: int, message: str | None = None):
+        super().__init__(f"{status}: {message}" if message else str(status))
+        self.status, self.message = status, message
+
+
+class TransportError(BikemapError):
+    pass
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(a))
+
+
+# ---- part 1
+def load_ride(ride: dict) -> tuple[str, list[tuple[float, float]]]:
+    feature = next(f for f in ride["features"] if f["geometry"]["type"] == "LineString")
+    points = [(pos[1], pos[0]) for pos in feature["geometry"]["coordinates"]]   # [lon, lat(, ele)]
+    return feature["properties"]["name"], points
+
+
+def summary(ride: dict) -> str:
+    name, points = load_ride(ride)
+    lats, lons = [p[0] for p in points], [p[1] for p in points]
+    fmt = lambda lat, lon: f"{lat:.6f},{lon:.6f}"
+    return "\\n".join([
+        f"name: {name}",
+        f"points: {len(points)}",
+        f"start: {fmt(*points[0])}",
+        f"end: {fmt(*points[-1])}",
+        f"bbox: {fmt(min(lats), min(lons))},{fmt(max(lats), max(lons))}",
+    ])
+''',
+         "GeoJSON stores [lon, lat], so swap the order when loading and keep (lat, lon) everywhere else. Find the LineString feature rather than assuming it's first. Format with :.6f and build the bounding box from min and max of each axis."),
+        ('''import math
+import time
+
+
+class BikemapError(Exception):
+    pass
+
+
+class ApiError(BikemapError):
+    def __init__(self, status: int, message: str | None = None):
+        super().__init__(f"{status}: {message}" if message else str(status))
+        self.status, self.message = status, message
+
+
+class TransportError(BikemapError):
+    pass
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(a))
+
+
+# ---- part 1
+def load_ride(ride: dict) -> tuple[str, list[tuple[float, float]]]:
+    feature = next(f for f in ride["features"] if f["geometry"]["type"] == "LineString")
+    points = [(pos[1], pos[0]) for pos in feature["geometry"]["coordinates"]]   # [lon, lat(, ele)]
+    return feature["properties"]["name"], points
+
+
+def summary(ride: dict) -> str:
+    name, points = load_ride(ride)
+    lats, lons = [p[0] for p in points], [p[1] for p in points]
+    fmt = lambda lat, lon: f"{lat:.6f},{lon:.6f}"
+    return "\\n".join([
+        f"name: {name}",
+        f"points: {len(points)}",
+        f"start: {fmt(*points[0])}",
+        f"end: {fmt(*points[-1])}",
+        f"bbox: {fmt(min(lats), min(lons))},{fmt(max(lats), max(lons))}",
+    ])
+
+
+# ---- part 2
+def render_ride(client, ride: dict, api_key: str, *, width: int = 640, height: int = 480) -> tuple[str, bytes]:
+    _, points = load_ride(ride)
+    body = {"width": width, "height": height,
+            "paths": [{"points": [[lat, lon] for lat, lon in points]}]}
+    try:
+        response = client.post("/v1/render", json=body, headers={"X-Api-Key": api_key}, timeout=5)
+    except (ConnectionError, TimeoutError) as exc:
+        raise TransportError(str(exc)) from exc
+    if response.status_code != 200:
+        try:
+            message = response.json()["error"]["message"]
+        except Exception:                       # not JSON, or not the error shape
+            message = None
+        raise ApiError(response.status_code, message)
+    return response.headers["X-Render-Id"], response.content
+''',
+         'One request, three outcomes: 200 returns the render id and raw bytes, another status raises ApiError with the message if the body has one, and no response raises TransportError. Parse the error body defensively: it may not be JSON.'),
+        ('''import math
+import time
+
+
+class BikemapError(Exception):
+    pass
+
+
+class ApiError(BikemapError):
+    def __init__(self, status: int, message: str | None = None):
+        super().__init__(f"{status}: {message}" if message else str(status))
+        self.status, self.message = status, message
+
+
+class TransportError(BikemapError):
+    pass
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * 6_371_000 * math.asin(math.sqrt(a))
+
+
+# ---- part 1
+def load_ride(ride: dict) -> tuple[str, list[tuple[float, float]]]:
+    feature = next(f for f in ride["features"] if f["geometry"]["type"] == "LineString")
+    points = [(pos[1], pos[0]) for pos in feature["geometry"]["coordinates"]]   # [lon, lat(, ele)]
+    return feature["properties"]["name"], points
+
+
+def summary(ride: dict) -> str:
+    name, points = load_ride(ride)
+    lats, lons = [p[0] for p in points], [p[1] for p in points]
+    fmt = lambda lat, lon: f"{lat:.6f},{lon:.6f}"
+    return "\\n".join([
+        f"name: {name}",
+        f"points: {len(points)}",
+        f"start: {fmt(*points[0])}",
+        f"end: {fmt(*points[-1])}",
+        f"bbox: {fmt(min(lats), min(lons))},{fmt(max(lats), max(lons))}",
+    ])
+
+
+# ---- parts 2 and 3
+RETRYABLE = {500, 502, 503, 504}
+ATTEMPTS = 3
+
+
+def call(client, method: str, path: str, api_key: str, **kwargs):
+    """One API call with up to 3 attempts on 5xx or no response; never retries 4xx."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            response = getattr(client, method)(path, headers={"X-Api-Key": api_key}, timeout=5, **kwargs)
+        except (ConnectionError, TimeoutError) as exc:
+            if attempt == ATTEMPTS:
+                raise TransportError(str(exc)) from exc
+        else:
+            if response.status_code == 200:
+                return response
+            if response.status_code not in RETRYABLE or attempt == ATTEMPTS:
+                try:
+                    message = response.json()["error"]["message"]
+                except Exception:
+                    message = None
+                raise ApiError(response.status_code, message)
+        time.sleep(0.05)                            # short backoff before the next attempt
+
+
+def render_ride(client, ride: dict, api_key: str, *, width: int = 640, height: int = 480,
+                annotate: bool = False) -> tuple[str, bytes]:
+    _, points = load_ride(ride)
+    positions = [[lat, lon] for lat, lon in points]
+    path = {"points": positions}
+    body = {"width": width, "height": height, "paths": [path]}
+    if annotate:
+        path["colors"] = ["#e4572e", "#2e86ab"]     # segment k gets colors[k % 2]
+        body["markers"] = [{"at": positions[0], "kind": "start"}, {"at": positions[-1], "kind": "end"}]
+    response = call(client, "post", "/v1/render", api_key, json=body)
+    return response.headers["X-Render-Id"], response.content
+''',
+         'Retries apply to every call from now on, so move the request into call(client, method, path, ...): up to 3 attempts on 5xx or no response, a short sleep between, never on 4xx, raising as before when attempts run out. render_ride() then only builds the body; annotate adds a two-colour list (the API cycles it) and start and end markers.'),
+        (None,
+         "Pagination reuses call() with method 'get', following next_page_token until None. usable() validates each record (bool is an int subclass, so exclude it explicitly). For each point, min() over (distance, id, landmark) tuples gives nearest-then-lowest-id in one go."),
+    ],
 }
