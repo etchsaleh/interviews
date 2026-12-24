@@ -1241,4 +1241,359 @@ class JobQueue:
         (None,
          "Timeouts are another lazy heap: (deadline, start, job_id) pushed when a job starts. Every public method first calls _expire(timestamp), which fails the jobs whose deadline has passed through the same _finish() path as complete(ok=False), in deadline order. Stats come from a Counter maintained in _set_state(), so they're O(1)."),
     ],
+    'mp-durable-cache': [
+        ('''import json
+from collections import OrderedDict
+
+
+class LRUCache:
+    """Memoizes func(*args, **kwargs) results, evicting the least recently used entry."""
+
+    def __init__(self, capacity: int):
+        self.capacity = capacity
+        self.cache = OrderedDict()
+
+    def generate_key(self, func, *args, **kwargs):
+        # JSON with sorted keys: hashable, independent of kwarg order, works for lists/dicts,
+        # and keeps positional and keyword arguments apart.
+        return (
+            func.__name__,
+            json.dumps(args, sort_keys=True, default=repr),
+            json.dumps(kwargs, sort_keys=True, default=repr),
+        )
+
+    def call(self, func, *args, **kwargs):
+        key = self.generate_key(func, *args, **kwargs)
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+        value = func(*args, **kwargs)
+        self.cache[key] = value
+        if len(self.cache) > self.capacity:
+            self.cache.popitem(last=False)
+        return value
+''',
+         'The starter key has three bugs: kwargs values without their names (f(a=1) and f(b=1) collide), positional and keyword arguments mixed together (f(1) and f(a=1) collide), and unhashable lists or dicts crash the dict lookup. Serialising args and kwargs separately with json.dumps(sort_keys=True) fixes all three and ignores kwarg order.'),
+        ('''import json
+import os
+from collections import OrderedDict
+
+
+class LRUCache:
+    """Memoizes func(*args, **kwargs) results, evicting the least recently used entry.
+
+    With a log_path, every access is appended to a JSON-lines log so the cache (values and
+    LRU order) survives a crash.
+    """
+
+    def __init__(self, capacity: int, log_path: str | None = None):
+        self.capacity = capacity
+        self.cache = OrderedDict()
+        self.log_path = log_path
+        self._log = None
+        if log_path:
+            self._replay()
+            self._log = open(log_path, "a", encoding="utf-8")
+
+    def generate_key(self, func, *args, **kwargs):
+        # JSON with sorted keys: hashable, independent of kwarg order, works for lists/dicts,
+        # and keeps positional and keyword arguments apart.
+        return (
+            func.__name__,
+            json.dumps(args, sort_keys=True, default=repr),
+            json.dumps(kwargs, sort_keys=True, default=repr),
+        )
+
+    def call(self, func, *args, **kwargs):
+        key = self.generate_key(func, *args, **kwargs)
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            self._append({"k": list(key)})  # a hit only needs to record recency
+            return self.cache[key]
+        value = func(*args, **kwargs)
+        self._store(key, value)
+        self._append({"k": list(key), "v": value})
+        return value
+
+    # -- internals ---------------------------------------------------------------
+    def _store(self, key, value):
+        self.cache[key] = value
+        self.cache.move_to_end(key)
+        if len(self.cache) > self.capacity:
+            self.cache.popitem(last=False)
+
+    def _append(self, record):
+        if self._log:
+            self._log.write(json.dumps(record) + "\\n")
+            self._log.flush()
+            os.fsync(self._log.fileno())
+
+    def _replay(self):
+        if not os.path.exists(self.log_path):
+            return
+        with open(self.log_path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    record = json.loads(line)
+                    key = tuple(record["k"])
+                except (ValueError, KeyError, TypeError):
+                    continue  # torn write from a crash
+                if "v" in record:
+                    self._store(key, record["v"])
+                elif key in self.cache:
+                    self.cache.move_to_end(key)
+''',
+         "Durability with O(1) cost per call is an append-only log: one JSON line per access, flushed and fsynced before returning. A miss logs the value; a hit logs only the key, because recency is all that changed. Recovery replays the log through the same _store() and move_to_end() logic, so LRU order comes back exactly; a line that doesn't parse is a torn write and is skipped."),
+        (None,
+         'Compaction rewrites the log as one line per live entry in LRU-to-MRU order, which replays to the same state. Write it to a temp file, fsync, then os.replace() it over the log: the swap is atomic, so a crash leaves either the old log or the new one, never half of each.'),
+    ],
+    'mp-ip-iterator': [
+        ('''def ip_to_int(ip: str) -> int:
+    a, b, c, d = (int(x) for x in ip.split("."))
+    return (a << 24) | (b << 16) | (c << 8) | d
+
+
+def int_to_ip(n: int) -> str:
+    return ".".join(str((n >> shift) & 255) for shift in (24, 16, 8, 0))
+
+
+class IPV4Iterator:
+    def __init__(self, ip: str) -> None:
+        self.current = ip_to_int(ip)           # work with a 32-bit integer, not 4 octets
+
+    def __iter__(self) -> "IPV4Iterator":
+        return self
+
+    def __next__(self) -> str:
+        if self.current > 0xFFFFFFFF:
+            raise StopIteration
+        ip = int_to_ip(self.current)
+        self.current += 1
+        return ip
+''',
+         'Convert the dotted quad to a 32-bit integer once; incrementing an integer is trivial, while carrying across octets by hand is where bugs live. __next__ formats the current value and stops past 255.255.255.255.'),
+        ('''def ip_to_int(ip: str) -> int:
+    a, b, c, d = (int(x) for x in ip.split("."))
+    return (a << 24) | (b << 16) | (c << 8) | d
+
+
+def int_to_ip(n: int) -> str:
+    return ".".join(str((n >> shift) & 255) for shift in (24, 16, 8, 0))
+
+
+class IPV4Iterator:
+    def __init__(self, ip: str, reverse: bool = False) -> None:
+        self.current = ip_to_int(ip)
+        self.low, self.high = 0, 0xFFFFFFFF
+        self.delta = -1 if reverse else 1
+
+    def __iter__(self) -> "IPV4Iterator":
+        return self
+
+    def __next__(self) -> str:
+        if not self.low <= self.current <= self.high:   # one check covers both directions
+            raise StopIteration
+        ip = int_to_ip(self.current)
+        self.current += self.delta
+        return ip
+''',
+         "Generalise to a direction and bounds: delta is +1 or -1, and one 'low <= current <= high' check stops both ways. That shape is what the next parts plug into."),
+        ('''def ip_to_int(ip: str) -> int:
+    a, b, c, d = (int(x) for x in ip.split("."))
+    return (a << 24) | (b << 16) | (c << 8) | d
+
+
+def int_to_ip(n: int) -> str:
+    return ".".join(str((n >> shift) & 255) for shift in (24, 16, 8, 0))
+
+
+class IPV4Iterator:
+    def __init__(self, ip_or_cidr: str, reverse: bool = False) -> None:
+        ip, _, prefix = ip_or_cidr.partition("/")
+        self.current = ip_to_int(ip)
+        if prefix:
+            host_bits = 32 - int(prefix)
+            network = self.current & ((0xFFFFFFFF << host_bits) & 0xFFFFFFFF)
+            self.low, self.high = network, network + (1 << host_bits) - 1
+        else:
+            self.low, self.high = 0, 0xFFFFFFFF
+        self.delta = -1 if reverse else 1
+
+    def __iter__(self) -> "IPV4Iterator":
+        return self
+
+    def __next__(self) -> str:
+        if not self.low <= self.current <= self.high:
+            raise StopIteration
+        ip = int_to_ip(self.current)
+        self.current += self.delta
+        return ip
+''',
+         "A CIDR block only changes the bounds: mask off the host bits for the network address, and the broadcast is network + 2^host_bits - 1. The iteration code doesn't change."),
+        ('''def ip_to_int(ip: str) -> int:
+    a, b, c, d = (int(x) for x in ip.split("."))
+    return (a << 24) | (b << 16) | (c << 8) | d
+
+
+def int_to_ip(n: int) -> str:
+    return ".".join(str((n >> shift) & 255) for shift in (24, 16, 8, 0))
+
+
+class IPV4Iterator:
+    def __init__(self, ip_or_cidr: str, reverse: bool = False, step: int = 1) -> None:
+        if step <= 0:
+            raise ValueError("step must be positive")
+        ip, _, prefix = ip_or_cidr.partition("/")
+        self.current = ip_to_int(ip)
+        if prefix:
+            host_bits = 32 - int(prefix)
+            network = self.current & ((0xFFFFFFFF << host_bits) & 0xFFFFFFFF)
+            self.low, self.high = network, network + (1 << host_bits) - 1
+        else:
+            self.low, self.high = 0, 0xFFFFFFFF
+        self.delta = -step if reverse else step
+
+    def __iter__(self) -> "IPV4Iterator":
+        return self
+
+    def __next__(self) -> str:
+        if not self.low <= self.current <= self.high:
+            raise StopIteration
+        ip = int_to_ip(self.current)
+        self.current += self.delta
+        return ip
+
+    def next_batch(self, size: int) -> list[str]:
+        batch = []
+        for _ in range(size):
+            try:
+                batch.append(next(self))
+            except StopIteration:
+                break
+        return batch
+''',
+         'Step is the size of delta, and the same bounds check stops before overshooting. next_batch() just calls next() up to size times and stops early at StopIteration.'),
+        (None,
+         "Greedy from the low end: the largest block that can start at low is limited by low's alignment (its lowest set bit, low & -low) and by how many addresses are left. Halve until it fits, emit it, and move on. The prefix length is 33 minus the size's bit length."),
+    ],
+    'mp-monster-battle': [
+        ('''class Monster:
+    def __init__(self, name: str, health: int, attack: int):
+        self.name = name
+        self.health = health
+        self.attack = attack
+
+    def is_alive(self) -> bool:
+        return self.health > 0
+
+    def take_damage(self, damage: int) -> None:
+        self.health -= damage
+
+
+class Team:
+    def __init__(self, name: str, monsters: list[Monster]):
+        self.name = name
+        self.monsters = monsters
+
+    def get_first_alive(self) -> Monster | None:
+        return next((m for m in self.monsters if m.is_alive()), None)
+
+    def is_defeated(self) -> bool:
+        return not any(m.is_alive() for m in self.monsters)
+
+
+def battle(team_a: Team, team_b: Team) -> list[str]:
+    events = [f"Battle begins: {team_a.name} vs {team_b.name}"]
+    attacking, defending = team_a, team_b
+    while not team_a.is_defeated() and not team_b.is_defeated():
+        attacker, defender = attacking.get_first_alive(), defending.get_first_alive()
+        defender.take_damage(attacker.attack)
+        outcome = (f"{defender.name} has {defender.health} HP remaining." if defender.is_alive()
+                   else f"{defender.name} is eliminated!")
+        events.append(f"{attacker.name} attacks {defender.name} for {attacker.attack} damage. {outcome}")
+        attacking, defending = defending, attacking    # alternate turns
+
+    winner = team_a if team_b.is_defeated() else team_b
+    events.append(f"Battle ends: {winner.name} wins!")
+    return events
+''',
+         "Small classes with one job each: Monster holds its own health, Team answers who's next and whether it's beaten, and battle() just alternates turns and writes the log. Swapping attacking and defending each turn avoids duplicating the turn logic."),
+        ('''from enum import Enum
+
+
+class MonsterType(Enum):
+    FIRE = "Fire"
+    WATER = "Water"
+    GRASS = "Grass"
+    ELECTRIC = "Electric"
+
+
+# (attacker type, defender type) -> damage multiplier; anything missing is 1x
+TYPE_CHART = {
+    (MonsterType.FIRE, MonsterType.GRASS): 2.0,
+    (MonsterType.FIRE, MonsterType.WATER): 0.5,
+    (MonsterType.WATER, MonsterType.FIRE): 2.0,
+    (MonsterType.WATER, MonsterType.GRASS): 0.5,
+    (MonsterType.GRASS, MonsterType.WATER): 2.0,
+    (MonsterType.GRASS, MonsterType.FIRE): 0.5,
+    (MonsterType.ELECTRIC, MonsterType.WATER): 2.0,
+}
+
+
+class Monster:
+    def __init__(self, name: str, health: int, attack: int, monster_type: MonsterType | None = None):
+        self.name = name
+        self.health = health
+        self.attack = attack
+        self.monster_type = monster_type
+
+    def is_alive(self) -> bool:
+        return self.health > 0
+
+    def take_damage(self, damage: int) -> None:
+        self.health -= damage
+
+    def calculate_damage(self, defender: "Monster") -> int:
+        multiplier = TYPE_CHART.get((self.monster_type, defender.monster_type), 1.0)
+        return int(self.attack * multiplier)
+
+
+class Team:
+    def __init__(self, name: str, monsters: list[Monster]):
+        self.name = name
+        self.monsters = monsters
+
+    def get_first_alive(self) -> Monster | None:
+        return next((m for m in self.monsters if m.is_alive()), None)
+
+    def is_defeated(self) -> bool:
+        return not any(m.is_alive() for m in self.monsters)
+
+
+def battle(team_a: Team, team_b: Team) -> list[str]:
+    events = [f"Battle begins: {team_a.name} vs {team_b.name}"]
+    attacking, defending = team_a, team_b
+    while not team_a.is_defeated() and not team_b.is_defeated():
+        attacker, defender = attacking.get_first_alive(), defending.get_first_alive()
+        damage = attacker.calculate_damage(defender)
+        defender.take_damage(damage)
+
+        note = ""
+        if damage > attacker.attack:
+            note = " (Super effective!)"
+        elif damage < attacker.attack:
+            note = " (Not very effective...)"
+        outcome = (f"{defender.name} has {defender.health} HP remaining." if defender.is_alive()
+                   else f"{defender.name} is eliminated!")
+        events.append(f"{attacker.name} attacks {defender.name} for {damage} damage{note}. {outcome}")
+        attacking, defending = defending, attacking
+
+    winner = team_a if team_b.is_defeated() else team_b
+    events.append(f"Battle ends: {winner.name} wins!")
+    return events
+''',
+         'Damage now depends on both monsters, so it moves onto Monster as calculate_damage(), driven by a TYPE_CHART dict keyed by (attacker type, defender type) with 1x as the default. An enum keeps the types closed. The note in the log compares the damage with the base attack.'),
+        (None,
+         'Smart targeting is a choice of attacker, so it belongs on Team: get_best_attacker() is max() over the living monsters by damage to the defender, and max() keeps the first of equal values, which is the required tie-break. battle() picks one or the other attacker based on the flag.'),
+    ],
 }
