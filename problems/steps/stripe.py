@@ -1081,4 +1081,757 @@ def validate_businesses(csv_data: str) -> str:
                "or None, keeping the checks in the same order (the first failure wins). Both public "
                "functions are now one-liners over check(), and validate_businesses keeps its output."),
     ],
+    "stripe-transaction-fees": [
+        ('''HEADER = "id,transaction_type,payment_provider,fee"
+STANDARD = {"card": (0.029, 30), "klarna": (0.035, 50), "bank_transfer": (0.008, 0)}
+
+
+def _rows(csv_data: str):
+    """Yield each record as a dict keyed by the header's column names (any column order)."""
+    lines = [line for line in csv_data.strip().splitlines() if line.strip()]
+    if not lines:
+        return
+    columns = [name.strip() for name in lines[0].split(",")]
+    for line in lines[1:]:
+        yield dict(zip(columns, (field.strip() for field in line.split(","))))
+
+
+def _line(row: dict, fee: int) -> str:
+    return f"{row['id']},{row['transaction_type']},{row['payment_provider']},{fee}"
+
+
+def basic_fees(csv_data: str) -> str:
+    out = [HEADER]
+    for row in _rows(csv_data):
+        rate, fixed = STANDARD[row["payment_provider"]]
+        out.append(_line(row, int(int(row["amount"]) * rate + fixed)))   # int() floors a positive fee
+    return "\\n".join(out)
+''', "Read the header to map column names to positions (the order isn't fixed), so each "
+     "row becomes a dict. A rate table keyed by provider, int() to round a positive fee down, "
+     "and _line() for the output format."),
+        ('''HEADER = "id,transaction_type,payment_provider,fee"
+STANDARD = {"card": (0.029, 30), "klarna": (0.035, 50), "bank_transfer": (0.008, 0)}
+IRELAND = {"card": (0.019, 20), "klarna": (0.025, 40)}
+
+
+def _rows(csv_data: str):
+    """Yield each record as a dict keyed by the header's column names (any column order)."""
+    lines = [line for line in csv_data.strip().splitlines() if line.strip()]
+    if not lines:
+        return
+    columns = [name.strip() for name in lines[0].split(",")]
+    for line in lines[1:]:
+        yield dict(zip(columns, (field.strip() for field in line.split(","))))
+
+
+def _line(row: dict, fee: int) -> str:
+    return f"{row['id']},{row['transaction_type']},{row['payment_provider']},{fee}"
+
+
+def basic_fees(csv_data: str) -> str:
+    out = [HEADER]
+    for row in _rows(csv_data):
+        rate, fixed = STANDARD[row["payment_provider"]]
+        out.append(_line(row, int(int(row["amount"]) * rate + fixed)))   # int() floors a positive fee
+    return "\\n".join(out)
+
+
+def get_fee_config(country: str, provider: str) -> tuple[float, int]:
+    if country == "ie" and provider in IRELAND:
+        return IRELAND[provider]
+    return STANDARD[provider]
+
+
+def conditional_fees(csv_data: str) -> str:
+    out = [HEADER]
+    for row in _rows(csv_data):
+        fee = 0
+        if row["status"] == "payment_completed":
+            rate, fixed = get_fee_config(row["buyer_country"], row["payment_provider"])
+            fee = int(int(row["amount"]) * rate + fixed)
+        out.append(_line(row, fee))
+    return "\\n".join(out)
+''', "Two independent rules: the status decides whether there's a fee at all, and "
+     "get_fee_config() decides the rate. Keeping them apart is what the prompt asks for, and "
+     "it means part 3 only has to change where the rates come from."),
+        (None, "Rates now come from the caller's table, with two fallbacks (unknown country, then a "
+               "provider missing from a country). The discount depends on how many completed "
+               "transactions the merchant has had so far, so keep a running count per merchant and "
+               "look up the tier for count + 1 before incrementing. Discount first, then round down."),
+    ],
+    "stripe-split-tender": [
+        ('''def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]:
+    cards = {}                                   # customer -> [card_id, balance] (one card each)
+    out = []
+    for event in events:
+        fields = event.split(",")
+        if fields[1] == "ADD_GIFTCARD":
+            _, _, customer, card_id, amount = fields[:5]
+            card = cards.setdefault(customer, [card_id, 0])
+            card[1] += int(amount)
+            out.append("")
+        elif fields[1] == "CHARGE":
+            _, _, charge_id, customer, amount, zip_code = fields
+            amount = int(amount)
+            card_id, balance = cards.get(customer, [None, 0])
+            take = min(balance, amount)          # gift card first
+            if take:
+                cards[customer][1] -= take
+                out.append(f"{amount - take},{card_id}:{take}")
+            else:
+                out.append(str(amount))
+        else:
+            out.append("")
+    return out
+''', "One card per customer, so a dict of [card_id, balance] is enough. A charge takes "
+     "min(balance, amount) from the gift card and the rest goes to the credit card; the output "
+     "only lists the card when it was actually debited."),
+        ('''from collections import defaultdict
+from dataclasses import dataclass
+
+NEVER = float("inf")   # valid_before of a card that doesn't expire
+
+
+@dataclass
+class GiftCard:
+    card_id: str
+    balance: int
+    valid_before: float
+
+
+class SplitTender:
+    def __init__(self):
+        self.cards: dict[str, list[GiftCard]] = defaultdict(list)  # customer -> cards
+
+    def add_gift_card(self, customer: str, card_id: str, amount: int, valid_before: float) -> str:
+        self.cards[customer].append(GiftCard(card_id, amount, valid_before))
+        return ""
+
+    def charge(self, now: int, charge_id: str, customer: str, amount: int, zip_code: str) -> str:
+        valid = [card for card in self.cards[customer] if now < card.valid_before]
+        self.cards[customer] = valid                     # expired balances are gone for good
+        used = {}
+        remaining = amount
+        for card in sorted(valid, key=lambda c: (c.valid_before, c.card_id)):
+            if remaining == 0:
+                break
+            take = min(card.balance, remaining)
+            if take:
+                card.balance -= take
+                remaining -= take
+                used[card.card_id] = take
+        return ",".join([str(remaining)] + [f"{cid}:{amt}" for cid, amt in sorted(used.items())])
+
+
+def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]:
+    tender = SplitTender()
+    out = []
+    for event in events:
+        fields = event.split(",")
+        kind = fields[1]
+        if kind == "ADD_GIFTCARD":
+            _, _, customer, card_id, amount, *rest = fields
+            valid_before = int(rest[0]) if rest and rest[0] else NEVER
+            out.append(tender.add_gift_card(customer, card_id, int(amount), valid_before))
+        elif kind == "CHARGE":
+            now, _, charge_id, customer, amount, zip_code = fields
+            out.append(tender.charge(int(now), charge_id, customer, int(amount), zip_code))
+        else:
+            out.append("")
+    return out
+''', "Several cards with expiry and an ordering rule: time for a GiftCard dataclass and a "
+     "SplitTender class holding the state, with process_events() reduced to parsing. Drop "
+     "expired cards first, then drain the rest sorted by (valid_before, card_id); a missing "
+     "expiry is infinity, so it sorts last. Output is sorted by card id, not usage order."),
+        ('''import bisect
+from collections import defaultdict
+from dataclasses import dataclass
+from fractions import Fraction
+
+NEVER = float("inf")   # valid_before of a card that doesn't expire
+
+
+@dataclass
+class GiftCard:
+    card_id: str
+    balance: int
+    valid_before: float
+
+
+class SplitTender:
+    def __init__(self, surcharge_rates: list[str]):
+        ranges = []
+        for entry in surcharge_rates:
+            zips, rate = entry.split(":")
+            low, high = zips.split("-")
+            ranges.append((int(low), int(high), Fraction(rate)))   # Fraction("0.05"): exact
+        ranges.sort()
+        self.range_starts = [low for low, _, _ in ranges]
+        self.ranges = ranges
+        self.cards: dict[str, list[GiftCard]] = defaultdict(list)  # customer -> cards
+
+    def rate_for(self, zip_code: str) -> Fraction:
+        z = int(zip_code)
+        i = bisect.bisect_right(self.range_starts, z) - 1
+        if i >= 0 and z <= self.ranges[i][1]:
+            return self.ranges[i][2]
+        return Fraction(0)
+
+    def add_gift_card(self, customer: str, card_id: str, amount: int, valid_before: float) -> str:
+        self.cards[customer].append(GiftCard(card_id, amount, valid_before))
+        return ""
+
+    def charge(self, now: int, charge_id: str, customer: str, amount: int, zip_code: str) -> str:
+        valid = [card for card in self.cards[customer] if now < card.valid_before]
+        self.cards[customer] = valid                     # expired balances are gone for good
+        used = {}
+        remaining = amount
+        for card in sorted(valid, key=lambda c: (c.valid_before, c.card_id)):
+            if remaining == 0:
+                break
+            take = min(card.balance, remaining)
+            if take:
+                card.balance -= take
+                remaining -= take
+                used[card.card_id] = take
+        card_total = int(remaining * (1 + self.rate_for(zip_code)))   # surcharge: card part only
+        return ",".join([str(card_total)] + [f"{cid}:{amt}" for cid, amt in sorted(used.items())])
+
+
+def process_events(events: list[str], surcharge_rates: list[str]) -> list[str]:
+    tender = SplitTender(surcharge_rates)
+    out = []
+    for event in events:
+        fields = event.split(",")
+        kind = fields[1]
+        if kind == "ADD_GIFTCARD":
+            _, _, customer, card_id, amount, *rest = fields
+            valid_before = int(rest[0]) if rest and rest[0] else NEVER
+            out.append(tender.add_gift_card(customer, card_id, int(amount), valid_before))
+        elif kind == "CHARGE":
+            now, _, charge_id, customer, amount, zip_code = fields
+            out.append(tender.charge(int(now), charge_id, customer, int(amount), zip_code))
+        else:
+            out.append("")
+    return out
+''', "Surcharge ranges are sorted and non-overlapping, so bisect on their starts finds the "
+     "candidate range in O(log n). Fraction('0.05') keeps the rate exact, so "
+     "remaining * (1 + rate) has no float error before rounding. Only the credit-card part is "
+     "surcharged."),
+        (None, "A refund needs to know what the charge put on the credit card, so charge() now records "
+               "(customer, card total) per charge id. Refund to the card first, capped at that total; "
+               "the rest becomes a non-expiring REFUND_<id> gift card via add_gift_card(), which the "
+               "part 2 ordering already places after the expiring cards."),
+    ],
+    "stripe-ledger": [
+        ('''import heapq
+
+SETTLE_DELAY = {"WIRE": 0, "ACH": 1}   # days after submission
+
+
+class Ledger:
+    def __init__(self) -> None:
+        self.balances: dict[str, int] = {}                  # settled balance per account
+        self.pending: list[tuple[int, int, str, int]] = []  # (settle day, seq, account, amount)
+        self.seq = 0
+
+    def init(self, account: str, balance: int) -> None:
+        self.balances.setdefault(account, balance)          # only the first INIT counts
+
+    def fund(self, day: int, account: str, method: str, amount: int) -> None:
+        if account not in self.balances:
+            return
+        self.seq += 1
+        heapq.heappush(self.pending, (day + SETTLE_DELAY[method], self.seq, account, amount))
+
+    def balance(self, day: int, account: str) -> str:
+        while self.pending and self.pending[0][0] <= day:   # settle everything due by today
+            _, _, settled_account, amount = heapq.heappop(self.pending)
+            self.balances[settled_account] += amount
+        return str(self.balances[account]) if account in self.balances else "FAILURE"
+
+
+def process_ledger(commands: list[str]) -> str:
+    ledger = Ledger()
+    results = []
+    for command in commands:
+        parts = command.split()
+        if parts[0] == "INIT":
+            ledger.init(parts[1], int(parts[-1]))           # also accepts INIT acct USD 100
+        elif parts[0] == "FUND":
+            ledger.fund(int(parts[1]), parts[2], parts[3], int(parts[4]))
+        elif parts[0] == "BALANCE":
+            results.append(ledger.balance(int(parts[1]), parts[2]))
+    return ",".join(results)
+''', "Funding settles in the future, so keep pending amounts in a min-heap by settlement "
+     "day (a sequence number keeps ties stable) and move everything due into balances when a "
+     "BALANCE asks. A Ledger class keeps the parsing loop thin."),
+        ('''import heapq
+
+
+def is_weekend(day: int) -> bool:
+    return day % 7 in (6, 0)            # day 1 is Monday
+
+
+def next_business_day(day: int) -> int:
+    """The first business day strictly after `day`."""
+    day += 1
+    while is_weekend(day):
+        day += 1
+    return day
+
+
+def effective_day(method: str, day: int) -> int:
+    if method != "STABLECOIN" and is_weekend(day):
+        return next_business_day(day)    # a weekend WIRE or ACH counts from Monday
+    return day
+
+
+def settlement_day(method: str, effective: int) -> int:
+    return next_business_day(effective) if method == "ACH" else effective
+
+
+class Ledger:
+    def __init__(self) -> None:
+        self.balances: dict[str, int] = {}                  # settled balance per account
+        self.pending: list[tuple[int, int, str, int]] = []  # (settle day, seq, account, amount)
+        self.seq = 0
+
+    def init(self, account: str, balance: int) -> None:
+        self.balances.setdefault(account, balance)          # only the first INIT counts
+
+    def fund(self, day: int, account: str, method: str, amount: int) -> None:
+        if account not in self.balances:
+            return
+        self.seq += 1
+        settle = settlement_day(method, effective_day(method, day))
+        heapq.heappush(self.pending, (settle, self.seq, account, amount))
+
+    def balance(self, day: int, account: str) -> str:
+        while self.pending and self.pending[0][0] <= day:   # settle everything due by today
+            _, _, settled_account, amount = heapq.heappop(self.pending)
+            self.balances[settled_account] += amount
+        return str(self.balances[account]) if account in self.balances else "FAILURE"
+
+
+def process_ledger(commands: list[str]) -> str:
+    ledger = Ledger()
+    results = []
+    for command in commands:
+        parts = command.split()
+        if parts[0] == "INIT":
+            ledger.init(parts[1], int(parts[-1]))           # also accepts INIT acct USD 100
+        elif parts[0] == "FUND":
+            ledger.fund(int(parts[1]), parts[2], parts[3], int(parts[4]))
+        elif parts[0] == "BALANCE":
+            results.append(ledger.balance(int(parts[1]), parts[2]))
+    return ",".join(results)
+''', "The calendar rules go into small pure helpers: is_weekend(), next_business_day(), "
+     "effective_day() (when the request counts as submitted) and settlement_day() (when it "
+     "lands). Keeping 'effective' and 'settlement' separate is the key: part 3 changes the "
+     "first and part 4 counts limits on it."),
+        ('''import heapq
+
+CUTOFF_HOUR = {"WIRE": 17, "ACH": 20}
+
+
+def is_weekend(day: int) -> bool:
+    return day % 7 in (6, 0)            # day 1 is Monday
+
+
+def next_business_day(day: int) -> int:
+    """The first business day strictly after `day`."""
+    day += 1
+    while is_weekend(day):
+        day += 1
+    return day
+
+
+def parse_time(text: str) -> tuple[int, int]:
+    day, _, hour = text.partition(",")   # "5" or "5,16"
+    return int(day), int(hour or 0)
+
+
+def effective_day(method: str, day: int, hour: int) -> int:
+    if method == "STABLECOIN":
+        return day                       # no cutoffs, no weekends
+    if is_weekend(day) or hour >= CUTOFF_HOUR[method]:
+        return next_business_day(day)
+    return day
+
+
+def settlement_day(method: str, effective: int) -> int:
+    return next_business_day(effective) if method == "ACH" else effective
+
+
+class Ledger:
+    def __init__(self) -> None:
+        self.balances: dict[str, int] = {}                  # settled balance per account
+        self.pending: list[tuple[int, int, str, int]] = []  # (settle day, seq, account, amount)
+        self.seq = 0
+
+    def init(self, account: str, balance: int) -> None:
+        self.balances.setdefault(account, balance)          # only the first INIT counts
+
+    def fund(self, day: int, hour: int, account: str, method: str, amount: int) -> None:
+        if account not in self.balances:
+            return
+        effective = effective_day(method, day, hour)
+        self.seq += 1
+        heapq.heappush(self.pending, (settlement_day(method, effective), self.seq, account, amount))
+
+    def balance(self, day: int, account: str) -> str:
+        while self.pending and self.pending[0][0] <= day:   # settle everything due by today
+            _, _, settled_account, amount = heapq.heappop(self.pending)
+            self.balances[settled_account] += amount
+        return str(self.balances[account]) if account in self.balances else "FAILURE"
+
+
+def process_ledger(commands: list[str]) -> str:
+    ledger = Ledger()
+    results = []
+    for command in commands:
+        parts = command.split()
+        if parts[0] == "INIT":
+            ledger.init(parts[1], int(parts[-1]))           # also accepts INIT acct USD 100
+        elif parts[0] == "FUND":
+            day, hour = parse_time(parts[1])
+            ledger.fund(day, hour, parts[2], parts[3], int(parts[4]))
+        elif parts[0] == "BALANCE":
+            day, _ = parse_time(parts[1])
+            results.append(ledger.balance(day, parts[2]))
+    return ",".join(results)
+''', "Timestamps gain an optional hour, so parse_time() returns (day, hour) and a bare day "
+     "means hour 0. Cutoffs live in a table, and effective_day() gains one condition: at or "
+     "after the cutoff, use the next business day. Settlement is unchanged."),
+        (None, "ACH limits are counted on the effective day and its week, per account, so keep two "
+               "running totals keyed by (account, day) and (account, week). Check both before "
+               "accepting and only add to them when accepted, so a rejected request uses no limit. "
+               "Week number is (day - 1) // 7."),
+    ],
+    'stripe-region-router': [
+        ('''import sys
+
+class Datacenter:
+    __slots__ = ("name", "lat", "lon", "capacity", "healthy", "load")
+
+    def __init__(self, name: str, lat: float, lon: float, capacity: int):
+        self.name = name
+        self.lat = lat
+        self.lon = lon
+        self.capacity = capacity
+        self.healthy = True
+        self.load = 0
+
+
+def valid_point(lat: float, lon: float) -> bool:
+    return -90 <= lat <= 90 and -180 <= lon <= 180      # False for NaN too
+
+
+class Router:
+    def __init__(self) -> None:
+        self.datacenters: dict[str, Datacenter] = {}
+
+    def register(self, name: str, lat: float, lon: float, capacity: int) -> str:
+        if not valid_point(lat, lon) or capacity <= 0 or name in self.datacenters:
+            return "ERROR"                                # validate everything before mutating
+        self.datacenters[name] = Datacenter(name, lat, lon, capacity)
+        return "OK"
+
+    def set_healthy(self, name: str, healthy: bool) -> str:
+        datacenter = self.datacenters.get(name)
+        if datacenter is None:
+            return "ERROR"
+        datacenter.healthy = healthy                      # load is kept
+        return "OK"
+
+    def execute(self, parts: list[str]) -> str:
+        command = parts[0]
+        try:
+            if command == "REGISTER":
+                return self.register(parts[1], float(parts[2]), float(parts[3]), int(parts[4]))
+            if command == "SET_HEALTHY":
+                return self.set_healthy(parts[1], parts[2].lower() == "true")
+        except (ValueError, IndexError, TypeError):       # bad number, missing argument
+            return "ERROR"
+        return "ERROR"                                    # unknown command
+
+
+def main() -> None:
+    router = Router()
+    out = [router.execute(line.split()) for line in sys.stdin.read().splitlines() if line.strip()]
+    if out:
+        sys.stdout.write("\\n".join(out) + "\\n")
+
+
+if __name__ == "__main__":
+    main()
+''',
+         'A command processor: a Router holding datacenters by name, one method per command, and execute() mapping a split line to a method. Bad numbers and missing arguments become ERROR in one try/except around the parsing. Validate everything before inserting, so a rejected REGISTER leaves no trace.'),
+        ('''import math
+import sys
+
+R_KM = 6371
+
+
+class Datacenter:
+    __slots__ = ("name", "lat", "lon", "capacity", "healthy", "load")
+
+    def __init__(self, name: str, lat: float, lon: float, capacity: int):
+        self.name = name
+        self.lat = lat
+        self.lon = lon
+        self.capacity = capacity
+        self.healthy = True
+        self.load = 0
+
+
+def valid_point(lat: float, lon: float) -> bool:
+    return -90 <= lat <= 90 and -180 <= lon <= 180      # False for NaN too
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> int:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2 - lat1), math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    a = min(1.0, a)   # antipodal points: rounding can make a = 1.0000000000000002
+    return round(R_KM * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a)))
+
+
+class Router:
+    def __init__(self) -> None:
+        self.datacenters: dict[str, Datacenter] = {}
+
+    def register(self, name: str, lat: float, lon: float, capacity: int) -> str:
+        if not valid_point(lat, lon) or capacity <= 0 or name in self.datacenters:
+            return "ERROR"                                # validate everything before mutating
+        self.datacenters[name] = Datacenter(name, lat, lon, capacity)
+        return "OK"
+
+    def set_healthy(self, name: str, healthy: bool) -> str:
+        datacenter = self.datacenters.get(name)
+        if datacenter is None:
+            return "ERROR"
+        datacenter.healthy = healthy                      # load is kept
+        return "OK"
+
+    def distance(self, lat1: float, lon1: float, lat2: float, lon2: float) -> str:
+        if not (valid_point(lat1, lon1) and valid_point(lat2, lon2)):
+            return "ERROR"
+        return str(haversine_km(lat1, lon1, lat2, lon2))
+
+    def execute(self, parts: list[str]) -> str:
+        command = parts[0]
+        try:
+            if command == "REGISTER":
+                return self.register(parts[1], float(parts[2]), float(parts[3]), int(parts[4]))
+            if command == "SET_HEALTHY":
+                return self.set_healthy(parts[1], parts[2].lower() == "true")
+            if command == "DISTANCE":
+                return self.distance(*(float(p) for p in parts[1:5]))
+        except (ValueError, IndexError, TypeError):       # bad number, missing argument
+            return "ERROR"
+        return "ERROR"                                    # unknown command
+
+
+def main() -> None:
+    router = Router()
+    out = [router.execute(line.split()) for line in sys.stdin.read().splitlines() if line.strip()]
+    if out:
+        sys.stdout.write("\\n".join(out) + "\\n")
+
+
+if __name__ == "__main__":
+    main()
+''',
+         'Haversine is a pure function, so write it on its own: radians, the formula, round(). Clamp a to at most 1.0, since floating-point rounding on antipodal points can push it just past 1 and make sqrt(1 - a) fail. DISTANCE validates both points and reuses valid_point() from part 1.'),
+        (None,
+         "ROUTE composes what exists: score healthy datacenters by (rounded distance, name), so a plain sort gives the tie-break, then take the first with spare capacity and bump its load. The candidates list includes full ones; with none healthy the line is just 'None', hence the rstrip()."),
+    ],
+    'stripe-fraud-rings': [
+        ('''from collections import defaultdict
+
+
+class UnionFind:
+    def __init__(self):
+        self.parent: dict[str, str] = {}
+        self.size: dict[str, int] = {}
+
+    def add(self, x: str) -> None:
+        if x not in self.parent:
+            self.parent[x] = x
+            self.size[x] = 1
+
+    def find(self, x: str) -> str:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while x != root:                      # path compression, no recursion
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a: str, b: str) -> None:
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return
+        if self.size[a] < self.size[b]:
+            a, b = b, a
+        self.parent[b] = a
+        self.size[a] += self.size[b]
+
+
+def fraud_rings(transactions: list[str]) -> list[list[str]]:
+    uf = UnionFind()
+    first_user = {}                           # device -> first customer seen with it
+    for line in transactions:
+        customer, device = (f.strip() for f in line.split(":"))
+        uf.add(customer)
+        if device in first_user:
+            uf.union(customer, first_user[device])
+        else:
+            first_user[device] = customer
+    groups = defaultdict(list)
+    for customer in uf.parent:
+        groups[uf.find(customer)].append(customer)
+    rings = [sorted(group) for group in groups.values()]
+    return sorted(rings, key=lambda ring: (-len(ring), ring[0]))
+''',
+         'Rings are connected components, built incrementally: union-find over customers. For each device remember the first customer seen with it and union later ones with that customer; that links everyone on the device without comparing all pairs. Path compression and union by size keep it near O(n).'),
+        ('''from collections import defaultdict
+
+
+class UnionFind:
+    def __init__(self):
+        self.parent: dict[str, str] = {}
+        self.size: dict[str, int] = {}
+
+    def add(self, x: str) -> None:
+        if x not in self.parent:
+            self.parent[x] = x
+            self.size[x] = 1
+
+    def find(self, x: str) -> str:
+        root = x
+        while self.parent[root] != root:
+            root = self.parent[root]
+        while x != root:                      # path compression, no recursion
+            nxt = self.parent[x]
+            self.parent[x] = root
+            x = nxt
+        return root
+
+    def union(self, a: str, b: str) -> None:
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return
+        if self.size[a] < self.size[b]:
+            a, b = b, a
+        self.parent[b] = a
+        self.size[a] += self.size[b]
+
+
+def parse(line: str):
+    """'customer:device[:card]' -> (customer, device, card or None)."""
+    fields = [f.strip() for f in line.split(":")]
+    customer, device = fields[0], fields[1]
+    card = fields[2] if len(fields) > 2 else None
+    return customer, device, card
+
+
+def group_customers(transactions: list[str]) -> list[list[str]]:
+    uf = UnionFind()
+    first_user = {}   # ("device", id) or ("card", id) -> first customer seen with it
+    for line in transactions:
+        customer, device, card = parse(line)
+        uf.add(customer)
+        for key in (("device", device), ("card", card)):   # separate namespaces
+            if key[1] is None:
+                continue
+            if key in first_user:
+                uf.union(customer, first_user[key])
+            else:
+                first_user[key] = customer
+    groups = defaultdict(list)
+    for customer in uf.parent:
+        groups[uf.find(customer)].append(customer)
+    return [sorted(group) for group in groups.values()]
+
+
+def fraud_rings(transactions: list[str]) -> list[list[str]]:
+    return sorted(group_customers(transactions), key=lambda ring: (-len(ring), ring[0]))
+
+
+def largest_ring(transactions: list[str]) -> int:
+    return max((len(ring) for ring in group_customers(transactions)), default=0)
+''',
+         "Cards link customers exactly like devices, so the same loop handles both, keyed as ('device', id) and ('card', id) so equal strings across the two don't collide. Parsing moves into parse(), and grouping into group_customers(), which fraud_rings() and largest_ring() now share."),
+        (None,
+         'Risk is computed per ring after grouping, so group_customers() is reused unchanged and zero-risk customers are filtered only when averaging: they still link others. Keep the last risk per customer in a dict (later writes overwrite), skip rings left empty, and sort highest first.'),
+    ],
+    'stripe-deploy-windows': [
+        ('''import sys
+
+WEEK = 10_080   # minutes; 0 is Monday 00:00, intervals are half-open [start, end)
+
+
+def merge(intervals: list[tuple[int, int]]) -> list[list[int]]:
+    """Sorted union; overlapping or touching intervals become one."""
+    merged = []
+    for start, end in sorted(intervals):
+        if start >= end:
+            continue
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
+
+
+def subtract(allowed: list[list[int]], freeze: list[list[int]]) -> list[list[int]]:
+    """allowed minus freeze; both merged and sorted. Two pointers, O(a + f)."""
+    result, j = [], 0
+    for start, end in allowed:
+        while j < len(freeze) and freeze[j][1] <= start:
+            j += 1
+        k = j
+        while k < len(freeze) and freeze[k][0] < end:
+            if freeze[k][0] > start:
+                result.append([start, freeze[k][0]])
+            start = max(start, freeze[k][1])
+            k += 1
+        if start < end:
+            result.append([start, end])
+    return result
+
+
+def deployable(rows: list[tuple[int, int, str]]) -> list[list[int]]:
+    allowed = merge([(s, e) for s, e, kind in rows if kind == "allowed"])
+    freeze = merge([(s, e) for s, e, kind in rows if kind == "freeze"])
+    return subtract(allowed, freeze)            # pieces come out sorted and never touch
+
+
+def part1(lines: list[str]) -> list[list[int]]:
+    fields = (line.split(",") for line in lines)
+    return deployable([(int(start), int(end), kind.strip()) for start, end, kind in fields])
+
+
+def main() -> None:
+    lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    if not lines:
+        return
+    mode, rows = lines[0], lines[1:]
+    windows = part1(rows)
+    for start, end in windows:
+        print(start, end)
+
+
+if __name__ == "__main__":
+    main()
+''',
+         'Classic interval arithmetic: merge each type (sort, join overlapping or touching intervals), then subtract freeze from allowed with two pointers. Each allowed interval is cut at every freeze that overlaps it. Half-open intervals make the boundaries simple: [540, 570) and [570, 585) touch without overlapping.'),
+        (None,
+         "The part 1 pipeline stays as deployable(); part 2 only changes what goes in and what comes out. In: to_utc() converts each local interval and splits one that crosses the week boundary. Out: trim to the earliest start, then enforce the minimum length and k. Keep the length when converting, so a full-week interval doesn't collapse to [x, x)."),
+    ],
 }
