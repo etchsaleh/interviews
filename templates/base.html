@@ -29,24 +29,44 @@
     <button class="menu-btn" id="menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="site-nav">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
     </button>
-    <nav id="site-nav">
-      <a href="{{ url_for('index') }}" class="{{ 'active' if request.endpoint in ('index', 'problem_page') }}">Problems</a>
-      <a href="{{ url_for('drills_page') }}" class="{{ 'active' if request.endpoint == 'drills_page' }}">Drills</a>
-      <a href="{{ url_for('quiz_page') }}" class="{{ 'active' if request.endpoint == 'quiz_page' }}">Quiz</a>
-      <a href="{{ url_for('progress_page') }}" class="{{ 'active' if request.endpoint == 'progress_page' }}">Progress</a>
-      <span class="nav-sep" aria-hidden="true"></span>
-      <a href="{{ url_for('track_page') }}" class="{{ 'active' if request.endpoint == 'track_page' }}">Fast Track</a>
-      <a href="{{ url_for('core_page') }}" class="{{ 'active' if request.endpoint == 'core_page' }}">80/20</a>
-      <a href="{{ url_for('plan') }}" class="{{ 'active' if request.endpoint == 'plan' }}">Study Plan</a>
-      <a href="{{ url_for('google_page') }}" class="{{ 'active' if request.endpoint == 'google_page' }}">Google</a>
-      <a href="{{ url_for('stripe_page') }}" class="{{ 'active' if request.endpoint == 'stripe_page' }}">Stripe</a>
-      <a href="{{ url_for('bloomberg_page') }}" class="{{ 'active' if request.endpoint == 'bloomberg_page' }}">Bloomberg</a>
-      <a href="{{ url_for('system_design') }}" class="{{ 'active' if request.endpoint == 'system_design' }}">System Design</a>
-      <a href="{{ url_for('fde_page') }}" class="{{ 'active' if request.endpoint == 'fde_page' }}">Role Prep</a>
-      <a href="{{ url_for('reference') }}" class="{{ 'active' if request.endpoint == 'reference' }}">Reference</a>
-      <a href="{{ url_for('python_interview') }}" class="{{ 'active' if request.endpoint == 'python_interview' }}">Python Q&amp;A</a>
-      <a href="{{ url_for('kits_page') }}" class="{{ 'active' if request.endpoint in ('kits_page', 'kit_page', 'debugging_page') }}">Kits &amp; IDE</a>
-      <a href="{{ url_for('playground') }}" class="{{ 'active' if request.endpoint == 'playground' }}">Playground</a>
+    {%- set ep = request.endpoint -%}
+    {%- macro item(endpoint, title, desc, also=()) -%}
+      <a href="{{ url_for(endpoint) }}" class="nav-item{{ ' active' if ep == endpoint or ep in also }}" role="menuitem">
+        <span class="nav-item-title">{{ title }}</span><span class="nav-item-desc">{{ desc }}</span></a>
+    {%- endmacro -%}
+    {%- macro group(label, endpoints) -%}
+      <div class="nav-group{{ ' active' if ep in endpoints }}">
+        <button type="button" class="nav-top" aria-expanded="false" aria-haspopup="true">{{ label }}<svg class="nav-chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="nav-menu" role="menu" aria-label="{{ label }}">{{ caller() }}</div>
+      </div>
+    {%- endmacro %}
+    <nav id="site-nav" aria-label="Main">
+      <a href="{{ url_for('index') }}" class="nav-link{{ ' active' if ep in ('index', 'problem_page') }}">Problems</a>
+      {% call group("Practice", ("drills_page", "quiz_page", "kits_page", "kit_page", "debugging_page", "playground")) %}
+        {{ item("drills_page", "Drills", "One idiom or library tool, a few minutes each") }}
+        {{ item("quiz_page", "Quiz", "What does this print? Python's surprises") }}
+        {{ item("kits_page", "Kits & IDE", "Bug Squash repos, the debugger, downloads", ("kit_page", "debugging_page")) }}
+        {{ item("playground", "Playground", "A scratchpad: run any Python") }}
+      {% endcall %}
+      {% call group("Interviews", ("bloomberg_page", "stripe_page", "google_page", "system_design", "fde_page")) %}
+        <div class="nav-label">Companies</div>
+        {{ item("bloomberg_page", "Bloomberg", "Technical screen, system design, leadership") }}
+        {{ item("stripe_page", "Stripe", "Online assessment, phone screen, onsite") }}
+        {{ item("google_page", "Google", "Coding rounds and the shared-doc format") }}
+        <div class="nav-label">Rounds</div>
+        {{ item("system_design", "System Design", "Running the round end to end, with prompts") }}
+        {{ item("fde_page", "Role Prep", "Applied AI and forward-deployed roles, STAR stories") }}
+      {% endcall %}
+      {% call group("Plans", ("plan", "track_page", "core_page")) %}
+        {{ item("plan", "Study Plan", "Four weeks, week by week, and every track") }}
+        {{ item("track_page", "Fast Track", "A day-by-day plan for the time you have") }}
+        {{ item("core_page", "80/20 Patterns", "The patterns behind most interview problems") }}
+      {% endcall %}
+      {% call group("Python", ("python_interview", "reference")) %}
+        {{ item("python_interview", "Python Q&A", "Discussion questions and cheatsheets") }}
+        {{ item("reference", "Reference", "The standard library, and Python for Java developers") }}
+      {% endcall %}
+      <a href="{{ url_for('progress_page') }}" class="nav-link{{ ' active' if ep == 'progress_page' }}">Progress</a>
     </nav>
   </header>
   <main class="{% block main_class %}page{% endblock %}">

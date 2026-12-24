@@ -36,6 +36,7 @@
     document.querySelectorAll(".topbar nav a").forEach(function (a) {
       a.classList.toggle("active", a.getAttribute("href") === "#" + page.nav);
     });
+    PracticeMobile.syncNav();
     window.PRACTICE_SECTION = page.section || null;
     window.PRACTICE_TRACK = page.track || null;
     runScripts(page);

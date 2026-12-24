@@ -20,6 +20,58 @@ var PracticeMobile = (function () {
     });
   }
 
+  // ------------------------------------------------------------- nav menus
+  // Click a heading to open its menu; while one is open, hovering another heading switches to it
+  // (as in a desktop menu bar). Escape, a click outside or picking an item closes it.
+  var groups = Array.prototype.slice.call(document.querySelectorAll(".topbar .nav-group"));
+  function closeMenus(except) {
+    groups.forEach(function (g) {
+      if (g === except) return;
+      g.classList.remove("open");
+      g.querySelector(".nav-top").setAttribute("aria-expanded", "false");
+    });
+  }
+  function openMenu(g) {
+    closeMenus(g);
+    g.classList.add("open");
+    g.querySelector(".nav-top").setAttribute("aria-expanded", "true");
+    var menu = g.querySelector(".nav-menu");
+    menu.classList.remove("flip");
+    if (menu.getBoundingClientRect().right > window.innerWidth - 8) menu.classList.add("flip");
+  }
+  groups.forEach(function (g) {
+    var top = g.querySelector(".nav-top");
+    top.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (g.classList.contains("open")) closeMenus(); else openMenu(g);
+    });
+    top.addEventListener("mouseenter", function () {
+      if (!g.classList.contains("open") && groups.some(function (o) { return o.classList.contains("open"); })) openMenu(g);
+    });
+    top.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") { e.preventDefault(); openMenu(g); var first = g.querySelector(".nav-item"); if (first) first.focus(); }
+    });
+    g.querySelector(".nav-menu").addEventListener("keydown", function (e) {
+      var items = Array.prototype.slice.call(g.querySelectorAll(".nav-item")), i = items.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+      }
+    });
+    g.querySelectorAll(".nav-item").forEach(function (a) { a.addEventListener("click", function () { closeMenus(); }); });
+  });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".nav-group")) closeMenus(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    var open = groups.filter(function (g) { return g.classList.contains("open"); })[0];
+    closeMenus();
+    if (open) open.querySelector(".nav-top").focus();
+  });
+  // The single-page build swaps pages without reloading: mark the heading that holds the current page.
+  function syncNav() {
+    groups.forEach(function (g) { g.classList.toggle("active", !!g.querySelector(".nav-item.active")); });
+  }
+
   // -------------------------------------------------------------- switcher
   var workspace = null, switcher = null, viewKey = "";
 
@@ -134,5 +186,5 @@ var PracticeMobile = (function () {
   bind();
   MQ.addEventListener("change", function () { window.dispatchEvent(new Event("practice:editor-visible")); });
 
-  return { show: show, showResults: showResults, bind: bind, isSmall: function () { return MQ.matches; } };
+  return { show: show, showResults: showResults, bind: bind, syncNav: syncNav, isSmall: function () { return MQ.matches; } };
 })();

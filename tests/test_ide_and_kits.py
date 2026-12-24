@@ -241,6 +241,7 @@ def test_debugging_guide_and_stripe_stages(client):
     page = client.get("/stripe").get_data(as_text=True)
     for stage in ("oa", "phone", "onsite"):
         assert f'id="stage-{stage}"' in page
-    assert ">Stripe</a>" in page and "Stripe OA</a>" not in page
+    nav = page[page.index('<nav id="site-nav"'):page.index("</nav>")]
+    assert '<span class="nav-item-title">Stripe</span>' in nav and "Stripe OA" not in nav
     for pid in ("stripe-chat-billing", "stripe-capital", "stripe-money-transfer"):
         assert f"/problem/{pid}" in page
