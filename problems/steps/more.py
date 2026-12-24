@@ -1596,4 +1596,212 @@ def battle(team_a: Team, team_b: Team) -> list[str]:
         (None,
          'Smart targeting is a choice of attacker, so it belongs on Team: get_best_attacker() is max() over the living monsters by damage to the defender, and max() keeps the first of equal values, which is the required tie-break. battle() picks one or the other attacker based on the flag.'),
     ],
+    'mp-file-dedup': [
+        ('''import hashlib
+import os
+from collections import defaultdict
+
+
+def _digest(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 16):        # stream: files can be larger than memory
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_duplicate_files(root_path: str) -> list[list[str]]:
+    groups = defaultdict(list)
+    for dirpath, _dirnames, filenames in os.walk(root_path):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            groups[_digest(path)].append(path)
+    return [paths for paths in groups.values() if len(paths) > 1]
+''',
+         "Walk with os.walk, hash every file's contents (streamed in chunks so big files don't fill memory) and group paths by digest. Groups of two or more are the duplicates."),
+        ('''import hashlib
+import os
+from collections import defaultdict
+
+
+def _digest(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 16):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def find_duplicate_files(root_path: str) -> list[list[str]]:
+    groups = defaultdict(list)
+    for dirpath, _dirnames, filenames in os.walk(root_path):   # os.walk doesn't follow dir links
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if os.path.islink(path):
+                continue                       # file links, broken links: never reported
+            try:
+                groups[_digest(path)].append(path)
+            except OSError:
+                continue                       # unreadable: skip it
+    return [paths for paths in groups.values() if len(paths) > 1]
+''',
+         "os.walk doesn't descend into directory symlinks by default, which handles links to directories and loops. Links to files and broken links still show up as names, so skip them with islink(). Any OSError while reading means unreadable: skip, don't crash."),
+        (None,
+         'Filter cheaply before reading: group by size first (a unique size is never opened), then by a hash of the first 1 KB, and only hash whole files that still collide. _split() runs one grouping step and drops singletons and unreadable files, so the pipeline is size -> prefix -> full content. Empty files of equal size are equal without reading.'),
+    ],
+    'mp-cluster-messages': [
+        ('''class Node:
+    def __init__(self, node_id: str, children: list[str], parent: str | None):
+        self.node_id = node_id
+        self.children = children
+        self.parent = parent
+        self._runs = 0
+        self._pending = {}     # request id -> [children still to answer, total so far]
+
+    def sendAsyncMessage(self, node_id: str, message: str) -> None:
+        """Provided by the cluster (the tests replace it)."""
+
+    def receiveMessage(self, fromNodeId: str | None, message: str) -> None:
+        if fromNodeId is None:                      # "count" from outside, to the root
+            self._runs += 1
+            self._start(f"count-{self._runs}")      # a fresh id per job: jobs can repeat
+            return
+        kind, rid, *rest = message.split("|")
+        if kind == "REQ":
+            self._start(rid)
+            return
+        state = self._pending[rid]
+        state[0] -= 1
+        state[1] += int(rest[0])
+        if state[0] == 0:
+            del self._pending[rid]
+            self._finish(rid, state[1])
+
+    def _start(self, rid: str) -> None:
+        if not self.children:
+            self._finish(rid, 0)
+            return
+        self._pending[rid] = [len(self.children), 0]
+        for child in self.children:
+            self.sendAsyncMessage(child, f"REQ|{rid}")
+
+    def _finish(self, rid: str, below: int) -> None:
+        count = 1 + below                           # this node plus its subtree
+        if self.parent is None:
+            print(count)
+        else:
+            self.sendAsyncMessage(self.parent, f"RES|{rid}|{count}")
+''',
+         "Fan out and aggregate: a request goes down to every child, each node waits for all its children's replies and sends 1 + their sum up. Replies are asynchronous, so keep pending state per request id; a fresh id per job keeps repeated jobs apart. Leaves answer immediately, and only the root prints."),
+        ('''class Node:
+    def __init__(self, node_id: str, children: list[str], parent: str | None):
+        self.node_id = node_id
+        self.children = children
+        self.parent = parent
+        self._runs = 0
+        self._pending = {}     # request id -> {"waiting": count, "results": {child: payload}}
+
+    def sendAsyncMessage(self, node_id: str, message: str) -> None:
+        """Provided by the cluster (the tests replace it)."""
+
+    def receiveMessage(self, fromNodeId: str | None, message: str) -> None:
+        if fromNodeId is None:                      # a request from outside, to the root
+            self._runs += 1
+            self._start(message, f"{message}-{self._runs}")
+            return
+        parts = message.split("|", 3)
+        if parts[0] == "REQ":
+            self._start(parts[1], parts[2])
+            return
+        _, kind, rid, payload = parts
+        state = self._pending[rid]
+        state["waiting"] -= 1
+        state["results"][fromNodeId] = payload      # keyed by child: replies arrive in any order
+        if not state["waiting"]:
+            del self._pending[rid]
+            self._finish(kind, rid, state["results"])
+
+    def _start(self, kind: str, rid: str) -> None:
+        if not self.children:
+            self._finish(kind, rid, {})
+            return
+        self._pending[rid] = {"waiting": len(self.children), "results": {}}
+        for child in self.children:
+            self.sendAsyncMessage(child, f"REQ|{kind}|{rid}")
+
+    def _finish(self, kind: str, rid: str, results: dict) -> None:
+        if kind == "count":
+            answer = str(1 + sum(int(v) for v in results.values()))
+        else:
+            inner = ",".join(results[c] for c in self.children)   # children's order, not arrival
+            answer = f"{self.node_id}({inner})" if self.children else self.node_id
+        if self.parent is None:
+            print(answer)
+        else:
+            self.sendAsyncMessage(self.parent, f"RES|{kind}|{rid}|{answer}")
+''',
+         "A second job type uses the same fan-out, so the message carries the kind and _finish() decides how to combine results. Topology needs the children's answers in the children list's order, not arrival order, so replies are stored by child id."),
+        (None,
+         'Duplicates break counters: a repeated reply would be counted twice and a repeated request would start the job again. So track waiting children as a set (a reply from a child that already answered, or for a finished request, is ignored) and remember which request ids each node has already started.'),
+    ],
+    'mp-gpu-credits': [
+        ('''class GPUCredit:
+    def __init__(self):
+        self._grants = []                  # (start, end) inclusive, amount
+
+    def add_credit(self, credit_id: str, amount: int, timestamp: int, expiration: int) -> None:
+        self._grants.append((timestamp, timestamp + expiration, amount))
+
+    def get_balance(self, timestamp: int) -> int | None:
+        active = [amount for start, end, amount in self._grants if start <= timestamp <= end]
+        return sum(active) if active else None   # order of recording doesn't matter
+''',
+         "Without usage, the balance at t is just the sum of the grants active at t (inclusive at both ends), so out-of-order recording doesn't matter at all."),
+        ('''import heapq
+
+
+class GPUCredit:
+    def __init__(self):
+        self._events = []                 # (timestamp, kind, payload), in recording order
+
+    def add_credit(self, credit_id: str, amount: int, timestamp: int, expiration: int) -> None:
+        self._events.append((timestamp, "add", (amount, timestamp + expiration)))
+
+    def subtract(self, amount: int, timestamp: int) -> None:
+        self._events.append((timestamp, "sub", amount))
+
+    def get_balance(self, timestamp: int) -> int | None:
+        """Replay every event up to `timestamp` in time order, from scratch."""
+        heap, debt, max_end = [], 0, float("-inf")   # heap: [expires_at, seq, remaining]
+        for seq, (t, kind, payload) in enumerate(sorted(self._events, key=lambda e: e[0])):
+            if t > timestamp:
+                break
+            while heap and heap[0][0] < t:            # drop grants expired before t
+                heapq.heappop(heap)
+            if kind == "add":
+                amount, expires_at = payload
+                max_end = max(max_end, expires_at)
+                paid = min(debt, amount)              # new credit pays off old debt first
+                debt -= paid
+                heapq.heappush(heap, [expires_at, seq, amount - paid])
+            else:
+                amount = payload
+                while amount and heap:                # soonest-expiring grant first
+                    used = min(heap[0][2], amount)
+                    heap[0][2] -= used
+                    amount -= used
+                    if heap[0][2] == 0:
+                        heapq.heappop(heap)
+                debt += amount                        # the shortfall becomes debt
+        while heap and heap[0][0] < timestamp:
+            heapq.heappop(heap)
+        balance = sum(g[2] for g in heap) - debt
+        if max_end < timestamp or balance < 0:
+            return None
+        return balance
+''',
+         'Usage makes history matter: which grants are burned depends on what happened before. The simplest correct approach is to replay every event up to t in time order on each query: a heap of live grants by expiry (burn the soonest first), expiry before each event, and a debt counter that later grants pay off first.'),
+        (None,
+         'Replaying from scratch on every query is O(events) per call, too slow for 12,000 calls. Keep the replay state between calls and only apply new events: events stay in a sorted list (insort), and a query at or after the last one advances incrementally. An event or query in the past resets the state, which keeps the out-of-order behaviour correct and costs nothing when calls arrive in time order. A running total avoids re-summing the heap.'),
+    ],
 }
