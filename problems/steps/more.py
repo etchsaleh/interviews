@@ -883,4 +883,362 @@ class Bank:
         (None,
          "Merging moves b's balance, outgoing total and payments to a. Payments store their account, so reassigning it makes pending ones charge a when due. Balance history needs every change recorded: _record() appends (time, balance) per account on every change, including a payment at its due time and None when an account is merged away. get_balance() is a bisect into that history."),
     ],
+    'ml-cloud-storage': [
+        ('''class CloudStorage:
+    def __init__(self) -> None:
+        self.sizes: dict[str, int] = {}               # name -> size
+
+    # ---------------------------------------------------------------- level 1
+    def add_file(self, name: str, size: int) -> bool:
+        if name in self.sizes:
+            return False
+        self.sizes[name] = size
+        return True
+
+    def get_file_size(self, name: str) -> int | None:
+        return self.sizes.get(name)
+
+    def delete_file(self, name: str) -> int | None:
+        return self.sizes.pop(name, None)
+''',
+         "A dict from name to size covers level 1 in O(1) per call. dict.pop(name, None) returns the size or None, which is exactly delete_file's contract."),
+        ('''import heapq
+
+
+class CloudStorage:
+    def __init__(self) -> None:
+        self.sizes: dict[str, int] = {}               # name -> size
+
+    # ---------------------------------------------------------------- level 1
+    def add_file(self, name: str, size: int) -> bool:
+        if name in self.sizes:
+            return False
+        self.sizes[name] = size
+        return True
+
+    def get_file_size(self, name: str) -> int | None:
+        return self.sizes.get(name)
+
+    def delete_file(self, name: str) -> int | None:
+        return self.sizes.pop(name, None)
+
+    # ---------------------------------------------------------------- level 2
+    def get_n_largest(self, prefix: str, n: int) -> list[str]:
+        matching = ((-size, name) for name, size in self.sizes.items() if name.startswith(prefix))
+        return [f"{name}({-neg_size})" for neg_size, name in heapq.nsmallest(n, matching)]
+''',
+         'Filter by prefix and use heapq.nsmallest on (-size, name) tuples: largest size first, ties by name, and only O(matches log n) instead of sorting everything.'),
+        ('''import heapq
+from dataclasses import dataclass, field
+
+ADMIN = "admin"
+
+
+@dataclass
+class User:
+    capacity: int
+    used: int = 0
+    files: set[str] = field(default_factory=set)
+
+    @property
+    def remaining(self) -> int:
+        return self.capacity - self.used
+
+
+class CloudStorage:
+    def __init__(self) -> None:
+        self.sizes: dict[str, int] = {}               # name -> size, for every file
+        self.owners: dict[str, str] = {}              # name -> owning user id ("admin" for level 1)
+        self.users: dict[str, User] = {}              # regular users only; "admin" has no record
+
+    # ---------------------------------------------------------------- level 1
+    def add_file(self, name: str, size: int) -> bool:
+        if name in self.sizes:
+            return False
+        self._store(ADMIN, name, size)
+        return True
+
+    def get_file_size(self, name: str) -> int | None:
+        return self.sizes.get(name)
+
+    def delete_file(self, name: str) -> int | None:
+        if name not in self.sizes:
+            return None
+        size = self.sizes.pop(name)
+        if user := self.users.get(self.owners.pop(name)):
+            user.used -= size
+            user.files.discard(name)
+        return size
+
+    def _store(self, owner: str, name: str, size: int) -> None:
+        self.sizes[name] = size
+        self.owners[name] = owner
+        if user := self.users.get(owner):
+            user.used += size
+            user.files.add(name)
+
+    # ---------------------------------------------------------------- level 2
+    def get_n_largest(self, prefix: str, n: int) -> list[str]:
+        matching = ((-size, name) for name, size in self.sizes.items() if name.startswith(prefix))
+        return [f"{name}({-neg_size})" for neg_size, name in heapq.nsmallest(n, matching)]
+
+    # ---------------------------------------------------------------- level 3
+    def add_user(self, user_id: str, capacity: int) -> bool:
+        if user_id == ADMIN or user_id in self.users:
+            return False
+        self.users[user_id] = User(capacity)
+        return True
+
+    def add_file_by(self, user_id: str, name: str, size: int) -> int | None:
+        user = self.users.get(user_id)
+        if user is None or name in self.sizes or size > user.remaining:
+            return None
+        self._store(user_id, name, size)
+        return user.remaining
+
+    def merge_user(self, user_id_1: str, user_id_2: str) -> int | None:
+        if user_id_1 == user_id_2 or user_id_1 not in self.users or user_id_2 not in self.users:
+            return None
+        target, merged = self.users[user_id_1], self.users.pop(user_id_2)
+        for name in merged.files:
+            self.owners[name] = user_id_1
+        target.files |= merged.files
+        target.used += merged.used
+        target.capacity += merged.capacity
+        return target.remaining
+''',
+         "Ownership arrives, so add an owners map and a User dataclass (capacity, used, file set) with a remaining property. Funnel every insert through _store() and keep delete_file() updating the owner's usage, so the bookkeeping lives in two places only. 'admin' owns level 1 files and has no User record, which makes it unlimited for free."),
+        (None,
+         "A backup is a plain {name: size} copy of the user's files (a new dict, so later changes don't leak into it). Restoring deletes the user's current files through delete_file() and re-adds the backed-up ones through _store(), skipping names someone else now owns. merge_user() also drops the merged user's backup."),
+    ],
+    'ml-job-queue': [
+        ('''import heapq
+import itertools
+from dataclasses import dataclass
+
+
+@dataclass
+class Job:
+    job_id: str
+    priority: int
+    state: str = "queued"  # queued | running | cancelled
+    seq: int = 0
+
+
+class JobQueue:
+    def __init__(self) -> None:
+        self.jobs: dict[str, Job] = {}
+        self.queue: list = []                # heap of (-priority, seq, job_id)
+        self.seq = itertools.count()
+
+    def submit(self, timestamp: int, job_id: str, priority: int) -> bool:
+        if job_id in self.jobs:
+            return False
+        job = self.jobs[job_id] = Job(job_id, priority, seq=next(self.seq))
+        heapq.heappush(self.queue, (-priority, job.seq, job_id))
+        return True
+
+    def next_job(self, timestamp: int) -> str | None:
+        while self.queue:
+            _, _, job_id = heapq.heappop(self.queue)
+            job = self.jobs[job_id]
+            if job.state == "queued":           # cancelled jobs are skipped lazily
+                job.state = "running"
+                return job_id
+        return None
+
+    def cancel(self, timestamp: int, job_id: str) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.state != "queued":
+            return False
+        job.state = "cancelled"                 # its heap entry is dropped when popped
+        return True
+''',
+         'A heap of (-priority, seq, id) gives highest priority first and earliest submission among ties. Cancel just marks the job; its heap entry is discarded when it surfaces (lazy deletion), so nothing scans the queue.'),
+        ('''import heapq
+import itertools
+from dataclasses import dataclass
+
+
+@dataclass
+class Job:
+    job_id: str
+    priority: int
+    state: str = "queued"  # queued | running | done | dead | cancelled
+    seq: int = 0           # enqueue order; a retry gets a fresh one (the back of its priority)
+    failures: int = 0
+
+
+class JobQueue:
+    def __init__(self, max_retries: int = 2) -> None:
+        self.max_retries = max_retries
+        self.jobs: dict[str, Job] = {}
+        self.queue: list = []                # heap of (-priority, seq, job_id)
+        self.dead: list[str] = []
+        self.seq = itertools.count()
+
+    def _enqueue(self, job: Job) -> None:
+        job.seq = next(self.seq)
+        heapq.heappush(self.queue, (-job.priority, job.seq, job.job_id))
+
+    def submit(self, timestamp: int, job_id: str, priority: int) -> bool:
+        if job_id in self.jobs:
+            return False
+        job = self.jobs[job_id] = Job(job_id, priority)
+        self._enqueue(job)
+        return True
+
+    def next_job(self, timestamp: int) -> str | None:
+        while self.queue:
+            _, seq, job_id = heapq.heappop(self.queue)
+            job = self.jobs[job_id]
+            if job.state == "queued" and job.seq == seq:   # skip stale entries
+                job.state = "running"
+                return job_id
+        return None
+
+    def cancel(self, timestamp: int, job_id: str) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.state != "queued":
+            return False
+        job.state = "cancelled"
+        return True
+
+    def complete(self, timestamp: int, job_id: str, ok: bool) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.state != "running":
+            return False
+        if ok:
+            job.state = "done"
+        else:
+            job.failures += 1
+            if job.failures <= self.max_retries:
+                job.state = "queued"
+                self._enqueue(job)              # a fresh seq: the back of its priority
+            else:
+                job.state = "dead"
+                self.dead.append(job_id)
+        return True
+
+    def get_dead_letters(self, timestamp: int) -> list[str]:
+        return list(self.dead)
+''',
+         "A retry goes to the back of its priority, which is the same as re-submitting it: give it a fresh seq and push again. The old heap entry becomes stale, so next_job() checks that the popped seq matches the job's current one. Dead jobs go to a list in order."),
+        ('''import heapq
+import itertools
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+
+NO_LIMIT = float("inf")
+
+
+@dataclass
+class Job:
+    job_id: str
+    priority: int
+    tenant: str
+    state: str = "queued"  # queued | running | done | dead | cancelled
+    seq: int = 0           # enqueue order; a retry gets a fresh one (the back of its priority)
+    failures: int = 0
+
+
+class JobQueue:
+    def __init__(self, max_retries: int = 2) -> None:
+        self.max_retries = max_retries
+        self.jobs: dict[str, Job] = {}
+        self.queues: defaultdict[str, list] = defaultdict(list)  # tenant -> heap of (-priority, seq, job_id)
+        self.ready: list = []                # heap of (-priority, seq, job_id, tenant): heads of tenants with room
+        self.listed: dict[str, tuple] = {}   # tenant -> its head that is currently in self.ready
+        self.limits: dict[str, int] = {}
+        self.running: Counter[str] = Counter()
+        self.dead: list[str] = []
+        self.seq = itertools.count()
+
+    # ---------------------------------------------------------------- public API
+    def submit(self, timestamp: int, job_id: str, priority: int, tenant: str = "default") -> bool:
+        if job_id in self.jobs:
+            return False
+        job = self.jobs[job_id] = Job(job_id, priority, tenant)
+        self._enqueue(job)
+        return True
+
+    def next_job(self, timestamp: int) -> str | None:
+        while self.ready:
+            neg_priority, seq, job_id, tenant = heapq.heappop(self.ready)
+            if self.listed.get(tenant) != (neg_priority, seq, job_id):
+                continue  # stale: the tenant's head changed or it ran out of room
+            del self.listed[tenant]
+            heapq.heappop(self.queues[tenant])  # the listed entry is always the tenant's head
+            job = self.jobs[job_id]
+            self._set_state(job, "running")
+            self.running[tenant] += 1
+            self._refresh(tenant)
+            return job_id
+        return None
+
+    def cancel(self, timestamp: int, job_id: str) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.state != "queued":
+            return False
+        self._set_state(job, "cancelled")
+        self._refresh(job.tenant)
+        return True
+
+    def complete(self, timestamp: int, job_id: str, ok: bool) -> bool:
+        job = self.jobs.get(job_id)
+        if job is None or job.state != "running":
+            return False
+        self._finish(job, ok)
+        return True
+
+    def get_dead_letters(self, timestamp: int) -> list[str]:
+        return list(self.dead)
+
+    def set_limit(self, timestamp: int, tenant: str, n: int) -> None:
+        self.limits[tenant] = n
+        self._refresh(tenant)
+
+    # ---------------------------------------------------------------- internals
+    def _set_state(self, job: Job, state: str) -> None:
+        job.state = state
+
+    def _enqueue(self, job: Job) -> None:
+        job.seq = next(self.seq)
+        heapq.heappush(self.queues[job.tenant], (-job.priority, job.seq, job.job_id))
+        self._refresh(job.tenant)
+
+    def _finish(self, job: Job, ok: bool) -> None:
+        self.running[job.tenant] -= 1
+        if ok:
+            self._set_state(job, "done")
+        else:
+            job.failures += 1
+            if job.failures <= self.max_retries:
+                self._set_state(job, "queued")
+                self._enqueue(job)
+            else:
+                self._set_state(job, "dead")
+                self.dead.append(job.job_id)
+        self._refresh(job.tenant)
+
+    def _is_live(self, entry: tuple) -> bool:
+        job = self.jobs[entry[2]]
+        return job.state == "queued" and job.seq == entry[1]
+
+    def _refresh(self, tenant: str) -> None:
+        """Keep the tenant's live head in self.ready exactly when the tenant has room."""
+        queue = self.queues[tenant]
+        while queue and not self._is_live(queue[0]):
+            heapq.heappop(queue)
+        if queue and self.running[tenant] < self.limits.get(tenant, NO_LIMIT):
+            if self.listed.get(tenant) != queue[0]:
+                self.listed[tenant] = queue[0]
+                heapq.heappush(self.ready, (*queue[0], tenant))
+        else:
+            self.listed.pop(tenant, None)
+''',
+         "Per-tenant limits mean the best job overall may be ineligible. Keep one heap per tenant, plus a 'ready' heap holding only the head of each tenant that has room. _refresh(tenant) is the single place that keeps this true; it's called whenever a tenant's queue, running count or limit changes. Blocked tenants' jobs keep their order because they stay in their own heap."),
+        (None,
+         "Timeouts are another lazy heap: (deadline, start, job_id) pushed when a job starts. Every public method first calls _expire(timestamp), which fails the jobs whose deadline has passed through the same _finish() path as complete(ok=False), in deadline order. Stats come from a Counter maintained in _set_state(), so they're O(1)."),
+    ],
 }
