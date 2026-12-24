@@ -818,4 +818,267 @@ def find_minimum_cost(stages: list[list[list[int]]]) -> int:
                "required roles is a subset of their roles there. An empty filter is the empty set, "
                "a subset of anything, so it returns everyone with no special case."),
     ],
+    "stripe-merchant-alerts": [
+        ('''from collections import Counter, defaultdict, deque
+
+WINDOW_SECONDS = 30
+MIN_FAILURES = 5
+
+
+def detect_incidents(logs: list[str]) -> list[str]:
+    windows = defaultdict(deque)                 # merchant -> (timestamp, code, count), oldest first
+    failures = defaultdict(Counter)              # merchant -> error code -> failures in the window
+    active = defaultdict(set)                    # merchant -> codes with an alert raised
+    events = []
+    for line in logs:
+        timestamp, merchant, code, count = (part.strip() for part in line.split(","))
+        timestamp, code, count = int(timestamp), int(code), int(count)
+        window, fails = windows[merchant], failures[merchant]
+        window.append((timestamp, code, count))
+        if code != 200:
+            fails[code] += count
+        while window and window[0][0] <= timestamp - WINDOW_SECONDS:   # keep [now - 29, now]
+            _, old_code, old_count = window.popleft()
+            if old_code != 200:
+                fails[old_code] -= old_count
+        for error_code, n in fails.items():
+            if n >= MIN_FAILURES and error_code not in active[merchant]:
+                active[merchant].add(error_code)
+                events.append((timestamp, merchant, error_code, "TRIGGER"))
+    events.sort()  # (timestamp, merchant, code, event type)
+    return [f"{t},{kind},{merchant},{code}" for t, merchant, code, kind in events]
+''', "A sliding window per merchant: a deque of recent logs plus a Counter of failures per "
+     "error code, both updated incrementally (add the new log, pop expired ones from the left). "
+     "The window is the last 30 seconds, [now - 29, now]. Trigger once per (merchant, code)."),
+        ('''from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
+
+WINDOW_SECONDS = 30
+MIN_FAILURES = 5
+
+
+@dataclass
+class MerchantWindow:
+    """One merchant's logs in the last 30 seconds, with running totals."""
+    logs: deque = field(default_factory=deque)          # (timestamp, code, count), oldest first
+    failures: Counter = field(default_factory=Counter)   # error code -> failures in the window
+    successes: int = 0                                    # 200s in the window
+
+    def add(self, timestamp: int, code: int, count: int) -> None:
+        self.logs.append((timestamp, code, count))
+        if code == 200:
+            self.successes += count
+        else:
+            self.failures[code] += count
+
+    def expire(self, now: int) -> None:
+        """Drop logs outside [now - 29, now]."""
+        while self.logs and self.logs[0][0] <= now - WINDOW_SECONDS:
+            _, code, count = self.logs.popleft()
+            if code == 200:
+                self.successes -= count
+            else:
+                self.failures[code] -= count
+                if not self.failures[code]:
+                    del self.failures[code]
+
+    def breached(self, code: int) -> bool:
+        failures = self.failures[code]
+        # > 1% of successes, in integers: failures / successes > 1/100
+        return failures >= MIN_FAILURES and failures * 100 > self.successes
+
+
+def detect_incidents(logs: list[str]) -> list[str]:
+    windows: dict[str, MerchantWindow] = defaultdict(MerchantWindow)
+    active: dict[str, set[int]] = defaultdict(set)       # merchant -> codes with an alert raised
+    events = []
+    for line in logs:
+        timestamp, merchant, code, count = (part.strip() for part in line.split(","))
+        timestamp, code, count = int(timestamp), int(code), int(count)
+        window = windows[merchant]
+        window.add(timestamp, code, count)
+        window.expire(timestamp)
+        open_codes = active[merchant]
+        for error_code in list(window.failures):
+            if error_code not in open_codes and window.breached(error_code):
+                open_codes.add(error_code)
+                events.append((timestamp, merchant, error_code, "TRIGGER"))
+    events.sort()  # (timestamp, merchant, code, event type), all ascending
+    return [f"{t},{kind},{merchant},{code}" for t, merchant, code, kind in events]
+''', "The window now needs a second running total (successes), and the trigger rule gets "
+     "more complex, so bundle the state into a MerchantWindow dataclass with add(), expire() and "
+     "breached(). The 1% rule is compared in integers, failures * 100 > successes, which avoids "
+     "float trouble and makes 'no successes' work naturally."),
+        (None, "Resolution is the trigger rule checked in reverse: after updating a merchant's window, "
+               "every open alert that no longer breaches resolves (iterate over a sorted copy, since the "
+               "set changes). Only that merchant's alerts are checked, because only its log arrived. "
+               "The dataclass from part 2 made this a few lines."),
+    ],
+    "stripe-card-ranges": [
+        ('''import sys
+
+
+def main() -> None:
+    lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    bin_prefix, n = lines[0], int(lines[1])
+    ranges = []
+    for line in lines[2:2 + n]:
+        start, end, brand = (field.strip() for field in line.split(","))
+        ranges.append([int(start), int(end), brand])
+    pieces = sorted(ranges)                       # they arrive in any order
+    pieces[0][0] = 0                              # leading gap -> first range
+    for prev, cur in zip(pieces, pieces[1:]):
+        if prev[1] + 1 < cur[0]:
+            prev[1] = cur[0] - 1                  # middle gap -> the range before it
+    pieces[-1][1] = 10 ** 10 - 1                  # trailing gap -> last range
+    print("\\n".join(f"{bin_prefix}{start:010d},{bin_prefix}{end:010d},{brand}" for start, end, brand in pieces))
+
+
+if __name__ == "__main__":
+    main()
+''', "Sort by start, then stretch ranges over the gaps: the first range starts at 0, each "
+     "range extends up to the next one's start, the last ends at all nines. Zero-padded "
+     "formatting (:010d) restores the offsets' leading zeros."),
+        ('''import sys
+
+CARD_LENGTH = 16
+
+
+def fill_ranges(bin_prefix: str, ranges: list[tuple[int, int, str]]) -> list[str]:
+    digits = CARD_LENGTH - len(bin_prefix)        # 10 for a 6-digit BIN, 8 for an 8-digit one
+    pieces = sorted([start, end, brand] for start, end, brand in ranges)
+    pieces[0][0] = 0                              # leading gap -> first range
+    for prev, cur in zip(pieces, pieces[1:]):
+        if prev[1] + 1 < cur[0]:
+            prev[1] = cur[0] - 1                  # middle gap -> the range before it
+    pieces[-1][1] = 10 ** digits - 1              # trailing gap -> last range
+    return [f"{bin_prefix}{start:0{digits}d},{bin_prefix}{end:0{digits}d},{brand}"
+            for start, end, brand in pieces]
+
+
+def main() -> None:
+    lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    bin_prefix, n = lines[0], int(lines[1])
+    ranges = []
+    for line in lines[2:2 + n]:
+        start, end, brand = (field.strip() for field in line.split(","))
+        ranges.append((int(start), int(end), brand))
+    print("\\n".join(fill_ranges(bin_prefix, ranges)))
+
+
+if __name__ == "__main__":
+    main()
+''', "The offset width is now 16 minus the BIN length, so it's a variable, and the logic "
+     "moves out of main() into fill_ranges() where it can be tested directly. Nested format "
+     "specs ({start:0{digits}d}) pad to a computed width."),
+        (None, "Overlaps need a sweep: walk the number line from start to start, with the ranges "
+               "covering the current point in a max-heap keyed by input order (later wins). Each step "
+               "emits a piece owned by the heap's top, up to its end or the next start, whichever is "
+               "first; ended ranges leave the heap lazily. That makes disjoint pieces, and fill_ranges() "
+               "then fills gaps exactly as before. O(n log n)."),
+    ],
+    "stripe-kyc-verification": [
+        ('''def validate_businesses(csv_data: str) -> str:
+    out = []
+    for line in csv_data.strip().splitlines()[1:]:      # skip the header
+        if not line.strip():
+            continue
+        fields = [field.strip() for field in line.split(",")]
+        ok = len(fields) == 6 and all(fields)           # six fields, none empty
+        name = fields[1] if len(fields) > 1 else ""
+        out.append(f"{'VERIFIED' if ok else 'NOT VERIFIED'}: {name}".rstrip())
+    return "\\n".join(out)
+''', "Skip the header, split each row, and require exactly six non-empty fields after "
+     "stripping. Format the name even when the row is malformed."),
+        ('''def _rows(csv_data: str):
+    for line in csv_data.strip().splitlines()[1:]:      # skip the header
+        if line.strip():
+            yield [field.strip() for field in line.split(",")]
+
+
+def valid(fields: list[str]) -> bool:
+    if len(fields) != 6 or not all(fields):
+        return False
+    full = fields[4]
+    return 5 <= len(full) <= 31
+
+
+def _line(status: str, fields: list[str]) -> str:
+    name = fields[1] if len(fields) > 1 else ""
+    return f"{status}: {name}".rstrip()                 # an empty name gives "NOT VERIFIED:"
+
+
+def validate_businesses(csv_data: str) -> str:
+    return "\\n".join(_line("VERIFIED" if valid(f) else "NOT VERIFIED", f) for f in _rows(csv_data))
+''', "More checks are coming, so pull row parsing into _rows(), the decision into "
+     "valid(fields) and the output into _line(). The length rule strips first (done by _rows) "
+     "and is inclusive at both ends."),
+        ('''BLOCKED = ("ONLINE STORE", "ECOMMERCE", "RETAIL", "SHOP", "GENERAL MERCHANDISE")
+
+
+def _rows(csv_data: str):
+    for line in csv_data.strip().splitlines()[1:]:      # skip the header
+        if line.strip():
+            yield [field.strip() for field in line.split(",")]
+
+
+def valid(fields: list[str]) -> bool:
+    if len(fields) != 6 or not all(fields):
+        return False
+    full = fields[4]
+    if not 5 <= len(full) <= 31:
+        return False
+    return not any(term in full.upper() for term in BLOCKED)   # substring, ignoring case
+
+
+def _line(status: str, fields: list[str]) -> str:
+    name = fields[1] if len(fields) > 1 else ""
+    return f"{status}: {name}".rstrip()                 # an empty name gives "NOT VERIFIED:"
+
+
+def validate_businesses(csv_data: str) -> str:
+    return "\\n".join(_line("VERIFIED" if valid(f) else "NOT VERIFIED", f) for f in _rows(csv_data))
+''', "One more early return in valid(): a blocked term anywhere in the uppercased full "
+     "description, as a substring (so WORKSHOP is caught too). Only col5 is checked."),
+        ('''BLOCKED = ("ONLINE STORE", "ECOMMERCE", "RETAIL", "SHOP", "GENERAL MERCHANDISE")
+IGNORED = {"llc", "inc"}
+
+
+def _rows(csv_data: str):
+    for line in csv_data.strip().splitlines()[1:]:      # skip the header
+        if line.strip():
+            yield [field.strip() for field in line.split(",")]
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in text.lower().split() if w not in IGNORED}
+
+
+def valid(fields: list[str]) -> bool:
+    if len(fields) != 6 or not all(fields):
+        return False
+    _, name, _, short, full, _ = fields
+    if not 5 <= len(full) <= 31:
+        return False
+    if any(term in full.upper() for term in BLOCKED):
+        return False
+    name_words = _words(name)
+    matched = name_words & (_words(short) | _words(full))
+    return bool(name_words) and 2 * len(matched) >= len(name_words)   # at least half, no floats
+
+
+def _line(status: str, fields: list[str]) -> str:
+    name = fields[1] if len(fields) > 1 else ""
+    return f"{status}: {name}".rstrip()                 # an empty name gives "NOT VERIFIED:"
+
+
+def validate_businesses(csv_data: str) -> str:
+    return "\\n".join(_line("VERIFIED" if valid(f) else "NOT VERIFIED", f) for f in _rows(csv_data))
+''', "Word matching works on sets: lower-case, split on whitespace, drop exactly 'llc' and "
+     "'inc'. matched = name words found in short or full description. 'At least half' is "
+     "2 * matched >= total, in integers; no name words left means a mismatch."),
+        (None, "Error codes need to know which check failed, so valid() -> bool becomes check() -> code "
+               "or None, keeping the checks in the same order (the first failure wins). Both public "
+               "functions are now one-liners over check(), and validate_businesses keeps its output."),
+    ],
 }

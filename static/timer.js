@@ -34,7 +34,7 @@ var PracticeTimer = (function () {
       opts.clock.textContent = format(e);
       opts.clock.classList.toggle("over", e > opts.targetSeconds);
       opts.clock.classList.toggle("paused", !running() && e > 0);
-      if (opts.toggle) opts.toggle.textContent = running() ? "❚❚" : "▶";
+      if (opts.toggle) opts.toggle.textContent = running() ? "\u275A\u275A" : "\u25B6";   // ❚❚ / ▶ (escaped: survives any page encoding)
     }
 
     function start() {

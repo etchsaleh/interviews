@@ -247,7 +247,8 @@ def build(pyodide_dir, tzdata_wheel, out, codemirror_css, wheels_dir):
     cdn = "\n".join(f'<script src="{u}"></script>' for u in CDN_SCRIPTS)
     fonts = ("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700"
              "&family=JetBrains+Mono:wght@400;500;600&display=swap")
-    (out / "index.html").write_text(f"""<title>PyPractice</title>
+    (out / "index.html").write_text(f"""<meta charset="utf-8">
+<title>PyPractice</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="{fonts}">
