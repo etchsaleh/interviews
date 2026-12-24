@@ -1570,4 +1570,312 @@ def longest_stretch(checks: list[int], k: int = 1) -> int:
         (None,
          'The part 2 loop already keeps only O(k) state, so turn its loop body into a class: the deque, the window start, the position counter and the best so far. add() runs one iteration, and longest_stretch() becomes a loop feeding the tracker.'),
     ],
+    'g-warehouse-robot': [
+        ('''DIRECTIONS = [(-1, 0), (0, 1), (1, 0), (0, -1)]  # north, east, south, west as (row, col)
+
+
+def _start(grid: list[str], commands: str) -> tuple[int, int, int]:
+    if any(len(row) != len(grid[0]) for row in grid) or any(set(row) - set(".#R") for row in grid):
+        raise ValueError("grid must be rectangular and use only . # R")
+    if set(commands) - set("FLR"):
+        raise ValueError("commands are F, L and R")
+    robots = [(r, c) for r, row in enumerate(grid) for c, cell in enumerate(row) if cell == "R"]
+    if len(robots) != 1:
+        raise ValueError("the grid needs exactly one robot")
+    return robots[0][0], robots[0][1], 0
+
+
+def patrol(grid: list[str], commands: str) -> list[int]:
+    """[row, col] of the robot after running `commands` once."""
+    row, col, facing = _start(grid, commands)
+    for command in commands:
+        if command == "L":
+            facing = (facing + 3) % 4
+        elif command == "R":
+            facing = (facing + 1) % 4
+        else:
+            dr, dc = DIRECTIONS[facing]
+            r, c = row + dr, col + dc
+            if 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] != "#":
+                row, col = r, c                   # blocked: stay put, keep facing
+    return [row, col]
+''',
+         'Validate the grid and commands, find the robot, then simulate: a direction index into a (dr, dc) table, L and R rotate the index mod 4, F moves only onto floor inside the grid.'),
+        ('''DIRECTIONS = [(-1, 0), (0, 1), (1, 0), (0, -1)]  # north, east, south, west as (row, col)
+
+
+def _start(grid: list[str], commands: str, times: int) -> tuple[int, int, int]:
+    if any(len(row) != len(grid[0]) for row in grid) or any(set(row) - set(".#R") for row in grid):
+        raise ValueError("grid must be rectangular and use only . # R")
+    if set(commands) - set("FLR"):
+        raise ValueError("commands are F, L and R")
+    if times < 0:
+        raise ValueError("times must be non-negative")
+    robots = [(r, c) for r, row in enumerate(grid) for c, cell in enumerate(row) if cell == "R"]
+    if len(robots) != 1:
+        raise ValueError("the grid needs exactly one robot")
+    return robots[0][0], robots[0][1], 0
+
+
+def _run_once(grid, commands, state):
+    """Run the program once from `state` = (row, col, direction)."""
+    row, col, facing = state
+    for command in commands:
+        if command == "L":
+            facing = (facing + 3) % 4
+        elif command == "R":
+            facing = (facing + 1) % 4
+        else:
+            dr, dc = DIRECTIONS[facing]
+            r, c = row + dr, col + dc
+            if 0 <= r < len(grid) and 0 <= c < len(grid[0]) and grid[r][c] != "#":
+                row, col = r, c
+    return row, col, facing
+
+
+def _simulate(grid, commands, times):
+    """Final state, skipping whole cycles of repetitions."""
+    state = _start(grid, commands, times)
+    first_seen = {}  # state at the start of a repetition -> which repetition
+    done = 0
+    while done < times:
+        if state in first_seen:  # from here the robot repeats a cycle of repetitions
+            cycle = done - first_seen[state]
+            for _ in range((times - done) % cycle):
+                state = _run_once(grid, commands, state)
+            break
+        first_seen[state] = done
+        state = _run_once(grid, commands, state)
+        done += 1
+    return state
+
+
+def patrol(grid: list[str], commands: str, times: int = 1) -> list[int]:
+    """[row, col] of the robot after running `commands` `times` times."""
+    row, col, _ = _simulate(grid, commands, times)
+    return [row, col]
+''',
+         "10^18 runs can't be simulated, but the robot's state at the start of a run (row, col, facing) has at most 60 x 60 x 4 values, so it must repeat. Record when each state was first seen; on a repeat, the remaining runs are cycle-periodic, so only (remaining % cycle) more runs are needed. One run of the program moves into _run_once()."),
+        (None,
+         'Coverage rides along: _run_once() records every cell it steps on in a set, seeded with the start. Once a cycle is found, the extra runs revisit cells already seen in the cycle, so the set is complete. patrol() and cells_visited() both read from _simulate().'),
+    ],
+    'g-lr-swaps': [
+        ('''from collections import deque
+
+
+def _check(start: str, end: str) -> None:
+    if set(start) - set("LRX") or set(end) - set("LRX"):
+        raise ValueError("strings use only L, R and X")
+
+
+def can_transform(start: str, end: str) -> bool:
+    """BFS over every reachable string: correct, but the state space can be huge."""
+    _check(start, end)
+    if len(start) != len(end):
+        return False
+    seen, queue = {start}, deque([start])
+    while queue:
+        s = queue.popleft()
+        if s == end:
+            return True
+        for i in range(len(s) - 1):
+            pair = s[i:i + 2]
+            if pair in ("XL", "RX"):
+                nxt = s[:i] + pair[::-1] + s[i + 2:]   # XL -> LX, RX -> XR
+                if nxt not in seen:
+                    seen.add(nxt)
+                    queue.append(nxt)
+    return False
+''',
+         'The working search first: BFS over strings, applying every possible XL -> LX and RX -> XR move. Correct, and fine for short strings, but the number of reachable strings grows exponentially.'),
+        ('''def _check(start: str, end: str) -> None:
+    if set(start) - set("LRX") or set(end) - set("LRX"):
+        raise ValueError("strings use only L, R and X")
+
+
+def can_transform(start: str, end: str) -> bool:
+    """True if `start` becomes `end` by moves XL -> LX and RX -> XR."""
+    _check(start, end)
+    if len(start) != len(end):
+        return False
+    n, i, j = len(start), 0, 0
+    while True:
+        while i < n and start[i] == "X":
+            i += 1
+        while j < n and end[j] == "X":
+            j += 1
+        if i == n or j == n:
+            return i == n and j == n          # both must run out of pieces together
+        if start[i] != end[j]:
+            return False                      # pieces never pass each other
+        if start[i] == "L" and i < j:
+            return False                      # an L only moves left
+        if start[i] == "R" and i > j:
+            return False                      # an R only moves right
+        i += 1
+        j += 1
+''',
+         "Invariants replace the search. Moves never let pieces pass each other, so the sequences of non-X letters must match. An L only moves left, so its position in start must be >= its position in end; an R the opposite. Two pointers skipping X's check this in O(n), and these conditions are also sufficient."),
+        (None,
+         'Every move shifts one piece by one slot, and pieces keep their order, so the number of moves is fixed: the sum of |i - j| over matching pieces. Reuse can_transform() for feasibility, then pair up the non-X positions.'),
+    ],
+    'g-oncall-timeline': [
+        ('''from collections import Counter, defaultdict
+
+def oncall_segments(rotations: list[tuple[str, int, int]]) -> list[list]:
+    """Maximal [start, end, names] stretches where the set of people on call doesn't change."""
+    changes = defaultdict(list)                  # time -> [(name, +1 or -1)]
+    for name, start, end in rotations:
+        if start >= end:
+            raise ValueError(f"empty rotation for {name}")
+        changes[start].append((name, 1))
+        changes[end].append((name, -1))
+    active = Counter()
+    segments = []
+    times = sorted(changes)
+    for time, following in zip(times, times[1:]):
+        for name, delta in changes[time]:
+            active[name] += delta
+            if active[name] == 0:
+                del active[name]
+        names = sorted(active)
+        if not names:
+            continue
+        if segments and segments[-1][1] == time and segments[-1][2] == names:
+            segments[-1][1] = following          # same people: extend the previous segment
+        else:
+            segments.append([time, following, names])
+    return segments
+''',
+         'Sweep line over change points: at each time, apply who starts and who ends (a Counter handles overlapping rotations of the same person), then the set is constant until the next time. Skip empty stretches and merge a stretch into the previous one when the names match and they touch.'),
+        ('''from collections import Counter, defaultdict
+
+def oncall_segments(rotations: list[tuple[str, int, int]]) -> list[list]:
+    """Maximal [start, end, names] stretches where the set of people on call doesn't change."""
+    changes = defaultdict(list)                  # time -> [(name, +1 or -1)]
+    for name, start, end in rotations:
+        if start >= end:
+            raise ValueError(f"empty rotation for {name}")
+        changes[start].append((name, 1))
+        changes[end].append((name, -1))
+    active = Counter()
+    segments = []
+    times = sorted(changes)
+    for time, following in zip(times, times[1:]):
+        for name, delta in changes[time]:
+            active[name] += delta
+            if active[name] == 0:
+                del active[name]
+        names = sorted(active)
+        if not names:
+            continue
+        if segments and segments[-1][1] == time and segments[-1][2] == names:
+            segments[-1][1] = following          # same people: extend the previous segment
+        else:
+            segments.append([time, following, names])
+    return segments
+
+
+def exact_concurrency(meetings: list[list[int]], x: int) -> tuple[int, list[list[int]]]:
+    """(most meetings at once, maximal ranges with exactly x meetings running)."""
+    if x < 1:
+        raise ValueError("x must be at least 1")
+    delta = defaultdict(int)
+    for start, end in meetings:
+        if start >= end:
+            raise ValueError("a meeting needs start < end")
+        delta[start] += 1
+        delta[end] -= 1                          # summed per time: ends and starts at t cancel
+    running, peak, ranges = 0, 0, []
+    times = sorted(delta)
+    for time, following in zip(times, times[1:]):
+        running += delta[time]
+        peak = max(peak, running)
+        if running == x:
+            if ranges and ranges[-1][1] == time:
+                ranges[-1][1] = following
+            else:
+                ranges.append([time, following])
+    return peak, ranges
+''',
+         'Same sweep with a counter instead of names: +1 at starts and -1 at ends, summed per time so a meeting ending at t and one starting at t cancel out (no zero-width overlap). Track the peak and merge touching ranges where the count equals x.'),
+        (None,
+         "Daily repetition wraps around midnight, so work on one day's minutes: a difference array of 1441 entries, with a wrapping job split into [start, 1440) and [0, end - 1440). A job lasting a day or more is on all day: its own server. Each job is added once, so copies of one job never count twice."),
+    ],
+    'g-rental-fleet': [
+        ('''import heapq
+
+
+def _ordered(orders: list[tuple[str, int, int]]) -> list[tuple[int, int, int, str]]:
+    for order_id, pickup, ret in orders:
+        if pickup >= ret:
+            raise ValueError(f"order {order_id} needs pickup < return")
+    return sorted((pickup, ret, i, order_id) for i, (order_id, pickup, ret) in enumerate(orders))
+
+
+def assign_cars(orders: list[tuple[str, int, int]]) -> list[list[str]]:
+    """Each car's orders, using as few cars as possible."""
+    cars: list[list[str]] = []
+    busy: list[tuple[int, int]] = []             # (return time, car) for cars out on rental
+    free: list[int] = []                         # ids of cars in the lot
+    for pickup, ret, _, order_id in _ordered(orders):
+        while busy and busy[0][0] <= pickup:     # returned at or before this pickup
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free:
+            car = heapq.heappop(free)            # the smallest free car id
+        else:
+            car = len(cars)
+            cars.append([])
+        cars[car].append(order_id)
+        heapq.heappush(busy, (ret, car))
+    return cars
+''',
+         'The min-rooms heap pattern, plus assignment: a heap of (return time, car) for cars out, and a heap of free car ids so the lowest-numbered car is reused. Before each pickup, move returned cars to the free heap. A new car is needed only when none are free, which also makes the count minimal.'),
+        ('''import heapq
+
+
+def _ordered(orders: list[tuple[str, int, int]]) -> list[tuple[int, int, int, str]]:
+    for order_id, pickup, ret in orders:
+        if pickup >= ret:
+            raise ValueError(f"order {order_id} needs pickup < return")
+    return sorted((pickup, ret, i, order_id) for i, (order_id, pickup, ret) in enumerate(orders))
+
+
+def _allocate(orders, limit):
+    """Cars (lists of order ids) and rejected ids; at most `limit` cars (None: no limit)."""
+    cars: list[list[str]] = []
+    busy: list[tuple[int, int]] = []             # (return time, car) for cars out on rental
+    free: list[int] = []                         # ids of cars in the lot
+    rejected = []
+    for pickup, ret, _, order_id in _ordered(orders):
+        while busy and busy[0][0] <= pickup:     # returned at or before this pickup
+            heapq.heappush(free, heapq.heappop(busy)[1])
+        if free:
+            car = heapq.heappop(free)            # the smallest free car id
+        elif limit is None or len(cars) < limit:
+            car = len(cars)
+            cars.append([])
+        else:
+            rejected.append(order_id)
+            continue
+        cars[car].append(order_id)
+        heapq.heappush(busy, (ret, car))
+    return cars, rejected
+
+
+def assign_cars(orders: list[tuple[str, int, int]]) -> list[list[str]]:
+    """Each car's orders, using as few cars as possible."""
+    return _allocate(orders, None)[0]
+
+
+def assign_with_cap(orders: list[tuple[str, int, int]], k: int) -> tuple[list[list[str]], list[str]]:
+    """At most k cars: (each car's orders, ids of orders that found no car)."""
+    if k < 0:
+        raise ValueError("k must be non-negative")
+    return _allocate(orders, k)
+''',
+         'A cap changes one branch: when no car is free and the fleet is at k, reject the order. Pull the loop into _allocate(orders, limit) with limit=None meaning no cap; both public functions call it.'),
+        (None,
+         'Waiting tasks are a different simulation: CPUs are interchangeable, so a heap of the times each CPU is next free is enough. Each task, in arrival order, takes the earliest free CPU and starts at max(arrival, free time). The last start plus run_time is the answer, since starts never decrease.'),
+    ],
 }
