@@ -1834,4 +1834,303 @@ if __name__ == "__main__":
         (None,
          "The part 1 pipeline stays as deployable(); part 2 only changes what goes in and what comes out. In: to_utc() converts each local interval and splits one that crosses the week boundary. Out: trim to the earliest start, then enforce the minimum length and k. Keep the length when converting, so a full-week interval doesn't collapse to [x, x)."),
     ],
+    'stripe-rule-parser': [
+        ('''def apply_rules(rules: list[str], transactions: list[dict]) -> list[str]:
+    parsed = []
+    for rule in rules:                              # parse once, not once per transaction
+        action, _if, field = rule.split()
+        parsed.append((action.lower(), field))
+    return [next((action for action, field in parsed if txn.get(field) is True), "accept")
+            for txn in transactions]
+''',
+         "Each rule is three words, so split() is enough for now. Parse every rule once up front, then for each transaction take the first rule that holds with next(..., 'accept'). 'is True' rejects 1 and 'true', as the prompt requires."),
+        ('''import operator
+import re
+
+TOKEN = re.compile(r"""\\s*(?:
+    (?P<string>"[^"]*")
+  | (?P<number>-?\\d+(?:\\.\\d+)?)
+  | (?P<op>>=|<=|!=|=|>|<)
+  | (?P<word>[A-Za-z_]\\w*)
+)""", re.VERBOSE)
+
+ORDER = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}
+MISSING = object()
+
+
+def tokenize(text: str) -> list[tuple[str, object]]:
+    tokens, pos, text = [], 0, text.strip()
+    while pos < len(text):
+        m = TOKEN.match(text, pos)
+        pos = m.end()
+        if m["string"] is not None:
+            tokens.append(("literal", m["string"][1:-1]))       # quotes off; spaces, AND, OR kept
+        elif m["number"] is not None:
+            n = m["number"]
+            tokens.append(("literal", float(n) if "." in n else int(n)))
+        elif m["op"]:
+            tokens.append(("op", m["op"]))
+        elif m["word"].upper() in ("AND", "OR"):
+            tokens.append((m["word"].upper(), None))
+        else:
+            tokens.append(("field", m["word"]))
+    return tokens
+
+
+class Parser:
+    """expr := term (OR term)*    term := factor (AND factor)*
+    factor := operand op operand | field"""
+
+    def __init__(self, tokens):
+        self.tokens, self.i = tokens, 0
+
+    def peek(self):
+        return self.tokens[self.i][0] if self.i < len(self.tokens) else None
+
+    def take(self):
+        self.i += 1
+        return self.tokens[self.i - 1]
+
+    def expr(self):
+        node = self.term()
+        while self.peek() == "OR":
+            self.take()
+            node = ("or", node, self.term())
+        return node
+
+    def term(self):
+        node = self.factor()
+        while self.peek() == "AND":                 # AND binds tighter than OR
+            self.take()
+            node = ("and", node, self.factor())
+        return node
+
+    def factor(self):
+        left = self.take()
+        if self.peek() == "op":
+            op = self.take()[1]
+            return ("cmp", left, op, self.take())
+        return ("flag", left[1])
+
+
+def kind(value) -> str:
+    if isinstance(value, bool):                     # bool is an int subclass: check it first
+        return "bool"
+    if isinstance(value, (int, float)):
+        return "number"
+    return "string" if isinstance(value, str) else "other"
+
+
+def holds(node, txn: dict) -> bool:
+    tag = node[0]
+    if tag == "and":
+        return holds(node[1], txn) and holds(node[2], txn)
+    if tag == "or":
+        return holds(node[1], txn) or holds(node[2], txn)
+    if tag == "flag":
+        return txn.get(node[1]) is True
+    _, left, op, right = node
+    a, b = (txn.get(v, MISSING) if k == "field" else v for k, v in (left, right))
+    if a is MISSING or b is MISSING:
+        return False                                # a missing field fails every comparison
+    if op in ("=", "!="):
+        equal = kind(a) == kind(b) and a == b
+        return equal if op == "=" else not equal
+    return kind(a) == kind(b) == "number" and ORDER[op](a, b)
+
+
+def apply_rules(rules: list[str], transactions: list[dict]) -> list[str]:
+    parsed = []
+    for rule in rules:                              # parse once, not once per transaction
+        action, _if, condition = rule.split(None, 2)
+        parsed.append((action.lower(), Parser(tokenize(condition)).expr()))
+    return [next((action for action, cond in parsed if holds(cond, txn)), "accept")
+            for txn in transactions]
+''',
+         "Comparisons, quoted strings with spaces and AND/OR (any case) make splitting on spaces unsafe, so tokenize with one regex (strings first, so 'Black and Decker' stays one token) and write a small recursive-descent parser: expr handles OR, term handles AND, which is what makes AND bind tighter. The parser builds a tuple tree; holds() evaluates it, with kind() keeping types apart (bool before number, since bool is an int)."),
+        (None,
+         "With a grammar in place, parentheses are one more token type and one more case in factor(): '(' expr ')'. Because strings are matched before parens in the tokenizer, a parenthesis inside a string literal stays part of the string. Nothing else changes, which is the payoff for building a real parser in part 2."),
+    ],
+    'stripe-async-events': [
+        ('''from dataclasses import dataclass
+
+
+@dataclass
+class Payment:
+    payment_id: str
+    merchant_id: str
+    last_event_at: int
+    state: str = "created"
+    authorized: int = 0
+    captured: int = 0
+
+    def row(self) -> str:
+        return (f"{self.payment_id},{self.merchant_id},{self.state},"
+                f"{self.authorized},{self.captured},{self.last_event_at}")
+
+
+class EventProcessor:
+    def __init__(self) -> None:
+        self.seen: set[str] = set()                 # every event_id received so far
+        self.payments: dict[str, Payment] = {}      # insertion order = creation order
+
+    def process(self, line: str) -> None:
+        event_id, time, event_type, payment_id, action, merchant_id, amount = line.split(",")
+        if event_id in self.seen:                   # a repeated event is skipped
+            return
+        self.seen.add(event_id)
+        if action == "create":
+            self.payments[payment_id] = Payment(payment_id, merchant_id, int(time))
+            return
+        payment = self.payments[payment_id]         # part 1: events arrive in a valid order
+        if action == "authorize":
+            payment.authorized += int(amount)
+            payment.state = "authorized"
+        elif action == "capture":
+            payment.captured += int(amount)
+            done = payment.captured == payment.authorized
+            payment.state = "successful" if done else "partially_captured"
+        payment.last_event_at = int(time)
+
+
+def process_events(events: list[str]) -> list[str]:
+    processor = EventProcessor()
+    for line in events:
+        processor.process(line)
+    return [payment.row() for payment in processor.payments.values()]
+''',
+         'A Payment dataclass with a row() method, payments in a dict (insertion order is creation order), and a seen set for idempotency: a repeated event_id is skipped before anything else. Events arrive in a valid order here, so apply each one directly.'),
+        ('''from dataclasses import dataclass
+
+# Which events each state accepts (None: the payment doesn't exist yet).
+VALID = {
+    None: {"create"},
+    "created": {"authorize"},
+    "authorized": {"authorize", "capture"},
+    "partially_captured": {"capture"},
+    "successful": set(),
+}
+
+
+@dataclass
+class Payment:
+    payment_id: str
+    merchant_id: str
+    last_event_at: int
+    state: str = "created"
+    authorized: int = 0
+    captured: int = 0
+
+    def row(self) -> str:
+        return (f"{self.payment_id},{self.merchant_id},{self.state},"
+                f"{self.authorized},{self.captured},{self.last_event_at}")
+
+
+class EventProcessor:
+    def __init__(self) -> None:
+        self.seen: set[str] = set()                 # every event_id received so far
+        self.payments: dict[str, Payment] = {}      # insertion order = creation order
+
+    def process(self, line: str) -> None:
+        event_id, time, event_type, payment_id, action, merchant_id, amount = line.split(",")
+        if event_id in self.seen:                   # the first row with this id used it up
+            return
+        self.seen.add(event_id)
+
+        payment = self.payments.get(payment_id)
+        if action not in VALID[payment.state if payment else None]:
+            return                                  # out of order: ignore it entirely
+
+        if action == "create":
+            self.payments[payment_id] = Payment(payment_id, merchant_id, int(time))
+            return
+        if action == "authorize":
+            payment.authorized += int(amount)
+            payment.state = "authorized"
+        else:
+            payment.captured += int(amount)
+            done = payment.captured == payment.authorized
+            payment.state = "successful" if done else "partially_captured"
+        payment.last_event_at = int(time)
+
+
+def process_events(events: list[str]) -> list[str]:
+    processor = EventProcessor()
+    for line in events:
+        processor.process(line)
+    return [payment.row() for payment in processor.payments.values()]
+''',
+         "Out-of-order events need a state machine. Write the prompt's table as a dict from state to allowed actions (None for 'doesn't exist yet') and check it before applying anything; an invalid event changes nothing but still uses up its event_id."),
+        ('''from dataclasses import dataclass
+
+# Which events each state accepts (None: the payment doesn't exist yet).
+VALID = {
+    None: {"create"},
+    "created": {"authorize"},
+    "authorized": {"authorize", "capture"},
+    "partially_captured": {"capture"},
+    "successful": {"refund"},
+    "refunded": set(),
+}
+
+
+@dataclass
+class Payment:
+    payment_id: str
+    merchant_id: str
+    last_event_at: int
+    state: str = "created"
+    authorized: int = 0
+    captured: int = 0
+
+    def row(self) -> str:
+        return (f"{self.payment_id},{self.merchant_id},{self.state},"
+                f"{self.authorized},{self.captured},{self.last_event_at}")
+
+
+class EventProcessor:
+    def __init__(self) -> None:
+        self.seen: set[str] = set()                 # every event_id received so far
+        self.payments: dict[str, Payment] = {}      # insertion order = creation order
+
+    def process(self, line: str) -> None:
+        event_id, time, event_type, payment_id, action, merchant_id, amount = line.split(",")
+        if event_id in self.seen:                   # the first row with this id used it up
+            return
+        self.seen.add(event_id)
+
+        if event_type == "refund":
+            action = "refund"
+        elif event_type != "payment":
+            return
+
+        payment = self.payments.get(payment_id)
+        if action not in VALID[payment.state if payment else None]:
+            return                                  # out of order: ignore it entirely
+
+        if action == "create":
+            self.payments[payment_id] = Payment(payment_id, merchant_id, int(time))
+            return
+        if action == "authorize":
+            payment.authorized += int(amount)
+            payment.state = "authorized"
+        elif action == "capture":
+            payment.captured += int(amount)
+            done = payment.captured == payment.authorized
+            payment.state = "successful" if done else "partially_captured"
+        else:
+            payment.state = "refunded"
+        payment.last_event_at = int(time)
+
+
+def process_events(events: list[str]) -> list[str]:
+    processor = EventProcessor()
+    for line in events:
+        processor.process(line)
+    return [payment.row() for payment in processor.payments.values()]
+''',
+         "Refunds are a new row in the table (successful accepts refund, refunded accepts nothing) and one more branch: a refund event is treated as action 'refund' and only changes the state and last_event_at."),
+        (None,
+         'A blocked-merchant set, filled by merchant_update events with a score of 80 or more and never emptied. The only rule it adds is an extra guard after the state check: an authorize for a blocked merchant is ignored. Captures and refunds still go through.'),
+    ],
 }
